@@ -373,3 +373,117 @@ test("el terminal selector y los túneles de un case llevan el color de su tipo"
   g = Gr.fijarConfig(g, t.id, { "use-default": true });
   assert.match(D.contenido({ ...ED.inicial(), g }, CTX_MEDIDO, tipos(g, CAT)), /<rect x="3" y="3" width="3" height="3" fill="#fff"\/><rect x="4" y="4" width="1" height="1" fill="#[0-9a-f]+"\/>/);
 });
+
+// ——— Flat y Stacked Sequence (M4): secuencia-2.png, secuencia-3.png, secuencia-8.png y secuencia-15.png a 1:1 ———
+
+const secuencia = (tipo, x, y, ancho, alto, marcos) => {
+  let g = Gr.crearEstructura(Gr.nuevo(), CAT, tipo, x, y, ancho, alto);
+  const id = g.id;
+  g = marcos ? Gr.fijarMarcos(g.g, CAT, id, marcos) : g.g;
+  return { g: ED.fijarBordes(g, CAT), id };
+};
+
+// secuencia-2.png: 250 × 200 en (850, 450). Borde de película #e2e2e2 de 5 px a los lados y 9 arriba y abajo,
+// líneas negras de 1 px, un marco de 240 × 182 con su borde de 1 px y agujeros de 6 × 6 cada 12 px.
+test("una flat sequence se dibuja con las medidas de LabVIEW", () => {
+  const { g, id } = secuencia("flat-sequence", 850, 450, 250, 200);
+  assert.deepEqual(rect(g, id), [850, 450, 250, 200]);
+  const html = D.contenido({ ...ED.inicial(), g }, CTX, tipos(g, CAT));
+  assert.match(html, /class="nodo estructura estructura-flat"/);
+  assert.match(html, /<svg class="marco-bucle" viewBox="0 0 250 200" width="250" height="200"/);
+  assert.match(html, /<path d="M0,1h250v198h-250zM5,9h240v182h-240z" fill="#e2e2e2" fill-rule="evenodd"\/>/, "gris con el marco recortado");
+  assert.match(html, /M0,0h250v1h-250zM0,199h250v1h-250z/, "las líneas de arriba y de abajo");
+  assert.match(html, /<rect x="5\.5" y="9\.5" width="239" height="181" fill="none" stroke="#000"/, "el marco, de 240 × 182 con su borde");
+  // Los agujeros: el primero entero a 9 px de la esquina y el último, a 237 (1087 - 850); en las dos bandas.
+  const agujeros = [...html.matchAll(/<rect x="(-?[\d.]+)" y="([\d.]+)" width="5" height="5" fill="#fff"/g)].map((m) => [Number(m[1]), Number(m[2])]);
+  assert.deepEqual(agujeros.slice(0, 2), [[-2.5, 2.5], [-2.5, 192.5]], "uno recortado a la izquierda, por arriba y por abajo");
+  assert.ok(agujeros.some(([x, y]) => x === 9.5 && y === 2.5) && agujeros.some(([x, y]) => x === 237.5 && y === 192.5));
+  assert.equal(agujeros.length, 44, "22 posiciones en cada banda, las de los extremos recortadas");
+  // El zigzag de los lados: dos filas dentro (x = 1) desde la fila 10 y dos fuera, espejado a la derecha.
+  assert.match(html, /M1,10h1v2h-1zM248,10h1v2h-1zM0,12h1v2h-1zM249,12h1v2h-1z/);
+  // Se agarra por las cuatro bandas: 9 arriba y abajo, 5 a los lados.
+  assert.equal((html.match(/class="banda-estructura/g) ?? []).length, 4);
+  assert.match(html, /class="banda-estructura b-n" style="left:0px;top:0px;width:250px;height:9px"/);
+  assert.match(html, /class="banda-estructura b-w" style="left:0px;top:0px;width:5px;height:200px"/);
+});
+
+// secuencia-3.png: con un marco más, 293 de ancho: el marco de 240 acaba en x = 1094, 5 px de separador y el nuevo, de 38.
+test("los marcos de una flat sequence van uno al lado del otro con su separador", () => {
+  const { g, id } = secuencia("flat-sequence", 850, 450, 293, 200, [{ de: 0, ancho: 240 }, { ancho: 38 }]);
+  const html = D.contenido({ ...ED.inicial(), g }, CTX, tipos(g, CAT));
+  assert.match(html, /M0,1h293v198h-293zM5,9h240v182h-240zM250,9h38v182h-38z/);
+  assert.match(html, /<rect x="250\.5" y="9\.5" width="37" height="181"/);
+  assert.equal((html.match(/class="banda-estructura/g) ?? []).length, 5, "y el separador entre los dos, de 5 px");
+  assert.match(html, /class="banda-estructura b-m" style="left:245px;top:0px;width:5px;height:200px"/);
+  assert.match(html, /x="285\.5" y="2\.5" width="5" height="5"/, "el último agujero, a 1135 - 850");
+  // Sin anchos guardados, los marcos se reparten el espacio por igual.
+  const sin = secuencia("flat-sequence", 0, 0, 293, 200, [{ de: 0 }, {}]);
+  assert.deepEqual(D.anchosMarcos(sin.g.nodos[0]), [139, 139]);
+  // Seleccionada, cada marco se tiñe por dentro (secuencia-seleccion.png).
+  const elegida = D.contenido({ ...ED.inicial(), g, seleccion: [id] }, CTX, tipos(g, CAT));
+  assert.equal((elegida.match(/class="tinte-estructura" style="left:(6|251)px;top:10px;width:(238|36)px;height:180px"/g) ?? []).length, 2);
+});
+
+// secuencia-15.png: el cable que cruza de un marco a otro lleva un túnel de 9 × 9 en el separador, a la altura del cable.
+test("un cable entre marcos de una flat sequence cruza el separador por un túnel", () => {
+  let { g, id } = secuencia("flat-sequence", 850, 450, 293, 200, [{ de: 0, ancho: 240 }, { ancho: 38 }]);
+  const a = crearNodo(g, CAT, "const", 900, 540);
+  const b = crearNodo(a.g, CAT, "increment", 1104, 540);
+  g = Gr.meter(Gr.meter(b.g, CAT, [a.id], id, 0), CAT, [b.id], id, 1);
+  g = conectar(g, CAT, { nodo: a.id, puerto: "result", dir: "out" }, { nodo: b.id, puerto: "x", dir: "in" }).g;
+  const html = D.contenido({ ...ED.inicial(), g }, CTX, tipos(g, CAT));
+  // El separador va de 1095 a 1099: su centro es 1097 y el túnel, de 9, empieza en 1093.
+  const t = html.match(/<div class="tunel-secuencia" style="left:(\d+)px;top:(\d+)px"><svg class="tunel" viewBox="0 0 9 9"[^>]*><rect x="0\.5" y="0\.5" width="8" height="8" fill="(#[0-9a-f]+)" stroke="#4c4c3d"/);
+  assert.ok(t, "hay un túnel");
+  assert.equal(t[1], "1093");
+  assert.equal(t[3], COLORES.flotante);
+  const y = D.extremos(g, CTX).get(`${a.id}.result`).y;
+  assert.equal(Number(t[2]), Math.floor(y) - 4, "centrado en el cable");
+  // Un cable dentro de un marco no lo lleva.
+  const c = crearNodo(g, CAT, "increment", 1000, 600);
+  const g2 = conectar(Gr.meter(c.g, CAT, [c.id], id, 0), CAT, { nodo: a.id, puerto: "result", dir: "out" }, { nodo: c.id, puerto: "x", dir: "in" }).g;
+  assert.ok(!D.contenido({ ...ED.inicial(), g: Gr.borrar(g2, [b.id]) }, CTX, tipos(g2, CAT)).includes("tunel-secuencia"));
+});
+
+// secuencia-8.png: una Stacked de 346 × 200 enseña un solo marco con su selector «0 [0..1]» (72 × 17), centrado arriba.
+test("una stacked sequence se dibuja con su selector y sus variables locales", () => {
+  let { g, id } = secuencia("stacked-sequence", 850, 450, 346, 200, [{ de: 0 }, {}]);
+  const a = crearNodo(g, CAT, "const", 900, 540);
+  const b = crearNodo(a.g, CAT, "increment", 1004, 540);
+  g = Gr.meter(Gr.meter(b.g, CAT, [a.id], id, 0), CAT, [b.id], id, 1);
+  const s = () => g.nodos.find((n) => n.id === id);
+  const html = (activo) => {
+    g = Gr.fijarConfig(g, id, { activo });
+    return D.contenido({ ...ED.inicial(), g }, CTX_MEDIDO, tipos(g, CAT));
+  };
+  assert.deepEqual(D.textosMarcos(s()), ["0 [0..1]", "1 [0..1]"]);
+  const m = D.medidasSelector(s(), D.contexto(CAT, D.glifosPorBloque(INV), ",", (t) => (t === "0 [0..1]" || t === "1 [0..1]" ? 37 : t.length * 6)));
+  assert.deepEqual([m.texto, m.ancho, m.x], [54, 72, 137], "72 de ancho: 987 = 850 + 137, como en secuencia-8.png");
+  let h = html(0);
+  assert.match(h, /class="nodo estructura estructura-stacked"/);
+  assert.match(h, /M0,1h346v198h-346zM5,9h336v182h-336z"/, "un solo marco de 336");
+  assert.match(h, /<div class="selector-de-marcos" style="left:\d+px;top:0"/);
+  assert.match(h, /<text x="12" y="13" class="texto-selector">0 \[0\.\.1\]<\/text>/);
+  assert.ok(h.includes(`data-nodo="${a.id}"`) && !h.includes(`data-nodo="${b.id}"`), "sólo se ve lo del marco que se ve");
+  assert.ok(!h.includes("variable-local-secuencia"), "sin cables entre marcos no hay variables locales");
+  // Un cable del marco 0 al 1 son dos mitades, la que escribe y la que lee, con su flecha (secuencia-10.png, secuencia-11.png).
+  g = conectar(g, CAT, { nodo: a.id, puerto: "result", dir: "out" }, { nodo: b.id, puerto: "x", dir: "in" }).g;
+  h = html(0);
+  const caja = /<div class="variable-local-secuencia" style="left:(\d+)px;top:(\d+)px"><svg class="variable-local" viewBox="0 0 13 13" width="13" height="13"/;
+  assert.equal(h.match(caja)[2], String(450 + 200 - 9 - 13), "pegada al borde de abajo, con su base en la línea (640)");
+  assert.match(h, /<rect x="0\.5" y="0\.5" width="12" height="12" fill="#ffffcc" stroke="#[0-9a-f]+"/);
+  const escribe = h.match(/<path d="(M[^"]*)" fill="#[0-9a-f]+"\/><\/svg><\/div>/)[1];
+  assert.equal(escribe, "M5,3h3v1h-3zM5,4h3v1h-3zM5,5h3v1h-3zM3,6h7v1h-7zM4,7h5v1h-5zM5,8h3v1h-3zM6,9h1v1h-1z", "abajo, la flecha de escribir apunta al borde: hacia abajo");
+  h = html(1);
+  assert.ok(h.includes(`data-nodo="${b.id}"`) && !h.includes(`data-nodo="${a.id}"`));
+  const lee = h.match(/<path d="(M[^"]*)" fill="#[0-9a-f]+"\/><\/svg><\/div>/)[1];
+  assert.equal(lee, "M6,3h1v1h-1zM5,4h3v1h-3zM4,5h5v1h-5zM3,6h7v1h-7zM5,7h3v1h-3zM5,8h3v1h-3zM5,9h3v1h-3z", "en el marco que lee, hacia arriba");
+  // En un marco anterior al que escribe, tablero de ajedrez.
+  const solo = secuencia("stacked-sequence", 0, 0, 346, 200, [{ de: 0 }, {}, {}]);
+  const w = crearNodo(solo.g, CAT, "const", 40, 90);
+  const x2 = crearNodo(w.g, CAT, "increment", 140, 90);
+  let g2 = Gr.meter(Gr.meter(x2.g, CAT, [w.id], solo.id, 1), CAT, [x2.id], solo.id, 2);
+  g2 = conectar(g2, CAT, { nodo: w.id, puerto: "result", dir: "out" }, { nodo: x2.id, puerto: "x", dir: "in" }).g;
+  g2 = Gr.fijarConfig(g2, solo.id, { activo: 0 });
+  assert.match(D.contenido({ ...ED.inicial(), g: g2 }, CTX_MEDIDO, tipos(g2, CAT)), /M1,1h1v1h-1zM3,1h1v1h-1z/, "las celdas del tablero");
+});

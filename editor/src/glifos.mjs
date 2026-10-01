@@ -1459,6 +1459,93 @@ export const registro = (lado, color = "#000") =>
     "registro",
   );
 
+// ——— Flat y Stacked Sequence (M4) ———
+//
+// Medidas de capturas-labview/structures/secuencia-*.png, en LabVIEW 2026 Q3 a
+// escala 1:1: un borde de película de #e2e2e2 con una línea negra de 1 px
+// arriba y abajo, un zigzag de 2 px en los lados y agujeros de 6 × 6 cada 12 px;
+// dentro, uno o varios marcos de borde negro de 1 px, separados 5 px.
+
+export const MEDIDAS_SECUENCIA = {
+  lado: 5, // de la esquina al borde del primer marco, y del último a la esquina contraria
+  banda: 9, // de la línea de arriba al borde de los marcos (y de abajo): una línea, gris, agujeros, gris
+  separador: 5, // entre dos marcos
+  marcoMinimo: 38, // lo que mide un marco nuevo, y lo menos que puede medir
+  paso: 12, // entre un agujero y el siguiente
+  primerAgujero: 9, // el primero, desde la esquina: la rejilla de agujeros empieza 3 px antes y se recorta
+};
+const GRIS_PELICULA = "#e2e2e2";
+
+/** La x de cada marco de una secuencia, desde su esquina, con los `anchos` de sus marcos. */
+export function izquierdasSecuencia(anchos) {
+  const M = MEDIDAS_SECUENCIA;
+  let x = M.lado;
+  return anchos.map((a) => {
+    const r = x;
+    x += a + M.separador;
+    return r;
+  });
+}
+
+/**
+ * El borde de película de una secuencia de `w` × `h` px con marcos de ancho
+ * `anchos`: gris con los marcos recortados, las líneas negras de arriba y abajo,
+ * el zigzag de los lados (2 filas en x = 1 y 2 en x = 0, empezando en la fila
+ * 10 y espejado a la derecha), los agujeros recortados a x ∈ [1, w - 1] y el
+ * borde de cada marco.
+ */
+export function marcoSecuencia(w, h, anchos) {
+  const M = MEDIDAS_SECUENCIA;
+  const xs = izquierdasSecuencia(anchos);
+  const alto = h - 2 * M.banda;
+  const px = (x, y, ancho, altura = 1) => `M${x},${y}h${ancho}v${altura}h-${ancho}z`;
+  const interiores = anchos.map((a, k) => px(xs[k], M.banda, a, alto)).join("");
+  const gris = `<path d="${px(0, 1, w, h - 2)}${interiores}" fill="${GRIS_PELICULA}" fill-rule="evenodd"/>`;
+  // Dos filas en cada columna: (y - 10) mod 4 en 0 y 1, la de dentro (x = 1); en 2 y 3, la de fuera.
+  let zigzag = "";
+  for (let y = 1; y < h - 1; ) {
+    const fase = (((y - 10) % 4) + 4) % 4;
+    const [x, filas] = [fase < 2 ? 1 : 0, Math.min(2 - (fase % 2), h - 1 - y)];
+    zigzag += px(x, y, 1, filas) + px(w - 1 - x, y, 1, filas);
+    y += filas;
+  }
+  const lineas = px(0, 0, w) + px(0, h - 1, w) + zigzag;
+  let agujeros = "";
+  for (let x = M.primerAgujero - M.paso; x < w; x += M.paso) {
+    for (const y of [2, h - 8]) {
+      agujeros += `<rect x="${x + 0.5}" y="${y + 0.5}" width="5" height="5" fill="#fff" stroke="#000" stroke-width="1"/>`;
+    }
+  }
+  const recorte = `<clipPath id="recorte-pelicula-${w}x${h}"><rect x="1" y="0" width="${w - 2}" height="${h}"/></clipPath>`;
+  const marcos = anchos.map((a, k) => `<rect x="${xs[k] + 0.5}" y="${M.banda + 0.5}" width="${a - 1}" height="${alto - 1}" fill="none" stroke="#000" stroke-width="1"/>`).join("");
+  return fijo(w, h, `<defs>${recorte}</defs>${gris}<path d="${lineas}" fill="#000"/><g clip-path="url(#recorte-pelicula-${w}x${h})">${agujeros}</g>${marcos}`, "marco-bucle");
+}
+
+/**
+ * La variable local de una secuencia apilada: 13 × 13, relleno #ffffcc y borde de
+ * 1 px, negro sin cablear y del color del tipo si lo lleva. `estado`: «libre»
+ * (sin cablear), «escribe» (la flecha apunta al borde donde está), «lee» (se
+ * aleja de él) o «no» (un marco anterior al que la escribe: tablero de
+ * ajedrez del color y el relleno). `borde` es «arriba» o «abajo».
+ */
+export function variableLocal(estado, color, borde) {
+  const c = estado === "libre" ? "#000" : color;
+  // La flecha: cabeza de 1, 3, 5 y 7 de ancho y cola de 3, en las filas 3 a 9 de la caja (medido).
+  const cabeza = [[6, 6], [5, 7], [4, 8], [3, 9]];
+  const cola = [[5, 7], [5, 7], [5, 7]];
+  const hacia = (estado === "escribe") === (borde === "arriba") ? "arriba" : "abajo";
+  const filasFlecha = hacia === "arriba" ? [...cabeza, ...cola] : [...cola, ...[...cabeza].reverse()];
+  let cuerpo = `<rect x="0.5" y="0.5" width="12" height="12" fill="${AMARILLO_TERMINAL}" stroke="${c}" stroke-width="1"/>`;
+  if (estado === "escribe" || estado === "lee") {
+    cuerpo += `<path d="${filasFlecha.map(([x0, x1], i) => `M${x0},${3 + i}h${x1 - x0 + 1}v1h-${x1 - x0 + 1}z`).join("")}" fill="${c}"/>`;
+  } else if (estado === "no") {
+    let t = "";
+    for (let y = 1; y < 12; y++) for (let x = 1; x < 12; x++) if (!((x + y) % 2)) t += `M${x},${y}h1v1h-1z`;
+    cuerpo += `<path d="${t}" fill="${c}"/>`;
+  }
+  return fijo(13, 13, cuerpo, "variable-local");
+}
+
 // Los iconos de la subpaleta Structures (paletas capturadas en structures/paleta.png),
 // en la rejilla de 48 × 48. Los que no están hechos se pintan igual, en gris.
 const cajaAzul = (x, y, l, glifo = "") => `<rect x="${x}" y="${y}" width="${l}" height="${l}" fill="${AMARILLO_TERMINAL}" stroke="#0000ff" stroke-width="2"/>${glifo}`;

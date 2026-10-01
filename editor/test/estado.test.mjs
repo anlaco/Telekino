@@ -208,10 +208,11 @@ test("la carpeta structures abre su subpaleta", () => {
   ];
   assert.deepEqual(sitios.map((s) => [s.fila, s.columna, s.e.etiqueta]), nombres.flatMap((fila, f) => fila.map((n, c) => [f, c, n])));
   const hechos = INV.hijos(id).filter((e) => !esHueco(e)).map((e) => e.id.slice(id.length + 1));
-  assert.deepEqual(hechos, ["for-loop", "while-loop", "case-structure"]);
+  assert.deepEqual(hechos, ["for-loop", "while-loop", "case-structure", "flat-sequence-structure"]);
   assert.equal(INV.entrada(`${id}.while-loop`).bloque, "while-loop");
   assert.equal(INV.entrada(`${id}.for-loop`).bloque, "for-loop");
   assert.equal(INV.entrada(`${id}.case-structure`).bloque, "case-structure");
+  assert.equal(INV.entrada(`${id}.flat-sequence-structure`).bloque, "flat-sequence");
   // Las carpetas de dentro (Timed Structures, Decorations) se pintan como carpetas, y los huecos, en gris.
   const html = subpaletas(INV, abierta.paleta);
   assert.match(html, new RegExp(`class="icono-funcion" data-id="${id}\\.while-loop"`));

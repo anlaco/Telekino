@@ -434,3 +434,8 @@ svg { display: block; overflow: visible; }
 .lista-marcos { z-index: 30; }
 .nodo.estructura .terminal-selector { display: block; }
 .selector-de-marcos .texto-selector.texto-blanco { fill: #fff; }
+
+/* ——— Flat y Stacked Sequence (capturas-labview/structures/secuencia-*.png) ———
+   Los túneles de un cable que cruza el separador entre dos marcos de una Flat, y las variables locales de una Stacked. */
+.tunel-secuencia, .variable-local-secuencia { position: absolute; pointer-events: none; }
+.tunel-secuencia svg, .variable-local-secuencia svg { display: block; overflow: visible; shape-rendering: crispEdges; }

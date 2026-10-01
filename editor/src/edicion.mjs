@@ -26,7 +26,7 @@
 //              nodo o de uno de sus terminales; `en`, el punto del lienzo donde se hizo
 //   aviso      por qué no se pudo hacer lo último (spec/05 regla 31)
 
-import { CONSTANTES, MEDIDAS_COMPUESTO, MEDIDAS_ESTRUCTURA, TAM_BORDE, activoDe, caja, cajaEtiqueta, codosPorDefecto, dentroDe, esBooleano, esBorde, esCase, esEstructura, etiquetaMarco, extremos, marcosDe, moverTramo, rama, terminales } from "./diagrama.mjs";
+import { CONSTANTES, MEDIDAS_COMPUESTO, MEDIDAS_ESTRUCTURA, MEDIDAS_SECUENCIA, TAM_BORDE, activoDe, anchoSecuencia, anchosMarcos, caja, cajaEtiqueta, codosPorDefecto, dentroDe, esApilada, esBooleano, esBorde, esCase, esEstructura, esFlat, esSecuencia, etiquetaMarco, extremos, izquierdasMarcos, marcoEnX, marcosDe, moverTramo, rama, terminales } from "./diagrama.mjs";
 import * as Et from "./etiquetas.mjs";
 import * as Gr from "../../nucleo/grafo.mjs";
 import { DBL, NUMERICOS, POR_ABREVIATURA, esEntero, esNumerico, leerNumero } from "../../nucleo/tipos.mjs";
@@ -85,7 +85,8 @@ export function fijarBordes(g, cat) {
     if (!s?.tam) return n;
     const [w, h] = TAM_BORDE[n.tipo];
     const { ancho, alto } = s.tam;
-    const y = Math.min(Math.max(n.y, s.y + M.borde), s.y + alto - M.borde - h);
+    const banda = esSecuencia(s) ? MEDIDAS_SECUENCIA.banda : M.borde;
+    const y = Math.min(Math.max(n.y, s.y + banda), s.y + alto - banda - h);
     const [x1, y1] = {
       "loop-iteration": [s.x + M.izquierdaI, s.y + alto - M.sobreElPie],
       "loop-condition": [s.x + ancho - M.sobreElPie, s.y + alto - M.sobreElPie],
@@ -120,15 +121,54 @@ export function alojar(g, ctx, ids) {
   for (const id of raices) {
     const n = g.nodos.find((k) => k.id === id);
     if (!n || esBorde(n)) continue;
-    const destino = estructuraEn(g, ctx, caja(n, ctx), Gr.conContenido(g, [id]));
-    if (destino !== n.dentro) g = Gr.meter(g, ctx.cat, [id], destino);
+    const k = caja(n, ctx);
+    const destino = estructuraEn(g, ctx, k, Gr.conContenido(g, [id]));
+    // En una Flat Sequence cae en el marco que tiene debajo; en las demás, en el que se ve.
+    const s = destino && g.nodos.find((x) => x.id === destino);
+    const marco = s && esFlat(s) ? marcoEnX(s, k.x + k.ancho / 2) : undefined;
+    if (destino !== n.dentro || (marco !== undefined && marco !== n.marco)) g = Gr.meter(g, ctx.cat, [id], destino, marco);
   }
   return reparar(g, ctx);
 }
 
 /** Túneles que sobran, cables sin túnel y bordes en su sitio. */
 function reparar(g, ctx) {
-  return fijarBordes(cruzarCables(colapsarTuneles(g, ctx), ctx), ctx.cat);
+  return fijarBordes(cruzarCables(colapsarTuneles(limpiarSecuencias(ajustarSecuencias(g), ctx), ctx), ctx), ctx.cat);
+}
+
+/**
+ * Una Flat Sequence mide lo que sus marcos: cada marco guarda su ancho (no menos
+ * de 38) y la estructura, la suma de todos con los bordes y los separadores.
+ */
+function ajustarSecuencias(g) {
+  let cambia = false;
+  const nodos = g.nodos.map((n) => {
+    if (!esFlat(n)) return n;
+    const anchos = anchosMarcos(n).map((a) => Math.max(MEDIDAS_SECUENCIA.marcoMinimo, a));
+    const ancho = anchoSecuencia(anchos);
+    if (n.tam.ancho === ancho && !("activo" in (n.config ?? {})) && marcosDe(n).every((m, k) => m.ancho === anchos[k])) return n;
+    cambia = true;
+    // Una Flat enseña todos sus marcos: no tiene marco activo.
+    const { activo, ...config } = n.config ?? {};
+    return { ...n, tam: { ...n.tam, ancho }, config: { ...config, marcos: marcosDe(n).map((m, k) => ({ ...m, ancho: anchos[k] })) } };
+  });
+  return cambia ? { ...g, nodos } : g;
+}
+
+/** Un cable de un marco de una secuencia a uno anterior no existe: un nodo que cambia de marco lo pierde. */
+function limpiarSecuencias(g, ctx) {
+  const { cat } = ctx;
+  const malos = new Set(
+    g.cables
+      .filter((c) => {
+        const ambito = Gr.ambitoDe(g, cat, c.de.nodo, c.de.puerto, "out");
+        if (ambito !== Gr.ambitoDe(g, cat, c.a.nodo, c.a.puerto, "in") || !Gr.esSecuencia(nodoPor(g, ambito))) return false;
+        const [m1, m2] = [Gr.marcoDe(g, cat, c.de.nodo, c.de.puerto, "out"), Gr.marcoDe(g, cat, c.a.nodo, c.a.puerto, "in")];
+        return m1 !== undefined && m2 !== undefined && m1 > m2;
+      })
+      .map((c) => c.id),
+  );
+  return malos.size ? { ...g, cables: g.cables.filter((c) => !malos.has(c.id)) } : g;
 }
 
 /** Un túnel cuyo origen y destinos ya están en el mismo ámbito no hace falta: se quita y se cablea directo. */
@@ -259,17 +299,32 @@ function estirarEstructura(accion, p, ctx) {
   const [dx, dy] = [Math.round(p.x - accion.x0), Math.round(p.y - accion.y0)];
   let { x, y } = s0;
   let { ancho, alto } = s0.tam;
-  if (accion.lado.includes("e")) ancho = Math.max(M.minimo, s0.tam.ancho + dx);
-  if (accion.lado.includes("w")) {
-    ancho = Math.max(M.minimo, s0.tam.ancho - dx);
-    x = s0.x + s0.tam.ancho - ancho;
+  // Una Flat se estira por sus marcos de los extremos: la asa de la derecha, el último, y la de la izquierda, el primero (secuencia-4.png).
+  let marcos = marcosDe(s0);
+  if (esFlat(s0)) {
+    const anchos = anchosMarcos(s0);
+    const [primero, ultimo] = [0, anchos.length - 1];
+    if (accion.lado.includes("e")) anchos[ultimo] = Math.max(MEDIDAS_SECUENCIA.marcoMinimo, anchos[ultimo] + dx);
+    if (accion.lado.includes("w")) {
+      const nuevo = Math.max(MEDIDAS_SECUENCIA.marcoMinimo, anchos[primero] - dx);
+      x = s0.x + anchos[primero] - nuevo;
+      anchos[primero] = nuevo;
+    }
+    ancho = anchoSecuencia(anchos);
+    marcos = marcos.map((m, k) => ({ ...m, ancho: anchos[k] }));
+  } else {
+    if (accion.lado.includes("e")) ancho = Math.max(M.minimo, s0.tam.ancho + dx);
+    if (accion.lado.includes("w")) {
+      ancho = Math.max(M.minimo, s0.tam.ancho - dx);
+      x = s0.x + s0.tam.ancho - ancho;
+    }
   }
   if (accion.lado.includes("s")) alto = Math.max(M.minimo, s0.tam.alto + dy);
   if (accion.lado.includes("n")) {
     alto = Math.max(M.minimo, s0.tam.alto - dy);
     y = s0.y + s0.tam.alto - alto;
   }
-  const g = { ...accion.g0, nodos: accion.g0.nodos.map((n) => (n.id === accion.nodo ? { ...n, x, y, tam: { ancho, alto } } : n)) };
+  const g = { ...accion.g0, nodos: accion.g0.nodos.map((n) => (n.id === accion.nodo ? { ...n, x, y, tam: { ancho, alto }, ...(esFlat(s0) ? { config: { ...n.config, marcos } } : {}) } : n)) };
   return fijarBordes(g, ctx.cat);
 }
 
@@ -321,8 +376,9 @@ function valorNuevo(marcos, anterior) {
  * En un Case numérico lleva el primer entero libre por encima del marco
  * anterior; en uno booleano, sin valores (case-lista-boolean).
  */
-export function anadirMarco(g, ctx, id, despues) {
+export function anadirMarco(g, ctx, id, despues, x) {
   const s = nodoPor(g, id);
+  if (esSecuencia(s)) return anadirMarcoSecuencia(g, ctx, id, despues, x);
   const marcos = marcosDe(s);
   const pos = activoDe(s) + (despues ? 1 : 0);
   const nuevo = esBooleano(s) ? { valores: [] } : { valores: [valorNuevo(marcos, marcos[pos - 1])] };
@@ -332,11 +388,83 @@ export function anadirMarco(g, ctx, id, despues) {
 }
 
 /** Delete This Case: quita el marco que se ve y todo lo suyo; con uno solo, no se puede. */
-export function quitarMarco(g, ctx, id) {
+export function quitarMarco(g, ctx, id, x) {
   const s = nodoPor(g, id);
   if (marcosDe(s).length < 2) return g;
+  if (esSecuencia(s)) return quitarMarcoSecuencia(g, ctx, id, x);
   const k = activoDe(s);
   return Gr.fijarMarcos(g, ctx.cat, id, conOrigen(s).filter((m) => m.de !== k));
+}
+
+// ——— Flat y Stacked Sequence: los marcos (secuencia-3.png, secuencia-8.png) ———
+
+/**
+ * Lo de los marcos de `desde` en adelante de una Flat se corre `dx` a un lado,
+ * con todo lo que tiene dentro; los cables que tocan lo corrido rehacen sus codos.
+ */
+function correrMarcos(g, id, desde, dx) {
+  const ids = g.nodos.filter((n) => n.dentro === id && n.marco !== undefined && n.marco >= desde).map((n) => n.id);
+  if (!ids.length || !dx) return g;
+  const corridos = Gr.conContenido(g, ids);
+  const r = Gr.mover(g, ids, dx, 0);
+  return { ...r, cables: r.cables.map((c) => (corridos.has(c.de.nodo) || corridos.has(c.a.nodo) ? (({ codos, union, ...resto }) => resto)(c) : c)) };
+}
+
+/** El marco al que se refiere un menú: en una Flat, el que hay en la x donde se hizo clic (de fábrica, el primero); en una Stacked, el que se ve. */
+const marcoDelMenu = (s, x) => (esFlat(s) ? (x === undefined ? 0 : marcoEnX(s, x)) : activoDe(s));
+
+/**
+ * Add Frame After y Before: un marco nuevo de 38 de ancho junto al del clic (en
+ * la Stacked, junto al que se ve, y pasa a verse). En una Flat, lo de los marcos
+ * de la derecha se corre y la estructura crece.
+ */
+function anadirMarcoSecuencia(g, ctx, id, despues, x) {
+  const s = nodoPor(g, id);
+  const pos = marcoDelMenu(s, x) + (despues ? 1 : 0);
+  const lista = conOrigen(s);
+  lista.splice(pos, 0, esFlat(s) ? { ancho: MEDIDAS_SECUENCIA.marcoMinimo } : {});
+  let r = Gr.fijarMarcos(g, ctx.cat, id, lista);
+  if (esFlat(s)) r = correrMarcos(r, id, pos + 1, MEDIDAS_SECUENCIA.marcoMinimo + MEDIDAS_SECUENCIA.separador);
+  return ajustarSecuencias(esApilada(s) ? Gr.fijarConfig(r, id, { activo: pos }) : r);
+}
+
+/** Delete This Frame: quita el marco con todo lo suyo; en una Flat, los de la derecha se acercan y la estructura se encoge. */
+function quitarMarcoSecuencia(g, ctx, id, x) {
+  const s = nodoPor(g, id);
+  const k = marcoDelMenu(s, x);
+  const ancho = anchosMarcos(s)[k];
+  let r = Gr.fijarMarcos(g, ctx.cat, id, conOrigen(s).filter((m) => m.de !== k));
+  if (esFlat(s)) r = correrMarcos(r, id, k, -(ancho + MEDIDAS_SECUENCIA.separador));
+  return ajustarSecuencias(r);
+}
+
+/**
+ * Replace with Stacked Sequence y with Flat Sequence: la misma secuencia con la
+ * otra forma. Una Stacked mide lo que su marco más ancho y una Flat reparte
+ * sus marcos uno al lado de otro; lo de cada marco acompaña a su marco
+ * (secuencia-8.png, secuencia-15.png).
+ */
+function cambiarSecuencia(g, id) {
+  const s = nodoPor(g, id);
+  const flat = esFlat(s);
+  const anchos = anchosMarcos(s);
+  const S = MEDIDAS_SECUENCIA;
+  // Lo de cada marco, de su sitio en una forma al de la otra (el primero queda donde está).
+  const interior = flat ? Math.max(...anchos) : s.tam.ancho - 2 * S.lado;
+  const salto = (k) => (flat ? -(izquierdasMarcos(s)[k] - S.lado) : k * (interior + S.separador));
+  let r = g;
+  for (let k = 0; k < marcosDe(s).length; k++) {
+    const ids = g.nodos.filter((n) => n.dentro === id && n.marco === k).map((n) => n.id);
+    if (ids.length && salto(k)) r = Gr.mover(r, ids, salto(k), 0);
+  }
+  const marcos = marcosDe(s).map(({ ancho, ...m }) => (flat ? m : { ...m, ancho: interior }));
+  const tam = { ...s.tam, ancho: flat ? 2 * S.lado + interior : anchoSecuencia(marcos.map(() => interior)) };
+  const nodos = r.nodos.map((n) => {
+    if (n.id !== id) return n;
+    const { activo, ...config } = n.config ?? {};
+    return { ...n, tipo: flat ? "stacked-sequence" : "flat-sequence", tam, config: { ...config, marcos, ...(flat ? { activo: 0 } : {}) } };
+  });
+  return { ...r, nodos, cables: r.cables.map(({ codos, union, ...c }) => c) };
 }
 
 /** Make This The Default Case y Remove Default: sólo un marco es el Default (case-edit5.png). */
@@ -688,6 +816,14 @@ export function orden(d, id, ctx) {
   // Los marcos de un Case (structures/case-menu-*.png).
   if (id.endsWith(".add-case-after") || id.endsWith(".add-case-before")) return cerrar(anadirMarco(d.g, ctx, nodo, id.endsWith("after")));
   if (id.endsWith(".delete-this-case")) return cerrar(quitarMarco(d.g, ctx, nodo));
+  // Los marcos de una Flat o una Stacked Sequence (structures/secuencia-menu-*.png).
+  if (id.endsWith(".add-frame-after") || id.endsWith(".add-frame-before")) return cerrar(reparar(anadirMarco(d.g, ctx, nodo, id.endsWith("after"), d.menu.en?.x), ctx));
+  if (id.endsWith(".delete-this-frame")) return cerrar(reparar(quitarMarco(d.g, ctx, nodo, d.menu.en?.x), ctx));
+  if (id.endsWith(".replace-with-stacked-sequence") || id.endsWith(".replace-with-flat-sequence")) {
+    const n = nodoPor(d.g, nodo);
+    if (n && esSecuencia(n) && esFlat(n) === id.endsWith("stacked-sequence")) return cerrar(reparar(cambiarSecuencia(d.g, nodo), ctx));
+    return d;
+  }
   if (id.endsWith(".make-this-the-default-case")) return cerrar(fijarPredeterminado(d.g, ctx, nodo, true));
   if (id.endsWith(".remove-default")) return cerrar(fijarPredeterminado(d.g, ctx, nodo, false));
   if (id.endsWith(".show-case-other")) return cerrar(mostrarOtroMarco(d.g, nodo));
@@ -726,6 +862,11 @@ export function variantes(d) {
     }
     return { ocultos: fila("show-case-other", "make-this-case-other", m?.default ? "make-this-the-default-case" : "remove-default"), rotulos: new Map() };
   }
+  // Una Stacked de dos marcos: «Show Frame» y «Make This Frame» dicen el número del otro; con más, llevan un submenú (secuencia-menu-stacked.png).
+  if (n && esApilada(n)) {
+    const otro = marcosDe(n).length === 2 ? ` ${1 - activoDe(n)}` : "";
+    return { ocultos: new Set(), rotulos: new Map([[`${r}.show-frame`, `Show Frame${otro}`], [`${r}.make-this-frame`, `Make This Frame${otro}`]]) };
+  }
   if (n?.tipo === "case-selector") {
     const caso = d.g.nodos.find((k) => k.id === n.dentro);
     return { ocultos: fila(caso && esBooleano(caso) ? "numeric-palette" : "boolean-palette"), rotulos: new Map() };
@@ -757,7 +898,7 @@ export function marcados(d) {
     m.add(`${r}.auto-grow`);
     m.add(`${r}.visible-items.iteration-terminal`);
   }
-  if (esCase(n)) m.add(`${r}.auto-grow`);
+  if (esCase(n) || esSecuencia(n)) m.add(`${r}.auto-grow`);
   if (n.tipo === "case-tunnel-out" && n.config?.["use-default"]) m.add(`${r}.use-default-if-unwired`);
   if (n.tipo === "tunnel-out") m.add(`${r}.tunnel-mode.last-value`);
   return m;

@@ -1153,3 +1153,192 @@ test("un case hecho con el ratón se compila y se ejecuta", async () => {
     assert.equal((await ejecutar(comp, {}))[ind], esperado, `selector ${valor}`);
   }
 });
+
+// ——— Flat y Stacked Sequence (M4): lo que hace LabVIEW 2026 Q3 en capturas-labview/structures/secuencia-*.png ———
+
+/** Una Flat de 250 × 200 en (850, 450), la de secuencia-2.png: un marco de 240. */
+const flat1 = () => colocarBucle(ED.inicial(), "flat-sequence", { x: 850, y: 450 }, { x: 1100, y: 650 });
+const secuenciaDe = (d) => d.g.nodos.find((n) => n.tipo === "flat-sequence" || n.tipo === "stacked-sequence");
+const anchos = (d) => D.anchosMarcos(secuenciaDe(d));
+/** Una orden del menú de la secuencia, con el clic derecho en la x dada del borde de abajo. */
+const ordenSec = (d, fila, x = 1000) => {
+  const s = secuenciaDe(d);
+  return ED.orden(ED.abrirMenu(d, `context.${s.tipo}`, s.id, 0, 0, null, { x, y: s.y + s.tam.alto - 5 }), `context.${s.tipo}.${fila}`, CTX);
+};
+
+test("una flat sequence se coloca se estira y reparte sus marcos", () => {
+  let d = flat1();
+  let s = secuenciaDe(d);
+  assert.equal(s.tipo, "flat-sequence");
+  assert.deepEqual([s.x, s.y, s.tam.ancho, s.tam.alto], [850, 450, 250, 200]);
+  assert.deepEqual(anchos(d), [240], "un marco: 250 menos 5 de borde a cada lado");
+  assert.ok(!("activo" in s.config), "una Flat enseña todos sus marcos");
+
+  // Un clic sin mover deja 48 × 48 —un marco de 38, el mínimo de LabVIEW— (secuencia-16.png).
+  let e = ED.moverA(ED.coger(ED.inicial(), "flat-sequence"), CTX, { x: 855, y: 765 });
+  e = ED.pulsar(e, CTX, FONDO, { x: 855, y: 765 });
+  e = ED.moverA(e, CTX, { x: 857, y: 767 });
+  e = ED.pulsar(e, CTX, FONDO, { x: 857, y: 767 });
+  assert.deepEqual([secuenciaDe(e).tam.ancho, secuenciaDe(e).tam.alto, anchos(e)[0]], [48, 48, 38]);
+
+  // Add Frame After: un marco de 38 detrás, y la estructura crece 43 (secuencia-3.png: 293 de ancho).
+  d = ordenSec(d, "add-frame-after");
+  assert.deepEqual(anchos(d), [240, 38]);
+  assert.equal(secuenciaDe(d).tam.ancho, 293);
+  assert.deepEqual(D.izquierdasMarcos(secuenciaDe(d)), [5, 250], "el segundo empieza 5 px (el separador) tras el primero");
+
+  // Estirarla por la asa de la derecha estira el último marco (secuencia-4.png: de 38 a 336).
+  const asa = (lado, p) => ({ tipo: "asa", nodo: secuenciaDe(d).id, lado, p });
+  d = ED.pulsar(d, CTX, asa("e"), { x: 1143, y: 550 });
+  d = ED.moverA(d, CTX, { x: 1441, y: 550 });
+  d = ED.soltar(d, CTX, FONDO, { x: 1441, y: 550 });
+  assert.deepEqual(anchos(d), [240, 336]);
+  assert.equal(secuenciaDe(d).tam.ancho, 591);
+  // Y por la de la izquierda, el primero; el último no se mueve.
+  d = ED.pulsar(d, CTX, asa("w"), { x: 850, y: 550 });
+  d = ED.moverA(d, CTX, { x: 800, y: 550 });
+  d = ED.soltar(d, CTX, FONDO, { x: 800, y: 550 });
+  assert.deepEqual(anchos(d), [290, 336]);
+  assert.deepEqual([secuenciaDe(d).x, secuenciaDe(d).tam.ancho], [800, 641]);
+  // Ningún marco baja de 38.
+  d = ED.pulsar(d, CTX, asa("e"), { x: 1441, y: 550 });
+  d = ED.moverA(d, CTX, { x: 900, y: 550 });
+  d = ED.soltar(d, CTX, FONDO, { x: 900, y: 550 });
+  assert.equal(anchos(d)[1], 38);
+  assert.equal(secuenciaDe(d).tam.alto, 200);
+  d = ED.pulsar(d, CTX, asa("s"), { x: 1000, y: 650 });
+  d = ED.moverA(d, CTX, { x: 1000, y: 400 });
+  d = ED.soltar(d, CTX, FONDO, { x: 1000, y: 400 });
+  assert.equal(secuenciaDe(d).tam.alto, 48, "y la estructura, 48 de alto");
+});
+
+test("un nodo cae en el marco que tiene debajo y un cable no va a uno anterior", () => {
+  let d = ordenSec(flat1(), "add-frame-after", 1000);
+  d = ordenSec(d, "add-frame-after", 1000);
+  assert.deepEqual(anchos(d), [240, 38, 38]);
+  const s = secuenciaDe(d);
+  // Soltar un nodo sobre cada marco: el 0 va de 855 a 1095; el 1, de 1100 a 1138; el 2, de 1143 a 1181.
+  d = poner(d, "const", { x: 900, y: 520 });
+  const [a] = d.seleccion;
+  d = poner(d, "increment", { x: 1104, y: 520 });
+  const [b] = d.seleccion;
+  assert.deepEqual([nodoDe(d, a).dentro, nodoDe(d, a).marco, nodoDe(d, b).marco], [s.id, 0, 1]);
+  // Un cable del marco 0 al 1 se puede; al revés, no (secuencia-15.png).
+  d = cablear(d, terminal(d, a, "result"), terminal(d, b, "x"));
+  assert.equal(d.aviso, null);
+  assert.equal(d.g.cables.length, 1);
+  d = poner(d, "increment", { x: 1000, y: 580 });
+  const [z] = d.seleccion;
+  assert.equal(nodoDe(d, z).marco, 0);
+  d = cablear(d, terminal(d, b, "result"), terminal(d, z, "x"));
+  assert.match(d.aviso.texto, /después/, "de un marco a uno anterior, no");
+  d = { ...d, aviso: null, g: Gr.borrar(d.g, [z]) };
+  // Arrastrar la constante del marco 0 al marco 2 la cambia de marco, y el cable, que iría hacia atrás, se rompe.
+  d = arrastrar(d, a, { x: 905, y: 525 }, { x: 1148, y: 525 });
+  assert.equal(nodoDe(d, a).marco, 2);
+  assert.equal(d.g.cables.length, 0);
+  // Lo que cae en el separador entre dos marcos va al más cercano: el separador se reparte a medias.
+  assert.deepEqual([1094, 1097, 1098, 1130, 1141, 1190].map((x) => D.marcoEnX(s, x)), [0, 0, 1, 1, 2, 2]);
+});
+
+test("los menús de una secuencia añaden y quitan marcos y la cambian de forma", () => {
+  // Add Frame Before en el marco 1 de una Flat: el nuevo queda en medio y lo de la derecha se corre 43.
+  let d = ordenSec(flat1(), "add-frame-after");
+  d = poner(d, "increment", { x: 1104, y: 520 });
+  const [n1] = d.seleccion;
+  assert.equal(nodoDe(d, n1).marco, 1);
+  const x0 = nodoDe(d, n1).x;
+  d = ordenSec(d, "add-frame-before", 1110);
+  assert.deepEqual(anchos(d), [240, 38, 38]);
+  assert.equal(nodoDe(d, n1).marco, 2, "el nodo sigue a su marco");
+  assert.equal(nodoDe(d, n1).x, x0 + 43, "y se corre con él");
+  // Delete This Frame: el marco del clic se va con lo suyo y los de la derecha vuelven.
+  d = ordenSec(d, "delete-this-frame", 1110);
+  assert.deepEqual(anchos(d), [240, 38]);
+  assert.equal(nodoDe(d, n1).x, x0);
+  d = ordenSec(d, "delete-this-frame", 1110);
+  assert.deepEqual(anchos(d), [240]);
+  assert.ok(!nodoDe(d, n1), "lo que había en el marco borrado, también");
+  assert.equal(secuenciaDe(ordenSec(d, "delete-this-frame")).config.marcos.length, 1, "el último marco no se borra");
+
+  // Replace with Stacked Sequence: una sola caja del ancho del marco más ancho, con su selector; y de vuelta.
+  d = ordenSec(d, "add-frame-after");
+  d = poner(d, "const", { x: 900, y: 520 });
+  const [c0] = d.seleccion;
+  d = poner(d, "increment", { x: 1104, y: 520 });
+  const [c1] = d.seleccion;
+  const dx1 = nodoDe(d, c1).x - nodoDe(d, c0).x;
+  d = ordenSec(d, "replace-with-stacked-sequence");
+  let s = secuenciaDe(d);
+  assert.equal(s.tipo, "stacked-sequence");
+  assert.deepEqual([s.tam.ancho, s.config.activo, s.config.marcos.length], [250, 0, 2], "10 de bordes y el marco más ancho");
+  assert.ok(s.config.marcos.every((m) => !("ancho" in m)));
+  assert.deepEqual(D.textosMarcos(s), ["0 [0..1]", "1 [0..1]"]);
+  assert.equal(nodoDe(d, c1).x - nodoDe(d, c0).x, dx1 - 245, "lo del segundo marco se coloca sobre el del primero");
+  d = ordenSec(d, "add-frame-after");
+  assert.equal(secuenciaDe(d).config.activo, 1, "Add Frame After en una Stacked pasa a ver el nuevo");
+  d = ordenSec(d, "delete-this-frame");
+  assert.deepEqual([secuenciaDe(d).config.marcos.length, secuenciaDe(d).config.activo], [2, 1]);
+  d = ordenSec(d, "replace.replace-with-flat-sequence");
+  s = secuenciaDe(d);
+  assert.equal(s.tipo, "flat-sequence");
+  assert.deepEqual(anchos(d), [240, 240]);
+  assert.equal(s.tam.ancho, 495);
+  assert.equal(nodoDe(d, c1).x - nodoDe(d, c0).x, dx1, "y cada uno vuelve a su marco");
+
+  // Lo hecho y lo no hecho de los dos menús, en el inventario.
+  for (const fila of ["replace-with-stacked-sequence", "add-frame-after", "add-frame-before", "delete-this-frame"]) assert.equal(INV.resolver(`context.flat-sequence.${fila}`).estado, "built", fila);
+  for (const fila of ["replace", "replace.replace-with-flat-sequence", "add-frame-after", "add-frame-before", "delete-this-frame"]) assert.equal(INV.resolver(`context.stacked-sequence.${fila}`).estado, "built", fila);
+  for (const fila of ["replace-with-timed-sequence", "remove-sequence", "auto-grow"]) assert.equal(INV.resolver(`context.flat-sequence.${fila}`).estado, "todo", fila);
+  for (const fila of ["add-sequence-local", "duplicate-frame", "show-frame", "make-this-frame", "replace.replace-with-case-structure"]) assert.equal(INV.resolver(`context.stacked-sequence.${fila}`).estado, "todo", fila);
+  assert.ok(ED.marcados(ED.abrirMenu(d, "context.flat-sequence", s.id, 0, 0)).has("context.flat-sequence.auto-grow"));
+});
+
+test("una stacked sequence enseña un marco con su selector", () => {
+  let d = ordenSec(flat1(), "add-frame-after");
+  d = poner(d, "const", { x: 900, y: 520 });
+  const [a] = d.seleccion;
+  d = poner(d, "increment", { x: 1104, y: 520 });
+  const [b] = d.seleccion;
+  d = cablear(d, terminal(d, a, "result"), terminal(d, b, "x"));
+  assert.equal(d.g.cables.length, 1, "un cable de un marco al siguiente");
+  d = ordenSec(d, "replace-with-stacked-sequence");
+  const s = secuenciaDe(d);
+  assert.equal(d.g.cables.length, 1, "al cambiarla de forma el cable se conserva: en una Stacked se ve como variable local");
+  assert.match(D_contenido(d), /variable-local-secuencia/);
+  assert.ok(!D.oculto(d.g, nodoDe(d, a)) && D.oculto(d.g, nodoDe(d, b)), "sólo se ve lo del marco activo");
+  const zona = (zona) => ({ tipo: "marco", nodo: s.id, zona });
+  d = ED.pulsar(d, CTX, zona("siguiente"), { x: 1000, y: 459 });
+  assert.equal(secuenciaDe(d).config.activo, 1);
+  assert.ok(D.oculto(d.g, nodoDe(d, a)) && !D.oculto(d.g, nodoDe(d, b)));
+  d = ED.pulsar(d, CTX, zona("siguiente"), { x: 1000, y: 459 });
+  assert.equal(secuenciaDe(d).config.activo, 0, "las flechas dan la vuelta");
+  d = ED.pulsar(d, CTX, zona("lista"), { x: 1000, y: 459 });
+  assert.match(D.contenido(d, CTX, tipos(d.g, CAT)), /class="item-menu item-marco marcado"[^>]*data-marco="0"[^>]*><span class="texto-menu" style="[^"]*">0 \[0\.\.1\]</);
+  // El texto del selector no se escribe: sus valores son los números de marco.
+  assert.equal(ED.editarMarco(d, s.id), d);
+  // Show Frame y Make This Frame dicen el número del otro con dos marcos (secuencia-menu-stacked.png).
+  const v = ED.variantes(ED.abrirMenu(d, "context.stacked-sequence", s.id, 0, 0));
+  assert.equal(v.rotulos.get("context.stacked-sequence.show-frame"), "Show Frame 1");
+  assert.equal(v.rotulos.get("context.stacked-sequence.make-this-frame"), "Make This Frame 1");
+});
+
+// Una Flat hecha con el ratón se compila y se ejecuta: la constante del marco 0 pasa al 1.
+test("una secuencia hecha con el ratón se compila y se ejecuta", async () => {
+  let d = ordenSec(flat1(), "add-frame-after");
+  d = poner(d, "const", { x: 900, y: 520 });
+  const c = d.seleccion[0];
+  d = { ...d, g: Gr.fijarValor(d.g, c, 6) };
+  d = poner(d, "increment", { x: 1104, y: 520 });
+  const inc = d.seleccion[0];
+  d = poner(d, "indicator", { x: 1300, y: 520 });
+  const ind = d.seleccion[0];
+  d = cablear(d, terminal(d, c, "result"), terminal(d, inc, "x"));
+  d = cablear(d, terminal(d, inc, "result"), terminal(d, ind, "value"));
+  assert.equal(d.aviso, null);
+  assert.ok(d.g.nodos.some((n) => n.tipo === "tunnel-out" && n.dentro === secuenciaDe(d).id), "el cable sale de la secuencia por un túnel");
+  const compilado = compilar(d.g, CAT);
+  assert.ok(!compilado.errores, JSON.stringify(compilado.errores));
+  const escritos = await ejecutar(compilado, {});
+  assert.deepEqual(Object.values(escritos), [7]);
+});

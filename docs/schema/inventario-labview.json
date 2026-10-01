@@ -93,6 +93,16 @@
     "sus terminales de iteración, condición y cuenta, los túneles de entrada y de salida (Last",
     "Value) y los shift registers; el resto de la subpaleta, en gris.",
     "",
+    "FLAT Y STACKED SEQUENCE (2026-10-01): capturadas en la misma VM, en capturas-labview/structures/:",
+    "secuencia-2.png (Flat de 250 × 200 con un marco), secuencia-3.png y -4.png (con un marco más y",
+    "estirada), secuencia-8.png (Stacked, con su selector), secuencia-9.png a -14.png (variable",
+    "local de secuencia: sin cablear, escribiendo, leyendo y en un marco anterior), secuencia-15.png",
+    "(el cable entre marcos de una Flat), secuencia-16.png (mínimo), secuencia-seleccion.png y",
+    "los menús del borde: secuencia-menu-borde.png (Flat), secuencia-menu-stacked.png y",
+    "secuencia-menu-stacked-replace.png; secuencia-run*.png, la ejecución cronometrada. Hechos",
+    "Flat Sequence Structure (en la paleta), Add Frame After/Before, Delete This Frame y",
+    "Replace con la otra secuencia; la Stacked sólo sale de Replace (no está en la paleta).",
+    "",
     "`necesita` nombra la pieza más concreta que se puede nombrar hoy. Que exista",
     "el editor (R1) se da por supuesto, salvo en lo que no espera nada más.",
     "",
@@ -269,6 +279,7 @@
     "paralelismo-de-bucles": {
       "desc": "Repartir las iteraciones de un For Loop entre varios hilos"
     },
+    "variables-de-secuencia": {"desc": "Las variables locales de secuencia de la Stacked Sequence: Add Sequence Local, escribirla en un marco y leerla en los posteriores", "ref": "design/plan-labview.md, M4"},
     "registros-apilados": {
       "desc": "Shift registers de varios elementos, que guardan varias vueltas anteriores a la vez"
     },
@@ -1510,10 +1521,10 @@
     {
       "id": "palette.functions.programming.structures.flat-sequence-structure",
       "etiqueta": "Flat Sequence Structure",
-      "estado": "todo",
-      "labview": "Ejecuta sus marcos de izquierda a derecha, uno tras otro.",
-      "necesita": "estructuras-de-control",
-      "captura": "structures/paleta.png"
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::una_flat_sequence_se_coloca_se_estira_y_reparte_sus_marcos",
+      "captura": "structures/secuencia-2.png",
+      "bloque": "flat-sequence"
     },
     {
       "id": "palette.functions.programming.structures.formula-node",
@@ -6958,6 +6969,326 @@
       "labview": "Abre el diálogo de propiedades del nodo.",
       "necesita": "propiedades",
       "captura": "structures/case-menu-borde.png",
+      "separado": true
+    },
+    {
+      "id": "context.flat-sequence",
+      "etiqueta": "Flat Sequence Structure",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::los_menús_de_una_secuencia_añaden_y_quitan_marcos_y_la_cambian_de_forma",
+      "captura": "structures/secuencia-menu-borde.png"
+    },
+    {
+      "id": "context.flat-sequence.visible-items",
+      "etiqueta": "Visible Items",
+      "estado": "todo",
+      "labview": "Qué partes de la estructura se ven: la etiqueta y el rótulo del subdiagrama.",
+      "necesita": "etiquetas",
+      "captura": "structures/secuencia-menu-borde.png"
+    },
+    {
+      "id": "context.flat-sequence.help",
+      "etiqueta": "Help",
+      "estado": "todo",
+      "labview": "Abre la ayuda de la estructura.",
+      "necesita": "ayuda-contextual",
+      "captura": "structures/secuencia-menu-borde.png"
+    },
+    {
+      "id": "context.flat-sequence.examples",
+      "etiqueta": "Examples",
+      "estado": "todo",
+      "labview": "Busca ejemplos que usan la estructura.",
+      "necesita": "ejemplos",
+      "captura": "structures/secuencia-menu-borde.png"
+    },
+    {
+      "id": "context.flat-sequence.description-and-tip",
+      "etiqueta": "Description and Tip...",
+      "estado": "todo",
+      "labview": "Edita la descripción y el tip strip del objeto.",
+      "necesita": "descripciones",
+      "captura": "structures/secuencia-menu-borde.png"
+    },
+    {
+      "id": "context.flat-sequence.add-breakpoint",
+      "etiqueta": "Add Breakpoint",
+      "estado": "todo",
+      "labview": "Pone un punto de ruptura en el nodo.",
+      "necesita": "detener-entre-nodos",
+      "captura": "structures/secuencia-menu-borde.png",
+      "separado": true
+    },
+    {
+      "id": "context.flat-sequence.structures-palette",
+      "etiqueta": "Structures Palette",
+      "estado": "todo",
+      "labview": "Abre, como submenú, la paleta Structures.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/secuencia-menu-borde.png",
+      "separado": true
+    },
+    {
+      "id": "context.flat-sequence.auto-grow",
+      "etiqueta": "Auto Grow",
+      "estado": "todo",
+      "labview": "La estructura crece sola cuando se le acerca un objeto. De fábrica está activada: sale marcada. Al crear un indicador junto a un nodo de un marco, el marco creció para darle sitio (visto en LabVIEW).",
+      "necesita": "auto-grow",
+      "captura": "structures/secuencia-menu-borde.png"
+    },
+    {
+      "id": "context.flat-sequence.exclude-from-diagram-cleanup",
+      "etiqueta": "Exclude from Diagram Cleanup",
+      "estado": "todo",
+      "labview": "Deja la estructura fuera de Clean Up Diagram.",
+      "necesita": "diagrama",
+      "captura": "structures/secuencia-menu-borde.png"
+    },
+    {
+      "id": "context.flat-sequence.replace-with-stacked-sequence",
+      "etiqueta": "Replace with Stacked Sequence",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::los_menús_de_una_secuencia_añaden_y_quitan_marcos_y_la_cambian_de_forma",
+      "captura": "structures/secuencia-menu-borde.png"
+    },
+    {
+      "id": "context.flat-sequence.replace-with-timed-sequence",
+      "etiqueta": "Replace with Timed Sequence",
+      "estado": "todo",
+      "labview": "Cambia la secuencia por una Timed Sequence, conservando lo de dentro.",
+      "necesita": "estructuras-de-control",
+      "captura": "structures/secuencia-menu-borde.png"
+    },
+    {
+      "id": "context.flat-sequence.remove-sequence",
+      "etiqueta": "Remove Sequence",
+      "estado": "todo",
+      "labview": "Quita la estructura y deja lo de sus marcos en el diagrama.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/secuencia-menu-borde.png"
+    },
+    {
+      "id": "context.flat-sequence.add-frame-after",
+      "etiqueta": "Add Frame After",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::los_menús_de_una_secuencia_añaden_y_quitan_marcos_y_la_cambian_de_forma",
+      "captura": "structures/secuencia-menu-borde.png",
+      "separado": true
+    },
+    {
+      "id": "context.flat-sequence.add-frame-before",
+      "etiqueta": "Add Frame Before",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::los_menús_de_una_secuencia_añaden_y_quitan_marcos_y_la_cambian_de_forma",
+      "captura": "structures/secuencia-menu-borde.png"
+    },
+    {
+      "id": "context.flat-sequence.delete-this-frame",
+      "etiqueta": "Delete This Frame",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::los_menús_de_una_secuencia_añaden_y_quitan_marcos_y_la_cambian_de_forma",
+      "captura": "structures/secuencia-menu-borde.png"
+    },
+    {
+      "id": "context.flat-sequence.remove-and-rewire",
+      "etiqueta": "Remove and Rewire",
+      "estado": "todo",
+      "labview": "Quita el objeto y une los cables que entraban y salían.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/secuencia-menu-borde.png",
+      "separado": true
+    },
+    {
+      "id": "context.flat-sequence.properties",
+      "etiqueta": "Properties",
+      "estado": "todo",
+      "labview": "Abre el diálogo de propiedades del nodo.",
+      "necesita": "propiedades",
+      "captura": "structures/secuencia-menu-borde.png",
+      "separado": true
+    },
+    {
+      "id": "context.stacked-sequence",
+      "etiqueta": "Stacked Sequence Structure",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::los_menús_de_una_secuencia_añaden_y_quitan_marcos_y_la_cambian_de_forma",
+      "captura": "structures/secuencia-menu-stacked.png"
+    },
+    {
+      "id": "context.stacked-sequence.visible-items",
+      "etiqueta": "Visible Items",
+      "estado": "todo",
+      "labview": "Qué partes de la estructura se ven: la etiqueta y el rótulo del subdiagrama.",
+      "necesita": "etiquetas",
+      "captura": "structures/secuencia-menu-stacked.png"
+    },
+    {
+      "id": "context.stacked-sequence.visible-items.label",
+      "etiqueta": "Label",
+      "estado": "todo",
+      "labview": "Muestra u oculta la etiqueta de la estructura. De fábrica está oculta.",
+      "necesita": "etiquetas",
+      "captura": "structures/secuencia-menu-stacked.png"
+    },
+    {
+      "id": "context.stacked-sequence.visible-items.subdiagram-label",
+      "etiqueta": "Subdiagram Label",
+      "estado": "todo",
+      "labview": "Muestra u oculta el rótulo del subdiagrama, el texto que lleva cada marco.",
+      "necesita": "etiquetas",
+      "captura": "structures/secuencia-menu-stacked.png"
+    },
+    {
+      "id": "context.stacked-sequence.help",
+      "etiqueta": "Help",
+      "estado": "todo",
+      "labview": "Abre la ayuda de la estructura.",
+      "necesita": "ayuda-contextual",
+      "captura": "structures/secuencia-menu-stacked.png"
+    },
+    {
+      "id": "context.stacked-sequence.examples",
+      "etiqueta": "Examples",
+      "estado": "todo",
+      "labview": "Busca ejemplos que usan la estructura.",
+      "necesita": "ejemplos",
+      "captura": "structures/secuencia-menu-stacked.png"
+    },
+    {
+      "id": "context.stacked-sequence.description-and-tip",
+      "etiqueta": "Description and Tip...",
+      "estado": "todo",
+      "labview": "Edita la descripción y el tip strip del objeto.",
+      "necesita": "descripciones",
+      "captura": "structures/secuencia-menu-stacked.png"
+    },
+    {
+      "id": "context.stacked-sequence.add-breakpoint",
+      "etiqueta": "Add Breakpoint",
+      "estado": "todo",
+      "labview": "Pone un punto de ruptura en el nodo.",
+      "necesita": "detener-entre-nodos",
+      "captura": "structures/secuencia-menu-stacked.png",
+      "separado": true
+    },
+    {
+      "id": "context.stacked-sequence.auto-grow",
+      "etiqueta": "Auto Grow",
+      "estado": "todo",
+      "labview": "La estructura crece sola cuando se le acerca un objeto. De fábrica está activada: sale marcada.",
+      "necesita": "auto-grow",
+      "captura": "structures/secuencia-menu-stacked.png",
+      "separado": true
+    },
+    {
+      "id": "context.stacked-sequence.exclude-from-diagram-cleanup",
+      "etiqueta": "Exclude from Diagram Cleanup",
+      "estado": "todo",
+      "labview": "Deja la estructura fuera de Clean Up Diagram.",
+      "necesita": "diagrama",
+      "captura": "structures/secuencia-menu-stacked.png"
+    },
+    {
+      "id": "context.stacked-sequence.replace",
+      "etiqueta": "Replace",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::los_menús_de_una_secuencia_añaden_y_quitan_marcos_y_la_cambian_de_forma",
+      "captura": "structures/secuencia-menu-stacked-replace.png"
+    },
+    {
+      "id": "context.stacked-sequence.replace.replace-with-flat-sequence",
+      "etiqueta": "Replace with Flat Sequence",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::los_menús_de_una_secuencia_añaden_y_quitan_marcos_y_la_cambian_de_forma",
+      "captura": "structures/secuencia-menu-stacked-replace.png"
+    },
+    {
+      "id": "context.stacked-sequence.replace.replace-with-case-structure",
+      "etiqueta": "Replace with Case Structure",
+      "estado": "todo",
+      "labview": "Cambia la secuencia por un Case, un marco por cada marco de la secuencia.",
+      "necesita": "estructuras-de-control",
+      "captura": "structures/secuencia-menu-stacked-replace.png"
+    },
+    {
+      "id": "context.stacked-sequence.remove-sequence",
+      "etiqueta": "Remove Sequence",
+      "estado": "todo",
+      "labview": "Quita la estructura y deja lo del marco que se ve en el diagrama.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/secuencia-menu-stacked.png"
+    },
+    {
+      "id": "context.stacked-sequence.add-sequence-local",
+      "etiqueta": "Add Sequence Local",
+      "estado": "todo",
+      "labview": "Añade a la secuencia una variable local de secuencia en el borde donde se hace clic: se escribe en un marco y se lee en los posteriores.",
+      "necesita": "variables-de-secuencia",
+      "captura": "structures/secuencia-menu-stacked.png",
+      "separado": true
+    },
+    {
+      "id": "context.stacked-sequence.add-frame-after",
+      "etiqueta": "Add Frame After",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::los_menús_de_una_secuencia_añaden_y_quitan_marcos_y_la_cambian_de_forma",
+      "captura": "structures/secuencia-menu-stacked.png"
+    },
+    {
+      "id": "context.stacked-sequence.add-frame-before",
+      "etiqueta": "Add Frame Before",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::los_menús_de_una_secuencia_añaden_y_quitan_marcos_y_la_cambian_de_forma",
+      "captura": "structures/secuencia-menu-stacked.png"
+    },
+    {
+      "id": "context.stacked-sequence.duplicate-frame",
+      "etiqueta": "Duplicate Frame",
+      "estado": "todo",
+      "labview": "Añade, tras el que se ve, un marco con una copia de su contenido.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/secuencia-menu-stacked.png"
+    },
+    {
+      "id": "context.stacked-sequence.delete-this-frame",
+      "etiqueta": "Delete This Frame",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::los_menús_de_una_secuencia_añaden_y_quitan_marcos_y_la_cambian_de_forma",
+      "captura": "structures/secuencia-menu-stacked.png"
+    },
+    {
+      "id": "context.stacked-sequence.show-frame",
+      "etiqueta": "Show Frame",
+      "estado": "todo",
+      "labview": "Pasa a ver otro marco. Con dos marcos dice el número del otro (Show Frame 1); con más, abre un submenú con todos.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/secuencia-menu-stacked.png",
+      "separado": true
+    },
+    {
+      "id": "context.stacked-sequence.make-this-frame",
+      "etiqueta": "Make This Frame",
+      "estado": "todo",
+      "labview": "Cambia el orden de los marcos para que el que se ve pase a ser el elegido. Con dos marcos dice el número del otro; con más, abre un submenú.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/secuencia-menu-stacked.png"
+    },
+    {
+      "id": "context.stacked-sequence.remove-and-rewire",
+      "etiqueta": "Remove and Rewire",
+      "estado": "todo",
+      "labview": "Quita el objeto y une los cables que entraban y salían.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/secuencia-menu-stacked.png",
+      "separado": true
+    },
+    {
+      "id": "context.stacked-sequence.properties",
+      "etiqueta": "Properties",
+      "estado": "todo",
+      "labview": "Abre el diálogo de propiedades del nodo.",
+      "necesita": "propiedades",
+      "captura": "structures/secuencia-menu-stacked.png",
       "separado": true
     },
     {

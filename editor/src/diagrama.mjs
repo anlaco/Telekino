@@ -160,12 +160,60 @@ export function etiquetaMarco(m) {
   return partes.join(", ");
 }
 
-/** ¿Está el nodo en un marco de un Case que no es el que se ve? Entonces no se pinta ni se pulsa. */
+// ——— Flat y Stacked Sequence (M4, DT-041) ———
+//
+// Como el Case, guardan sus marcos en `config.marcos` y lo de cada marco lleva
+// `marco: k`. La Flat enseña todos a la vez, uno al lado del otro y cada uno
+// con su ancho (`marcos[k].ancho`, borde incluido); la Stacked, sólo el que dice
+// `config.activo`, con su selector. Medidas de capturas-labview/structures/secuencia-*.png.
+export const MEDIDAS_SECUENCIA = G.MEDIDAS_SECUENCIA;
+export const esFlat = (n) => n.tipo === "flat-sequence";
+export const esApilada = (n) => n.tipo === "stacked-sequence";
+export const esSecuencia = (n) => esFlat(n) || esApilada(n);
+/** ¿Enseña un solo marco, con su selector de marcos? */
+export const conSelector = (n) => esCase(n) || esApilada(n);
+
+/**
+ * El ancho de cada marco. En la Stacked, todos el de la estructura menos el
+ * borde; en la Flat, el que guardan, o, si no lo guardan (una secuencia recién
+ * creada o leída de un fichero antiguo), el espacio repartido por igual.
+ */
+export function anchosMarcos(n) {
+  const S = G.MEDIDAS_SECUENCIA;
+  const marcos = marcosDe(n);
+  const dentro = n.tam.ancho - 2 * S.lado;
+  if (esApilada(n)) return marcos.map(() => dentro);
+  if (marcos.length && marcos.every((m) => m.ancho !== undefined)) return marcos.map((m) => m.ancho);
+  const libre = dentro - S.separador * (marcos.length - 1);
+  const base = Math.floor(libre / marcos.length);
+  return marcos.map((_, k) => (k === marcos.length - 1 ? libre - base * (marcos.length - 1) : base));
+}
+/** La x de cada marco, desde la esquina de la estructura. */
+export const izquierdasMarcos = (n) => G.izquierdasSecuencia(anchosMarcos(n));
+/** El ancho que tiene una Flat con esos marcos: los bordes, los marcos y lo que los separa. */
+export const anchoSecuencia = (anchos) => 2 * G.MEDIDAS_SECUENCIA.lado + anchos.reduce((a, b) => a + b, 0) + G.MEDIDAS_SECUENCIA.separador * (anchos.length - 1);
+/** El marco de una Flat que hay en la x del lienzo `x`: el más cercano, repartiendo cada separador a medias. */
+export function marcoEnX(n, x) {
+  const [xs, as] = [izquierdasMarcos(n), anchosMarcos(n)];
+  const r = x - n.x;
+  const k = xs.findIndex((x0, i) => r < x0 + as[i] + G.MEDIDAS_SECUENCIA.separador / 2);
+  return k < 0 ? xs.length - 1 : k;
+}
+/**
+ * Los nombres de los marcos en su selector y en su lista: en un Case, lo que
+ * valen; en una Stacked, su número y cuántos hay, «1 [0..2]» (secuencia-8.png).
+ */
+export function textosMarcos(n) {
+  const ms = marcosDe(n);
+  return esApilada(n) ? ms.map((_, k) => `${k} [0..${ms.length - 1}]`) : ms.map(etiquetaMarco);
+}
+
+/** ¿Está el nodo en un marco de un Case o una Stacked que no es el que se ve? Entonces no se pinta ni se pulsa. */
 export function oculto(g, n) {
   for (let k = n; ; ) {
     const p = k.dentro && g.nodos.find((x) => x.id === k.dentro);
     if (!p) return false;
-    if (k.marco !== undefined && activoDe(p) !== k.marco) return true;
+    if (k.marco !== undefined && conSelector(p) && activoDe(p) !== k.marco) return true;
     k = p;
   }
 }
@@ -192,7 +240,7 @@ const terminalVisible = (n, t, g) => {
 export function medidasSelector(n, ctx, edicion) {
   const M = G.SELECTOR_MARCOS;
   const escribiendo = edicion?.marco && edicion.nodo === n.id;
-  const textos = marcosDe(n).map((m, k) => (escribiendo && k === activoDe(n) ? edicion.texto : etiquetaMarco(m)));
+  const textos = textosMarcos(n).map((t, k) => (escribiendo && k === activoDe(n) ? edicion.texto : t));
   const anchoTexto = (t) => ctx.medir(t);
   const texto = Math.ceil(Math.max(0, ...textos.map(anchoTexto))) + M.sobraTexto;
   const ancho = texto + 18;
@@ -411,6 +459,7 @@ export function contenido(d0, ctx, resueltos) {
 
   let cables = "";
   let cunas = "";
+  let tuneles = "";
   for (const c of g.cables) {
     const a = ext.get(`${c.de.nodo}.${c.de.puerto}`);
     const b = ext.get(`${c.a.nodo}.${c.a.puerto}`);
@@ -432,6 +481,8 @@ export function contenido(d0, ctx, resueltos) {
       cables += `<g class="cable-x"><line x1="${mx - 3}" y1="${my - 3}" x2="${mx + 3}" y2="${my + 3}"/><line x1="${mx - 3}" y1="${my + 3}" x2="${mx + 3}" y2="${my - 3}"/></g>`;
     }
     cables += `</g>`;
+    // En una Flat Sequence, un cable que va de un marco a uno posterior cruza cada separador por un túnel (secuencia-15.png).
+    tuneles += tunelesDeSecuencia(g, c, r, info.tipo);
     // El punto de unión de una rama: un punto del color del cable.
     if (c.union && !info.roto) cunas += `<circle class="union" cx="${f2(c.union[0])}" cy="${f2(c.union[1])}" r="2.2" fill="${aspecto(info.tipo).color}"/>`;
     // El punto de coerción: una cuña roja en el borde de la entrada que convierte.
@@ -446,6 +497,10 @@ export function contenido(d0, ctx, resueltos) {
     const t = ext.get(`${accion.desde.nodo}.${accion.desde.puerto}`);
     if (t) nuevo = `<polyline class="cable-tirando" points="${puntos([[t.centro.x, t.centro.y], [accion.x, t.centro.y], [accion.x, accion.y]])}"/>`;
   }
+
+  // En una Stacked Sequence, un cable de un marco a uno posterior se ve como su variable local (secuencia-9.png a secuencia-14.png).
+  const locales = localesDeApiladas(d0, ctx, resueltos);
+  cables += locales.cables;
 
   // Las estructuras, debajo de todo, de fuera a dentro: son su marco y nada más.
   const estructuras = g.nodos
@@ -478,7 +533,72 @@ export function contenido(d0, ctx, resueltos) {
   const aviso = d.aviso ? `<div class="aviso" style="left:${px(d.aviso.x + 8)};top:${px(d.aviso.y + 8)}">${esc(d.aviso.texto)}</div>` : "";
   const pistas = sobre ? pistasTerminales(g.nodos.find((n) => n.id === sobre.nodo), d, ctx, resueltos) : "";
   // Las cuñas de coerción y las pistas de los terminales, encima de los nodos.
-  return `${estructuras}<svg class="cables">${cables}</svg>${nodos}${etiquetas}<svg class="cables encima">${cunas}${pistas}${nuevo}</svg>${rect}${fantasma}${lista}${aviso}`;
+  return `${estructuras}<svg class="cables">${cables}</svg>${tuneles}${locales.cajas}${nodos}${etiquetas}<svg class="cables encima">${cunas}${pistas}${nuevo}</svg>${rect}${fantasma}${lista}${aviso}`;
+}
+
+/** El marco de la Flat `s` en que está el nodo `n` —el suyo, o el de la estructura de `s` que lo contiene—, o nada si no está en `s`. */
+function marcoEnSecuencia(g, n, s) {
+  for (let k = n; k; k = g.nodos.find((x) => x.id === k.dentro)) if (k.dentro === s.id) return k.marco;
+  return undefined;
+}
+
+/**
+ * Las variables locales de las Stacked Sequence visibles. Cada cable que va de
+ * un marco a uno posterior es una: una caja de 13 × 13 pegada al borde de
+ * abajo, que en el marco donde se escribe lleva la flecha hacia el borde, en
+ * los posteriores la lleva hacia dentro y en los anteriores sale en tablero. El
+ * cable llega a ella desde su origen, y de ella sale hacia su destino, en el
+ * marco de cada uno. Se reparten de izquierda a derecha, a 16 px.
+ */
+function localesDeApiladas(d0, ctx, resueltos) {
+  const g = d0.g;
+  const ext = extremos(g, ctx, d0.edicion);
+  let cajas = "";
+  let cables = "";
+  for (const s of g.nodos.filter(esApilada)) {
+    if (oculto(g, s)) continue;
+    const f = activoDe(s);
+    const [x0, y0] = [s.x + G.MEDIDAS_SECUENCIA.lado, s.y + s.tam.alto - G.MEDIDAS_SECUENCIA.banda - 13];
+    const cruzan = g.cables.filter((c) => {
+      const [m1, m2] = [g.nodos.find((n) => n.id === c.de.nodo), g.nodos.find((n) => n.id === c.a.nodo)].map((n) => marcoEnSecuencia(g, n, s));
+      return m1 !== undefined && m2 !== undefined && m1 < m2;
+    });
+    cruzan.forEach((c, i) => {
+      const [m1, m2] = [c.de.nodo, c.a.nodo].map((id) => marcoEnSecuencia(g, g.nodos.find((n) => n.id === id), s));
+      const tipo = resueltos?.cables.get(c.id)?.tipo;
+      const color = aspecto(tipo ?? "number").color;
+      const x = x0 + 40 + i * 16;
+      const estado = f === m1 ? "escribe" : f > m1 ? "lee" : "no";
+      cajas += `<div class="variable-local-secuencia" style="left:${px(x)};top:${px(y0)}">${G.variableLocal(estado, color, "abajo")}</div>`;
+      // El cable, en el marco donde empieza y en el donde acaba: de su terminal a la caja y de la caja a su terminal.
+      const [de, a] = [ext.get(`${c.de.nodo}.${c.de.puerto}`), ext.get(`${c.a.nodo}.${c.a.puerto}`)];
+      if (f === m1) cables += `<g class="cable">${trazo([[de.x, de.y], [x + 6, de.y], [x + 6, y0]], tipo, false)}</g>`;
+      if (f === m2) cables += `<g class="cable">${trazo([[x + 6, y0], [x + 6, a.y], [a.x, a.y]], tipo, false)}</g>`;
+    });
+  }
+  return { cajas, cables };
+}
+
+/**
+ * Los túneles de un cable que cruza los separadores de una Flat Sequence: uno
+ * de 9 × 9, del color del tipo, centrado en cada separador a la altura en que
+ * el cable lo cruza (structures/secuencia-15.png).
+ */
+function tunelesDeSecuencia(g, c, ruta, tipo) {
+  const [de, a] = [g.nodos.find((n) => n.id === c.de.nodo), g.nodos.find((n) => n.id === c.a.nodo)];
+  let h = "";
+  for (const s of g.nodos.filter(esFlat)) {
+    const [m1, m2] = [marcoEnSecuencia(g, de, s), marcoEnSecuencia(g, a, s)];
+    if (m1 === undefined || m2 === undefined || m1 >= m2) continue;
+    const [xs, as] = [izquierdasMarcos(s), anchosMarcos(s)];
+    for (let m = m1; m < m2; m++) {
+      const centro = s.x + xs[m] + as[m] + Math.floor(G.MEDIDAS_SECUENCIA.separador / 2);
+      const tramo = ruta.findIndex(([x1, y1], i) => i < ruta.length - 1 && y1 === ruta[i + 1][1] && Math.min(x1, ruta[i + 1][0]) <= centro && centro <= Math.max(x1, ruta[i + 1][0]));
+      const y = tramo < 0 ? ruta[0][1] : ruta[tramo][1];
+      h += `<div class="tunel-secuencia" style="left:${px(centro - 4)};top:${px(Math.floor(y) - 4)}">${G.tunel(aspecto(tipo ?? "number").color)}</div>`;
+    }
+  }
+  return h;
 }
 
 /**
@@ -567,23 +687,40 @@ function estructura(n, ctx, elegido, d) {
   const k = caja(n, ctx);
   const M = MEDIDAS_ESTRUCTURA;
   const caso = esCase(n);
+  const sec = esSecuencia(n);
   const esFor = n.tipo === "for-loop";
-  const marco = caso ? G.marcoCase(k.ancho, k.alto) : esFor ? G.marcoFor(k.ancho, k.alto) : G.marcoWhile(k.ancho, k.alto);
   const banda = (cls, x, y, ancho, alto) => `<div class="banda-estructura ${cls}" style="left:${px(x)};top:${px(y)};width:${px(ancho)};height:${px(alto)}"></div>`;
-  const bandas =
-    banda("b-n", 0, 0, k.ancho, M.borde) + banda("b-s", 0, k.alto - M.borde, k.ancho, M.borde) + banda("b-w", 0, 0, M.borde, k.alto) + banda("b-e", k.ancho - M.borde, 0, M.borde, k.alto);
-  const [ancho, alto] = esFor ? [k.ancho - 4, k.alto - 4] : [k.ancho, k.alto];
-  const dentro = esFor ? 1 : M.borde;
-  // Un Case seleccionado sólo enseña sus asas: ni tinte ni contorno (structures/case-seleccion.png).
-  const tinte = elegido && !caso ? `<div class="tinte-estructura" style="left:${px(dentro)};top:${px(dentro)};width:${px(ancho - 2 * dentro)};height:${px(alto - 2 * dentro)}"></div>` : "";
+  let marco;
+  let bandas;
+  let tinte = "";
+  if (sec) {
+    // El borde de película: arriba y abajo 9 px, a los lados 5 y, entre marco y marco, el separador (secuencia-2.png, secuencia-3.png).
+    const S = G.MEDIDAS_SECUENCIA;
+    // Una Stacked es un solo marco, el ancho de la estructura menos los bordes; una Flat, todos los suyos.
+    const as = esApilada(n) ? [k.ancho - 2 * S.lado] : anchosMarcos(n);
+    const xs = G.izquierdasSecuencia(as);
+    marco = G.marcoSecuencia(k.ancho, k.alto, as);
+    bandas =
+      banda("b-n", 0, 0, k.ancho, S.banda) + banda("b-s", 0, k.alto - S.banda, k.ancho, S.banda) + banda("b-w", 0, 0, S.lado, k.alto) + banda("b-e", k.ancho - S.lado, 0, S.lado, k.alto) +
+      xs.slice(0, -1).map((x, i) => banda("b-m", x + as[i], 0, S.separador, k.alto)).join("");
+    // Seleccionada, el interior de cada marco se tiñe (secuencia-seleccion.png).
+    if (elegido) tinte = xs.map((x, i) => `<div class="tinte-estructura" style="left:${px(x + 1)};top:${px(S.banda + 1)};width:${px(as[i] - 2)};height:${px(k.alto - 2 * S.banda - 2)}"></div>`).join("");
+  } else {
+    marco = caso ? G.marcoCase(k.ancho, k.alto) : esFor ? G.marcoFor(k.ancho, k.alto) : G.marcoWhile(k.ancho, k.alto);
+    bandas = banda("b-n", 0, 0, k.ancho, M.borde) + banda("b-s", 0, k.alto - M.borde, k.ancho, M.borde) + banda("b-w", 0, 0, M.borde, k.alto) + banda("b-e", k.ancho - M.borde, 0, M.borde, k.alto);
+    const [ancho, alto] = esFor ? [k.ancho - 4, k.alto - 4] : [k.ancho, k.alto];
+    const dentro = esFor ? 1 : M.borde;
+    // Un Case seleccionado sólo enseña sus asas: ni tinte ni contorno (structures/case-seleccion.png).
+    if (elegido && !caso) tinte = `<div class="tinte-estructura" style="left:${px(dentro)};top:${px(dentro)};width:${px(ancho - 2 * dentro)};height:${px(alto - 2 * dentro)}"></div>`;
+  }
   const asas = elegido
     ? ASAS.map((l) => {
         const a = cajaAsa(l, k);
         return `<div class="asa asa-estructura" data-nodo="${esc(n.id)}" data-asa="${l}" style="left:${px(a.x)};top:${px(a.y)}"></div>`;
       }).join("")
     : "";
-  const clase = `${caso ? "estructura-case" : esFor ? "estructura-for" : "estructura-while"}${elegido ? " seleccionado" : ""}`;
-  return `<div class="nodo estructura ${clase}" data-nodo="${esc(n.id)}" style="left:${px(k.x)};top:${px(k.y)};width:${px(k.ancho)};height:${px(k.alto)}">${tinte}${marco}${bandas}${caso ? selectorDeMarcos(n, ctx, d) : ""}${asas}</div>`;
+  const clase = `${caso ? "estructura-case" : esFlat(n) ? "estructura-flat" : esApilada(n) ? "estructura-stacked" : esFor ? "estructura-for" : "estructura-while"}${elegido ? " seleccionado" : ""}`;
+  return `<div class="nodo estructura ${clase}" data-nodo="${esc(n.id)}" style="left:${px(k.x)};top:${px(k.y)};width:${px(k.ancho)};height:${px(k.alto)}">${tinte}${marco}${bandas}${conSelector(n) ? selectorDeMarcos(n, ctx, d) : ""}${asas}</div>`;
 }
 
 /**
@@ -614,7 +751,7 @@ function listaMarcos(d, ctx) {
   const n = d.g.nodos.find((k) => k.id === d.lista.nodo);
   if (!n) return "";
   const M = MEDIDAS_MENU;
-  const textos = marcosDe(n).map(etiquetaMarco);
+  const textos = textosMarcos(n);
   const ancho = M.texto + Math.max(0, ...textos.map((t) => ctx.medir(t))) + M.derecha;
   const filas = textos
     .map((t, k) => `<div class="item-menu item-marco${k === activoDe(n) ? " marcado" : ""}" data-nodo="${esc(n.id)}" data-marco="${k}" style="top:${px(M.arriba + k * M.fila)};height:${px(M.fila)}"><span class="texto-menu" style="left:${px(M.texto)}">${esc(t)}</span></div>`)
@@ -751,6 +888,8 @@ const MENU_ESTRUCTURA = {
   "shift-register-left": "context.shift-register",
   "shift-register-right": "context.shift-register",
   "case-structure": "context.case-structure",
+  "flat-sequence": "context.flat-sequence",
+  "stacked-sequence": "context.stacked-sequence",
   "case-selector": "context.case-selector",
   "case-tunnel-out": "context.case-tunnel-output",
 };
