@@ -112,6 +112,45 @@ const medidasPanel = (n) => MEDIDAS_TERMINAL_PANEL[n.vista?.compacto ? "compacto
 /** Separación entre un terminal del panel y su etiqueta, en el diagrama. */
 const HUECO_ETIQUETA = 3;
 
+// ——— Estructuras (M4, DT-041) ———
+//
+// Un While Loop o un For Loop es un nodo con `tam`; lo de su borde —terminales
+// de iteración, condición y cuenta, túneles y shift registers— son nodos
+// pequeños con `dentro` pegados a él, y su sitio (x, y) lo fija `fijarBordes`
+// de edicion.mjs. Medidas de capturas-labview/structures/, a 1:1.
+export const MEDIDAS_ESTRUCTURA = {
+  minimo: 48, // tamaño mínimo, y el de un bucle que se suelta con un clic
+  borde: 6, // grosor del marco de un While
+  terminal: 16, // «i», «N» y la condición
+  izquierdaI: 10, // de la izquierda del bucle a «i»
+  sobreElPie: 26, // de arriba de «i» y de la condición al pie del bucle
+  asa: 6, // las asas de estirar: cuadritos azules de 6 × 6 metidos en las esquinas y en el centro de los lados
+};
+/** Tamaño de cada nodo del borde de una estructura. */
+export const TAM_BORDE = {
+  "loop-iteration": [16, 16], "loop-condition": [16, 16], "loop-count": [16, 16],
+  "tunnel-in": [9, 9], "tunnel-out": [9, 9],
+  "shift-register-left": [16, 12], "shift-register-right": [16, 12],
+};
+export const esEstructura = (n, ctx) => !!ctx.cat.bloque(n.tipo).estructura;
+export const esBorde = (n) => n.tipo in TAM_BORDE;
+
+/** La caja de una asa de estirar, en las coordenadas de la caja `k` de la estructura: ocho, por los puntos de la brújula. */
+export function cajaAsa(lado, k) {
+  const A = MEDIDAS_ESTRUCTURA.asa;
+  const x = lado.includes("w") ? 0 : lado.includes("e") ? k.ancho - A : k.ancho / 2 - A / 2;
+  const y = lado.includes("n") ? 0 : lado.includes("s") ? k.alto - A : k.alto / 2 - A / 2;
+  return { x, y, ancho: A, alto: A };
+}
+export const ASAS = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+
+/** Cuántas estructuras hay por fuera de un nodo: el orden en que se pintan, de fuera a dentro. */
+function profundidad(g, n) {
+  let r = 0;
+  for (let a = n.dentro; a; a = g.nodos.find((k) => k.id === a)?.dentro) r++;
+  return r;
+}
+
 /**
  * La etiqueta de un terminal que nunca se ha movido: a la izquierda de un
  * control y a la derecha de un indicador, a media altura, como en
@@ -130,6 +169,8 @@ export function cajaEtiqueta(n, ctx, edicion) {
 
 /** La caja de un nodo: su posición es la esquina de la tinta de su icono. */
 export function caja(n, ctx, edicion) {
+  if (esEstructura(n, ctx)) return { x: n.x, y: n.y, ancho: n.tam.ancho, alto: n.tam.alto };
+  if (esBorde(n)) return { x: n.x, y: n.y, ancho: TAM_BORDE[n.tipo][0], alto: TAM_BORDE[n.tipo][1] };
   if (esDelPanel(n, ctx)) {
     const M = medidasPanel(n);
     return { x: n.x, y: n.y, ancho: M.ancho, alto: M.alto };
@@ -166,7 +207,7 @@ export function terminales(n, ctx, edicion) {
   // Cada lado se queda con algo más de un tercio del nodo; lo del medio es el
   // cuerpo, que es lo que se agarra para moverlo. Una constante sólo tiene
   // salida: su mitad derecha.
-  const anchoZona = esCompuesto(n, ctx) ? MEDIDAS_COMPUESTO.izquierda * 0.7 : ins.length ? Math.max(6, k.ancho * 0.36) : Math.max(6, k.ancho * 0.5);
+  const anchoZona = esBorde(n) ? k.ancho / (ins.length && outs.length ? 2 : 1) : esCompuesto(n, ctx) ? MEDIDAS_COMPUESTO.izquierda * 0.7 : ins.length ? Math.max(6, k.ancho * 0.36) : Math.max(6, k.ancho * 0.5);
   // Un terminal del panel recibe o da el dato por su flecha.
   const flecha = esDelPanel(n, ctx) ? medidasPanel(n).flecha : null;
   const reparte = (lista, dir) =>
@@ -335,7 +376,13 @@ export function contenido(d, ctx, resueltos) {
     if (t) nuevo = `<polyline class="cable-tirando" points="${puntos([[t.centro.x, t.centro.y], [accion.x, t.centro.y], [accion.x, accion.y]])}"/>`;
   }
 
-  const nodos = g.nodos.map((n) => nodo(n, d, ctx, resueltos, elegidos.has(n.id))).join("");
+  // Las estructuras, debajo de todo, de fuera a dentro: son su marco y nada más.
+  const estructuras = g.nodos
+    .filter((n) => esEstructura(n, ctx))
+    .sort((a, b) => profundidad(g, a) - profundidad(g, b))
+    .map((n) => estructura(n, ctx, elegidos.has(n.id)))
+    .join("");
+  const nodos = g.nodos.filter((n) => !esEstructura(n, ctx)).map((n) => nodo(n, d, ctx, resueltos, elegidos.has(n.id))).join("");
   const etiquetas = g.nodos
     .filter((n) => n.label)
     .map((n) => Et.pintar(n, cajaEtiqueta(n, ctx, edicion), { edicion, elegida: elegidos.has(`${n.id}#etiqueta`) }))
@@ -346,14 +393,20 @@ export function contenido(d, ctx, resueltos) {
     rect = `<div class="rectangulo" style="left:${px(x)};top:${px(y)};width:${px(Math.abs(accion.x1 - accion.x0))};height:${px(Math.abs(accion.y1 - accion.y0))}"></div>`;
   }
   let fantasma = "";
-  if (accion?.tipo === "colocar" && accion.x !== undefined) {
+  if (accion?.tipo === "colocar" && accion.x !== undefined && ctx.cat.bloque(accion.bloque).estructura) {
+    // Una estructura se coloca con un rectángulo: sale de la esquina del primer clic hasta el cursor.
+    if (accion.esquina) {
+      const [x, y] = [Math.min(accion.esquina.x, accion.x), Math.min(accion.esquina.y, accion.y)];
+      fantasma = `<div class="rectangulo-estructura" style="left:${px(x)};top:${px(y)};width:${px(Math.abs(accion.x - accion.esquina.x))};height:${px(Math.abs(accion.y - accion.esquina.y))}"></div>`;
+    }
+  } else if (accion?.tipo === "colocar" && accion.x !== undefined) {
     const n = { id: "fantasma", tipo: accion.bloque, x: accion.x, y: accion.y };
     fantasma = `<div class="fantasma">${nodo(n, { g, seleccion: [] }, ctx, null, false)}</div>`;
   }
   const aviso = d.aviso ? `<div class="aviso" style="left:${px(d.aviso.x + 8)};top:${px(d.aviso.y + 8)}">${esc(d.aviso.texto)}</div>` : "";
   const pistas = sobre ? pistasTerminales(g.nodos.find((n) => n.id === sobre.nodo), d, ctx, resueltos) : "";
   // Las cuñas de coerción y las pistas de los terminales, encima de los nodos.
-  return `<svg class="cables">${cables}</svg>${nodos}${etiquetas}<svg class="cables encima">${cunas}${pistas}${nuevo}</svg>${rect}${fantasma}${aviso}`;
+  return `${estructuras}<svg class="cables">${cables}</svg>${nodos}${etiquetas}<svg class="cables encima">${cunas}${pistas}${nuevo}</svg>${rect}${fantasma}${aviso}`;
 }
 
 /**
@@ -380,7 +433,9 @@ function nodo(n, d, ctx, resueltos, elegido) {
   const k = caja(n, ctx, d.edicion);
   const c = CONSTANTES[n.tipo];
   let cuerpo;
-  if (c) {
+  if (esBorde(n)) {
+    cuerpo = `<div class="glifo-borde">${glifoBorde(n, resueltos)}</div>`;
+  } else if (c) {
     const b = ctx.cat.bloque(n.tipo);
     const tipo = resueltos?.salidas.get(`${n.id}.result`) ?? n.config?.type ?? b.config?.default?.type ?? b.out[0].type;
     const color = aspecto(tipo ?? "number").color;
@@ -428,6 +483,52 @@ function nodo(n, d, ctx, resueltos, elegido) {
     .join("");
   const escribiendo = d.edicion?.nodo === n.id && !d.edicion.etiqueta;
   return `<div class="nodo${elegido || escribiendo ? " seleccionado" : ""}${editable}" data-nodo="${esc(n.id)}" style="left:${px(k.x)};top:${px(k.y)};width:${px(k.ancho)};height:${px(k.alto)}">${cuerpo}${circulos}${zonas}${asas}</div>`;
+}
+
+/**
+ * Una estructura: su marco, las bandas del marco que se agarran (el interior
+ * no: un clic dentro es un clic en el fondo) y, seleccionada, el tinte azulado
+ * y las ocho asas de estirar (structures/seleccion.png).
+ */
+function estructura(n, ctx, elegido) {
+  const k = caja(n, ctx);
+  const M = MEDIDAS_ESTRUCTURA;
+  const esFor = n.tipo === "for-loop";
+  const marco = esFor ? G.marcoFor(k.ancho, k.alto) : G.marcoWhile(k.ancho, k.alto);
+  const banda = (cls, x, y, ancho, alto) => `<div class="banda-estructura ${cls}" style="left:${px(x)};top:${px(y)};width:${px(ancho)};height:${px(alto)}"></div>`;
+  const bandas =
+    banda("b-n", 0, 0, k.ancho, M.borde) + banda("b-s", 0, k.alto - M.borde, k.ancho, M.borde) + banda("b-w", 0, 0, M.borde, k.alto) + banda("b-e", k.ancho - M.borde, 0, M.borde, k.alto);
+  const [ancho, alto] = esFor ? [k.ancho - 4, k.alto - 4] : [k.ancho, k.alto];
+  const dentro = esFor ? 1 : M.borde;
+  const tinte = elegido ? `<div class="tinte-estructura" style="left:${px(dentro)};top:${px(dentro)};width:${px(ancho - 2 * dentro)};height:${px(alto - 2 * dentro)}"></div>` : "";
+  const asas = elegido
+    ? ASAS.map((l) => {
+        const a = cajaAsa(l, k);
+        return `<div class="asa asa-estructura" data-nodo="${esc(n.id)}" data-asa="${l}" style="left:${px(a.x)};top:${px(a.y)}"></div>`;
+      }).join("")
+    : "";
+  const clase = `${esFor ? "estructura-for" : "estructura-while"}${elegido ? " seleccionado" : ""}`;
+  return `<div class="nodo estructura ${clase}" data-nodo="${esc(n.id)}" style="left:${px(k.x)};top:${px(k.y)};width:${px(k.ancho)};height:${px(k.alto)}">${tinte}${marco}${bandas}${asas}</div>`;
+}
+
+/** El glifo de un nodo del borde de una estructura: los terminales del bucle, un túnel o un shift register, del color de su tipo. */
+function glifoBorde(n, resueltos) {
+  const color = (tipo) => aspecto(tipo ?? "number").color;
+  switch (n.tipo) {
+    case "loop-iteration": return G.TERMINAL_ITERACION;
+    case "loop-count": return G.TERMINAL_CUENTA;
+    case "loop-condition": return G.terminalCondicion(n.config?.mode ?? "stop-if-true");
+    case "shift-register-left": {
+      const t = resueltos?.salidas.get(`${n.id}.value`);
+      return G.registro("left", t ? color(t) : "#000");
+    }
+    case "shift-register-right": {
+      const t = resueltos?.salidas.get(`${n.id}.result`);
+      return G.registro("right", t ? color(t) : "#000");
+    }
+    default:
+      return G.tunel(color(resueltos?.salidas.get(`${n.id}.y`)));
+  }
 }
 
 /** Expression Node: las celdas de los terminales, del color de su tipo, y la expresión en medio. */
@@ -492,6 +593,8 @@ export function dentroDe(g, ctx, r) {
   return g.nodos
     .filter((n) => {
       const k = caja(n, ctx);
+      // Una estructura se elige rodeándola entera: tocar su interior es seleccionar lo que hay dentro.
+      if (esEstructura(n, ctx)) return k.x >= x0 && k.x + k.ancho <= x1 && k.y >= y0 && k.y + k.alto <= y1;
       return k.x < x1 && k.x + k.ancho > x0 && k.y < y1 && k.y + k.alto > y0;
     })
     .map((n) => n.id);
@@ -499,6 +602,7 @@ export function dentroDe(g, ctx, r) {
 
 /** El menú de clic derecho de cada clase de nodo, en el inventario. */
 export function menuDe(n, puerto) {
+  if (n.tipo in MENU_ESTRUCTURA) return MENU_ESTRUCTURA[n.tipo];
   if (n.tipo === "control") return "context.numeric-control";
   if (n.tipo === "bool-control") return "context.boolean-control-terminal";
   // El menú de la constante booleana no está capturado.
@@ -508,6 +612,19 @@ export function menuDe(n, puerto) {
   if (n.tipo in MENU_COMPARISON) return MENU_COMPARISON[n.tipo];
   return CONSTANTES[n.tipo]?.editable ? "context.numeric-constant" : CONSTANTES[n.tipo] ? null : "context.function";
 }
+
+/** El menú de clic derecho del borde de cada estructura y de cada nodo de su borde (capturas-labview/structures/menu-*.png). */
+const MENU_ESTRUCTURA = {
+  "while-loop": "context.while-loop",
+  "for-loop": "context.for-loop",
+  "loop-iteration": "context.loop-iteration",
+  "loop-condition": "context.loop-condition",
+  "loop-count": "context.loop-count",
+  "tunnel-in": "context.loop-tunnel-input",
+  "tunnel-out": "context.loop-tunnel-output",
+  "shift-register-left": "context.shift-register",
+  "shift-register-right": "context.shift-register",
+};
 
 /** El menú de las funciones de Comparison: la familia de Equal? tiene Comparison Mode; las de comparar con 0, no. */
 const MENU_COMPARISON = {

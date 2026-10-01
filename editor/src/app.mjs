@@ -626,7 +626,7 @@ addEventListener("contextmenu", (ev) => {
   const raiz = n && D.menuDe(n, puerto);
   if (raiz) {
     estado = { ...estado, paleta: null, abierta: null };
-    return cambiarDiagrama(ED.abrirMenu(ED.confirmar(dia, ctx), raiz, id, ev.clientX, ev.clientY, puerto));
+    return cambiarDiagrama(ED.abrirMenu(ED.confirmar(dia, ctx), raiz, id, ev.clientX, ev.clientY, puerto, punto(ev)));
   }
   if (dia.menu) dia = { ...dia, menu: null };
   cambiar(E.clicDerecho(estado, inv, nombre, { x: ev.clientX, y: ev.clientY }));
@@ -689,7 +689,7 @@ addEventListener("keydown", (ev) => {
     if (ev.key === "Delete" || ev.key === "Backspace") return cambiarDiagrama(ED.borrarSeleccion(dia));
     if (ev.key.startsWith("Arrow")) {
       ev.preventDefault();
-      return cambiarDiagrama(ED.flecha(dia, ev.key, ev.shiftKey));
+      return cambiarDiagrama(ED.flecha(dia, ev.key, ev.shiftKey, ctx));
     }
   }
   const pulsacion = { ctrl, shift: ev.shiftKey, alt: ev.altKey, tecla: ev.key };

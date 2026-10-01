@@ -192,6 +192,32 @@ test("la carpeta timing abre su subpaleta", () => {
   assert.deepEqual(hechos, ["tick-count-ms", "wait-ms", "wait-until-next-ms-multiple"]);
 });
 
+// structures/paleta.png y nombres.png, capturadas en LabVIEW 2026 Q3: cuatro
+// columnas y 16 elementos. Hechos el For Loop y el While Loop; los demás, en gris.
+test("la carpeta structures abre su subpaleta", () => {
+  const id = "palette.functions.programming.structures";
+  const abierta = clic(conPaleta(), INV, id, AQUI);
+  assert.equal(abierta.abierta, null, "la carpeta está hecha: se abre, no se explica");
+  const { columnas, sitios } = celdasSubpaleta(INV, id);
+  assert.equal(columnas, 4);
+  const nombres = [
+    ["For Loop", "While Loop", "Timed Structures", "Case Structure"],
+    ["Event Structure", "In Place Element Structure", "Flat Sequence Structure", "Formula Node"],
+    ["Diagram Disable Structure", "Conditional Disable Structure", "Type Specialization Structure", "Shared Variable"],
+    ["Local Variable", "Global Variable", "Decorations", "Feedback Node"],
+  ];
+  assert.deepEqual(sitios.map((s) => [s.fila, s.columna, s.e.etiqueta]), nombres.flatMap((fila, f) => fila.map((n, c) => [f, c, n])));
+  const hechos = INV.hijos(id).filter((e) => !esHueco(e)).map((e) => e.id.slice(id.length + 1));
+  assert.deepEqual(hechos, ["for-loop", "while-loop"]);
+  assert.equal(INV.entrada(`${id}.while-loop`).bloque, "while-loop");
+  assert.equal(INV.entrada(`${id}.for-loop`).bloque, "for-loop");
+  // Las carpetas de dentro (Timed Structures, Decorations) se pintan como carpetas, y los huecos, en gris.
+  const html = subpaletas(INV, abierta.paleta);
+  assert.match(html, new RegExp(`class="icono-funcion" data-id="${id}\\.while-loop"`));
+  assert.match(html, new RegExp(`class="icono-funcion hueco" data-id="${id}\\.case-structure"`));
+  assert.match(html, new RegExp(`class="carpeta hueco" data-id="${id}\\.timed-structures"`));
+});
+
 // front-panel/menu-file.png: el menú se abre bajo su título, que se resalta; sus
 // filas llevan el atajo en una segunda columna, y los huecos se explican.
 test("el menú file se abre bajo su título con sus atajos", async () => {

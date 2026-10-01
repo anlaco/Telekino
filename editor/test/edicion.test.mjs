@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import * as D from "../src/diagrama.mjs";
 import { MEDIDAS_COMPUESTO, caja, contenido, contexto, extremos, glifosPorBloque, ruta, terminales } from "../src/diagrama.mjs";
 import * as ED from "../src/edicion.mjs";
 import * as Gr from "../../nucleo/grafo.mjs";
@@ -487,4 +488,358 @@ test("el texto de un expression node se edita en su sitio y el nodo se ensancha"
   d = ED.confirmar(d, CTX);
   assert.equal(d.g.nodos[0].config.expression, "x*2+sqrt(x)");
   assert.match(D_contenido(d), /class="texto-expresion"><span>x\*2\+sqrt\(x\)<\/span>/);
+});
+
+// ——— While Loop y For Loop (M4): lo que hace LabVIEW 2026 Q3 en capturas-labview/structures/ ———
+
+import { idsPintados } from "../src/vista.mjs";
+
+/** Coger una estructura de la paleta y soltarla con dos clics: la esquina y la opuesta. */
+function colocarBucle(d, tipo, p0, p1) {
+  d = ED.moverA(ED.coger(d, tipo), CTX, p0);
+  d = ED.pulsar(d, CTX, FONDO, p0);
+  d = ED.soltar(d, CTX, FONDO, p0);
+  d = ED.moverA(d, CTX, p1);
+  return ED.pulsar(d, CTX, FONDO, p1);
+}
+const nodoDe = (d, id) => d.g.nodos.find((n) => n.id === id);
+const hijo = (d, id, tipo) => d.g.nodos.find((n) => n.dentro === id && n.tipo === tipo);
+const cajaDe = (d, id) => caja(nodoDe(d, id), CTX);
+/** Arrastrar un nodo (o una estructura por su borde) de un punto a otro. */
+function arrastrar(d, id, p0, p1) {
+  d = ED.pulsar(d, CTX, { tipo: "nodo", id }, p0);
+  d = ED.moverA(d, CTX, p1);
+  return ED.soltar(d, CTX, { tipo: "nodo", id }, p1);
+}
+/** Estirar una estructura por una de sus asas, que sólo existen con la estructura seleccionada. */
+function estirar(d, id, lado, p0, p1) {
+  d = { ...d, seleccion: [id] };
+  d = ED.pulsar(d, CTX, { tipo: "asa", nodo: id, lado }, p0);
+  d = ED.moverA(d, CTX, p1);
+  return ED.soltar(d, CTX, FONDO, p1);
+}
+
+// while-loop.png y minimo-*.png: el primer clic fija una esquina, y el segundo,
+// o soltar tras arrastrar, la opuesta; un clic sin mover deja 48 × 48 centrado.
+test("una estructura se coloca con dos clics o arrastrando un rectángulo", () => {
+  // Dos clics.
+  let d = ED.moverA(ED.coger(ED.inicial(), "while-loop"), CTX, { x: 800, y: 400 });
+  d = ED.pulsar(d, CTX, FONDO, { x: 800, y: 400 });
+  assert.deepEqual(d.accion.esquina, { x: 800, y: 400 }, "el primer clic fija la esquina");
+  assert.equal(d.g.nodos.length, 0, "y todavía no pone nada");
+  d = ED.moverA(ED.soltar(d, CTX, FONDO, { x: 800, y: 400 }), CTX, { x: 1000, y: 600 });
+  assert.match(contenido(d, CTX, tipos(d.g, CAT)), /class="rectangulo-estructura" style="left:800px;top:400px;width:200px;height:200px"/, "el rectángulo sigue al cursor");
+  d = ED.pulsar(d, CTX, FONDO, { x: 1000, y: 600 });
+  const w = d.g.nodos.find((n) => n.tipo === "while-loop");
+  assert.deepEqual([w.x, w.y, w.tam.ancho, w.tam.alto], [800, 400, 200, 200]);
+  assert.deepEqual(d.seleccion, [], "una estructura recién puesta no queda seleccionada");
+  assert.equal(d.accion, null);
+  assert.deepEqual(cajaDe(d, hijo(d, w.id, "loop-iteration").id).x, 810, "con sus terminales ya en su sitio");
+
+  // Arrastrando: pulsar, mover y soltar en la esquina opuesta; el rectángulo puede ir en cualquier dirección.
+  d = ED.moverA(ED.coger(d, "for-loop"), CTX, { x: 1400, y: 600 });
+  d = ED.pulsar(d, CTX, FONDO, { x: 1400, y: 600 });
+  d = ED.moverA(d, CTX, { x: 1100, y: 400 });
+  d = ED.soltar(d, CTX, FONDO, { x: 1100, y: 400 });
+  const f = d.g.nodos.find((n) => n.tipo === "for-loop");
+  assert.deepEqual([f.x, f.y, f.tam.ancho, f.tam.alto], [1100, 400, 300, 200]);
+  assert.ok(hijo(d, f.id, "loop-count") && hijo(d, f.id, "loop-iteration"));
+
+  // Un clic sin arrastrar: el tamaño mínimo, centrado en el clic.
+  d = colocarBucle(d, "while-loop", { x: 700, y: 700 }, { x: 700, y: 700 });
+  const mini = d.g.nodos.filter((n) => n.tipo === "while-loop").at(-1);
+  assert.deepEqual([mini.x, mini.y, mini.tam.ancho, mini.tam.alto], [676, 676, 48, 48]);
+  // Un rectángulo más pequeño que el mínimo también se queda en 48.
+  d = colocarBucle(d, "for-loop", { x: 300, y: 700 }, { x: 320, y: 710 });
+  const chico = d.g.nodos.filter((n) => n.tipo === "for-loop").at(-1);
+  assert.deepEqual([chico.tam.ancho, chico.tam.alto], [48, 48]);
+  // Esc suelta la estructura que se llevaba.
+  assert.equal(ED.escape(ED.coger(ED.inicial(), "while-loop")).accion, null);
+});
+
+test("soltar un nodo dentro de un bucle lo mete y fuera lo saca", () => {
+  let d = colocarBucle(ED.inicial(), "while-loop", { x: 100, y: 100 }, { x: 400, y: 300 });
+  const w = d.g.nodos.find((n) => n.tipo === "while-loop").id;
+  d = poner(d, "add", { x: 200, y: 150 });
+  const [add] = d.seleccion;
+  assert.equal(nodoDe(d, add).dentro, w, "puesto dentro del bucle, es del bucle");
+  d = poner(d, "const", { x: 600, y: 150 });
+  const [c] = d.seleccion;
+  assert.equal(nodoDe(d, c).dentro, undefined, "puesto fuera, es del diagrama");
+
+  // Un cable de fuera a dentro pasa por un túnel; meter la constante lo deja sin túnel.
+  d = cablear(d, terminal(d, c, "result"), terminal(d, add, "a"));
+  assert.equal(d.g.nodos.filter((n) => n.tipo === "tunnel-in").length, 1);
+  assert.equal(d.g.cables.length, 2);
+  d = arrastrar(d, c, { x: 600, y: 150 }, { x: 250, y: 250 });
+  assert.equal(nodoDe(d, c).dentro, w, "arrastrada hasta dentro, entra");
+  assert.equal(d.g.nodos.filter((n) => n.tipo === "tunnel-in").length, 0, "el túnel ya no hace falta");
+  assert.deepEqual(d.g.cables.map((k) => [k.de.nodo, k.a.nodo]), [[c, add]], "el cable va directo");
+
+  // Y sacarla vuelve a pedirlo.
+  d = arrastrar(d, c, { x: 250, y: 250 }, { x: 600, y: 150 });
+  assert.equal(nodoDe(d, c).dentro, undefined);
+  assert.equal(d.g.nodos.filter((n) => n.tipo === "tunnel-in").length, 1);
+  assert.equal(d.g.cables.length, 2);
+  const t = d.g.nodos.find((n) => n.tipo === "tunnel-in");
+  assert.equal(cajaDe(d, t.id).x, 100, "el túnel, en el borde izquierdo");
+  const aT = terminales(nodoDe(d, add), CTX).find((k) => k.puerto === "a");
+  assert.equal(cajaDe(d, t.id).y + 4.5, Math.round(aT.y - 4.5) + 4.5, "a la altura del terminal de dentro");
+
+  // Soltar una estructura alrededor de nodos ya puestos los mete, con sus túneles (structures/rodear-nodo.png).
+  let e = poner(poner(ED.inicial(), "const", { x: 20, y: 200 }), "increment", { x: 300, y: 200 });
+  const [c2, inc] = e.g.nodos.map((n) => n.id);
+  e = cablear(e, terminal(e, c2, "result"), terminal(e, inc, "x"));
+  e = colocarBucle(e, "while-loop", { x: 250, y: 150 }, { x: 400, y: 260 });
+  const w2 = e.g.nodos.find((n) => n.tipo === "while-loop").id;
+  assert.equal(nodoDe(e, inc).dentro, w2, "lo rodeado entra");
+  assert.equal(nodoDe(e, c2).dentro, undefined, "y lo que queda fuera, no");
+  assert.equal(e.g.nodos.filter((n) => n.tipo === "tunnel-in").length, 1, "con el túnel donde cruza el cable");
+  // Un bucle dentro de otro: lo que se suelta en el interior es del bucle interior.
+  e = colocarBucle(e, "for-loop", { x: 270, y: 160 }, { x: 330, y: 250 });
+  assert.equal(e.g.nodos.find((n) => n.tipo === "for-loop").dentro, w2, "una estructura dentro de otra");
+});
+
+// seleccion.png y rs*.png: el borde se agarra para mover, y las asas, para estirar.
+test("mover y estirar un bucle lleva su contenido y deja los túneles en el borde", () => {
+  let d = colocarBucle(ED.inicial(), "while-loop", { x: 100, y: 100 }, { x: 300, y: 300 });
+  const w = d.g.nodos.find((n) => n.tipo === "while-loop").id;
+  d = poner(d, "add", { x: 150, y: 150 });
+  const [add] = d.seleccion;
+  d = ED.orden(ED.abrirMenu(d, "context.while-loop", w, 0, 0, null, { x: 100, y: 200 }), "context.while-loop.add-shift-register", CTX);
+  const izq = d.g.nodos.find((n) => n.tipo === "shift-register-left");
+  const der = d.g.nodos.find((n) => n.tipo === "shift-register-right");
+  d = poner(d, "const", { x: 20, y: 150 });
+  d = cablear(d, terminal(d, d.g.nodos.at(-1).id, "result"), terminal(d, add, "a"));
+  const t = d.g.nodos.find((n) => n.tipo === "tunnel-in").id;
+
+  // Mover el bucle por su borde se lleva el add, los terminales, el shift register y el túnel.
+  const antes = ["x", "y"].map((k) => [nodoDe(d, add)[k], nodoDe(d, t)[k], nodoDe(d, izq.id)[k]]);
+  d = arrastrar(d, w, { x: 100, y: 200 }, { x: 130, y: 220 });
+  assert.deepEqual(["x", "y"].map((k, i) => [nodoDe(d, add)[k], nodoDe(d, t)[k], nodoDe(d, izq.id)[k]].map((v, j) => v - antes[i][j])), [[30, 30, 30], [20, 20, 20]]);
+  assert.deepEqual([nodoDe(d, w).x, nodoDe(d, w).y], [130, 120]);
+
+  // Estirar por la esquina sudeste: los de la derecha y los de abajo la siguen; lo de la izquierda, no.
+  d = estirar(d, w, "se", { x: 330, y: 320 }, { x: 390, y: 360 });
+  assert.deepEqual([nodoDe(d, w).tam.ancho, nodoDe(d, w).tam.alto], [260, 240]);
+  assert.equal(cajaDe(d, der.id).x, 130 + 260 - 16, "el shift register de la derecha, pegado al nuevo lado");
+  assert.equal(cajaDe(d, hijo(d, w, "loop-condition").id).x, 130 + 260 - 26);
+  assert.equal(cajaDe(d, hijo(d, w, "loop-iteration").id).y, 120 + 240 - 26);
+  assert.equal(cajaDe(d, t).x, 130, "el túnel de la izquierda se queda");
+  assert.equal(cajaDe(d, izq.id).y, nodoDe(d, izq.id).y, "los shift registers conservan su altura");
+  // Por el noroeste: el lado de arriba y el izquierdo se mueven, y lo de dentro no.
+  const posAdd = [nodoDe(d, add).x, nodoDe(d, add).y];
+  d = estirar(d, w, "nw", { x: 129, y: 119 }, { x: 109, y: 99 });
+  assert.deepEqual([nodoDe(d, w).x, nodoDe(d, w).y, nodoDe(d, w).tam.ancho, nodoDe(d, w).tam.alto], [110, 100, 280, 260]);
+  assert.deepEqual([nodoDe(d, add).x, nodoDe(d, add).y], posAdd, "estirar no mueve lo de dentro");
+  assert.equal(cajaDe(d, t).x, 110, "pero el túnel sigue al borde");
+  // Nunca por debajo de 48 × 48.
+  d = estirar(d, w, "se", { x: 389, y: 359 }, { x: 0, y: 0 });
+  assert.deepEqual([nodoDe(d, w).tam.ancho, nodoDe(d, w).tam.alto], [48, 48]);
+  assert.equal(cajaDe(d, hijo(d, w, "loop-condition").id).x, 110 + 48 - 26);
+
+  // Un túnel resbala por su borde sin salirse de él; con el shift register, su pareja lo sigue.
+  d = estirar(d, w, "se", { x: 158, y: 148 }, { x: 358, y: 348 });
+  const y0 = nodoDe(d, t).y;
+  d = arrastrar(d, t, { x: 114, y: y0 + 4 }, { x: 200, y: y0 + 44 });
+  assert.deepEqual([cajaDe(d, t).x, cajaDe(d, t).y], [110, y0 + 40], "sólo cambia su altura");
+  const yr = nodoDe(d, izq.id).y;
+  d = arrastrar(d, izq.id, { x: 114, y: yr + 4 }, { x: 114, y: yr - 10 });
+  assert.equal(nodoDe(d, der.id).y, nodoDe(d, izq.id).y, "las dos flechas, a la misma altura");
+  assert.equal(nodoDe(d, izq.id).y, yr - 14, "arrastrado de yr + 4 a yr - 10");
+  d = arrastrar(d, izq.id, { x: 114, y: yr - 6 }, { x: 114, y: -500 });
+  assert.equal(nodoDe(d, izq.id).y, nodoDe(d, w).y + 6, "sin salirse del marco");
+  // Los terminales del bucle no se mueven.
+  const i0 = [nodoDe(d, hijo(d, w, "loop-iteration").id).x, nodoDe(d, hijo(d, w, "loop-iteration").id).y];
+  d = arrastrar(d, hijo(d, w, "loop-iteration").id, { x: 120, y: 330 }, { x: 200, y: 200 });
+  assert.deepEqual([nodoDe(d, hijo(d, w, "loop-iteration").id).x, nodoDe(d, hijo(d, w, "loop-iteration").id).y], i0);
+
+  // Borrar un shift register se lleva a su pareja; los terminales del bucle no se borran; el bucle se va con todo lo suyo.
+  d = ED.borrarSeleccion({ ...d, seleccion: [izq.id, hijo(d, w, "loop-iteration").id] });
+  assert.ok(!d.g.nodos.some((n) => n.tipo.startsWith("shift-register")), "se van los dos");
+  assert.ok(hijo(d, w, "loop-iteration"), "pero «i» se queda");
+  d = ED.borrarSeleccion({ ...d, seleccion: [w] });
+  assert.deepEqual(d.g.nodos.map((n) => n.tipo), ["const"], "el bucle se va con todo lo suyo y sólo queda lo de fuera");
+});
+
+// tunel-entrada.png y tunel-salida.png: un cable de un ámbito a otro lleva un
+// túnel donde cruza el borde, a la altura del terminal de dentro.
+test("cablear a través del borde crea el túnel", () => {
+  let d = colocarBucle(ED.inicial(), "while-loop", { x: 100, y: 100 }, { x: 400, y: 300 });
+  const w = d.g.nodos.find((n) => n.tipo === "while-loop").id;
+  d = poner(d, "increment", { x: 200, y: 150 });
+  const [inc] = d.seleccion;
+  d = poner(d, "const", { x: 20, y: 200 });
+  const [k] = d.seleccion;
+  d = poner(d, "increment", { x: 480, y: 220 });
+  const [fuera] = d.seleccion;
+
+  // Entrar: de una salida de fuera a una entrada de dentro.
+  d = cablear(d, terminal(d, k, "result"), terminal(d, inc, "x"));
+  assert.equal(d.aviso, null);
+  const tin = d.g.nodos.find((n) => n.tipo === "tunnel-in");
+  assert.equal(tin.dentro, w);
+  assert.deepEqual(d.g.cables.map((c) => [c.de.nodo, c.a.nodo]), [[k, tin.id], [tin.id, inc]]);
+  const [xi, yi] = [terminal(d, inc, "x")[1].y, cajaDe(d, tin.id)];
+  assert.equal(yi.y + 4.5, Math.round(xi - 4.5) + 4.5, "el túnel, a la altura de la entrada a la que va");
+  assert.equal(yi.x, 100, "pegado al lado izquierdo");
+
+  // Salir, arrastrando desde la entrada de fuera hacia la salida de dentro: el túnel de salida.
+  d = cablear(d, terminal(d, fuera, "x"), terminal(d, inc, "result"));
+  const tout = d.g.nodos.find((n) => n.tipo === "tunnel-out");
+  assert.equal(tout.dentro, w);
+  assert.equal(cajaDe(d, tout.id).x, 400 - 9, "pegado al lado derecho");
+  assert.equal(d.g.cables.length, 4);
+  assert.equal(tipos(d.g, CAT).salidas.get(`${tin.id}.y`), "number", "el tipo pasa por los túneles");
+
+  // Entre dos bucles, uno dentro de otro: un túnel en cada borde que cruza.
+  d = colocarBucle(d, "for-loop", { x: 150, y: 210 }, { x: 260, y: 290 });
+  const f = d.g.nodos.find((n) => n.tipo === "for-loop").id;
+  d = poner(d, "increment", { x: 180, y: 240 });
+  const [nieto] = d.seleccion;
+  assert.equal(nodoDe(d, nieto).dentro, f);
+  d = cablear(d, terminal(d, k, "result"), terminal(d, nieto, "x"));
+  assert.equal(d.g.nodos.filter((n) => n.tipo === "tunnel-in").length, 3, "uno en cada borde: el While, y el For, más el de antes");
+  assert.equal(d.aviso, null);
+  // Un cable entre dos terminales del mismo bucle no necesita túnel.
+  const antes = d.g.nodos.length;
+  d = poner(d, "increment", { x: 330, y: 150 });
+  d = cablear(d, terminal(d, inc, "result"), terminal(d, d.seleccion[0], "x"));
+  assert.equal(d.g.nodos.length, antes + 1, "sólo el nodo nuevo");
+});
+
+// menu-while-loop.png, menu-for-loop.png, menu-condicion.png y shift-register.png.
+test("los menús de un bucle añaden un shift register y cambian la condición", () => {
+  let d = colocarBucle(ED.inicial(), "while-loop", { x: 800, y: 400 }, { x: 1000, y: 600 });
+  const w = d.g.nodos.find((n) => n.tipo === "while-loop");
+  assert.equal(D.menuDe(w), "context.while-loop");
+  d = ED.abrirMenu(d, "context.while-loop", w.id, 803, 500, null, { x: 803, y: 500 });
+  const html = D.menuContextual(INV, d.menu, ED.marcados(d));
+  assert.deepEqual(idsPintados(html).map((id) => id.slice("context.while-loop.".length)).filter((id) => !id.startsWith("context.")), [
+    "visible-items", "help", "examples", "description-and-tip", "add-breakpoint", "structures-palette", "auto-grow", "exclude-from-diagram-cleanup",
+    "replace-with-for-loop", "replace-with-timed-loop", "remove-while-loop", "add-shift-register", "stop-if-true", "continue-if-true", "remove-and-rewire", "properties",
+  ]);
+  assert.equal((html.match(/separador-menu/g) ?? []).length, 6, "los separadores de la captura");
+  assert.match(html, /class="item-menu hueco marcado" data-id="context\.while-loop\.auto-grow"/, "Auto Grow, marcado de fábrica");
+  assert.match(html, /class="item-menu marcado" data-id="context\.while-loop\.stop-if-true"/, "Stop if True, marcado de fábrica");
+  assert.match(html, /class="item-menu hueco" data-id="context\.while-loop\.replace-with-for-loop"/);
+  // Visible Items: Label, Subdiagram Label y, tras un separador, Iteration Terminal con su marca.
+  const sub = D.menuContextual(INV, ED.sobreMenu(d, "context.while-loop.visible-items", true).menu, ED.marcados(d));
+  assert.match(sub, /data-id="context\.while-loop\.visible-items\.subdiagram-label"/);
+  assert.match(sub, /class="item-menu hueco marcado" data-id="context\.while-loop\.visible-items\.iteration-terminal"/);
+
+  // Add Shift Register: el par, a la altura del clic, uno en cada lado (shift-register.png: y = 494 con el clic en 500).
+  d = ED.orden(d, "context.while-loop.add-shift-register", CTX);
+  assert.equal(d.menu, null);
+  const izq = d.g.nodos.find((n) => n.tipo === "shift-register-left");
+  const der = d.g.nodos.find((n) => n.tipo === "shift-register-right");
+  assert.deepEqual([cajaDe(d, izq.id).x, cajaDe(d, izq.id).y, cajaDe(d, der.id).x, cajaDe(d, der.id).y], [800, 494, 984, 494]);
+  assert.equal(izq.config.par, der.id);
+
+  // Continue if True, desde el borde del bucle y desde el terminal de condición.
+  d = ED.orden(ED.abrirMenu(d, "context.while-loop", w.id, 0, 0), "context.while-loop.continue-if-true", CTX);
+  const cond = hijo(d, w.id, "loop-condition");
+  assert.equal(cond.config.mode, "continue-if-true");
+  d = ED.abrirMenu(d, "context.loop-condition", cond.id, 0, 0);
+  assert.ok(ED.marcados(d).has("context.loop-condition.continue-if-true") && !ED.marcados(d).has("context.loop-condition.stop-if-true"));
+  d = ED.orden(d, "context.loop-condition.stop-if-true", CTX);
+  assert.equal(hijo(d, w.id, "loop-condition").config.mode, "stop-if-true");
+  assert.equal(D.menuDe(cond), "context.loop-condition");
+
+  // El For Loop tiene su propio menú, con Add Shift Register y sin Stop if True.
+  let e = colocarBucle(ED.inicial(), "for-loop", { x: 100, y: 100 }, { x: 400, y: 300 });
+  const f = e.g.nodos.find((n) => n.tipo === "for-loop");
+  e = ED.abrirMenu(e, D.menuDe(f), f.id, 0, 0);
+  const fh = D.menuContextual(INV, e.menu, ED.marcados(e));
+  assert.match(fh, /data-id="context\.for-loop\.configure-iteration-parallelism"/);
+  assert.ok(!fh.includes("stop-if-true"));
+  assert.equal((fh.match(/separador-menu/g) ?? []).length, 5);
+  e = ED.orden(e, "context.for-loop.add-shift-register", CTX);
+  assert.ok(e.g.nodos.some((n) => n.tipo === "shift-register-left"), "el For también");
+  assert.equal(cajaDe(e, e.g.nodos.find((n) => n.tipo === "shift-register-left").id).y, nodoDe(e, f.id).y + 100 - 6, "sin punto de clic, en medio del bucle");
+});
+
+test("el menú de cada nodo del borde de un bucle enseña sus filas", () => {
+  let d = colocarBucle(ED.inicial(), "for-loop", { x: 100, y: 100 }, { x: 400, y: 300 });
+  const f = d.g.nodos.find((n) => n.tipo === "for-loop").id;
+  d = ED.orden(ED.abrirMenu(d, "context.for-loop", f, 0, 0), "context.for-loop.add-shift-register", CTX);
+  d = poner(d, "increment", { x: 200, y: 150 });
+  const [inc] = d.seleccion;
+  d = poner(d, "const", { x: 20, y: 200 });
+  d = cablear(d, terminal(d, d.g.nodos.at(-1).id, "result"), terminal(d, inc, "x"));
+  d = poner(d, "increment", { x: 480, y: 200 });
+  d = cablear(d, terminal(d, inc, "result"), terminal(d, d.seleccion[0], "x"));
+  const esperado = {
+    "tunnel-in": ["enable-indexing", "replace-with-shift-register", "numeric-palette", "create", "remove-and-rewire", "properties"],
+    "tunnel-out": ["tunnel-mode", "replace-with-shift-register", "numeric-palette", "create", "remove-and-rewire", "properties"],
+    "loop-iteration": ["create-constant", "create-control", "create-indicator", "create-channel-writer", "numeric-palette", "properties"],
+    "loop-count": ["create-constant", "create-control", "create-indicator", "numeric-palette", "remove-and-rewire", "properties"],
+    "shift-register-left": ["help", "add-element", "remove-element", "remove-all", "replace-with-tunnels", "replace-with-feedback-node", "numeric-palette", "create", "remove-and-rewire", "properties"],
+    "shift-register-right": ["help", "add-element", "remove-element", "remove-all", "replace-with-tunnels", "replace-with-feedback-node", "numeric-palette", "create", "remove-and-rewire", "properties"],
+  };
+  for (const [tipo, filas] of Object.entries(esperado)) {
+    const n = d.g.nodos.find((k) => k.tipo === tipo);
+    assert.ok(n, tipo);
+    const raiz = D.menuDe(n);
+    const abierto = ED.abrirMenu(d, raiz, n.id, 0, 0);
+    assert.deepEqual(idsPintados(D.menuContextual(INV, abierto.menu, ED.marcados(abierto))).map((id) => id.slice(raiz.length + 1)), filas, tipo);
+  }
+  assert.equal(D.menuDe(d.g.nodos.find((n) => n.tipo === "shift-register-left")), "context.shift-register");
+});
+
+// menu-tunel-salida.png y menu-tunel-modo.png: Tunnel Mode, con Last Value marcado.
+test("el menú de un túnel de salida marca last value", () => {
+  let d = colocarBucle(ED.inicial(), "while-loop", { x: 100, y: 100 }, { x: 400, y: 300 });
+  const w = d.g.nodos.find((n) => n.tipo === "while-loop").id;
+  d = poner(d, "increment", { x: 200, y: 150 });
+  const [inc] = d.seleccion;
+  d = poner(d, "increment", { x: 480, y: 200 });
+  d = cablear(d, terminal(d, inc, "result"), terminal(d, d.seleccion[0], "x"));
+  const t = d.g.nodos.find((n) => n.tipo === "tunnel-out");
+  assert.equal(t.dentro, w);
+  d = ED.abrirMenu(d, D.menuDe(t), t.id, 0, 0);
+  assert.ok(ED.marcados(d).has("context.loop-tunnel-output.tunnel-mode.last-value"));
+  const html = D.menuContextual(INV, ED.sobreMenu(d, "context.loop-tunnel-output.tunnel-mode", true).menu, ED.marcados(d));
+  assert.match(html, /class="item-menu marcado" data-id="context\.loop-tunnel-output\.tunnel-mode\.last-value"/);
+  assert.match(html, /class="item-menu hueco" data-id="context\.loop-tunnel-output\.tunnel-mode\.indexing"/);
+  assert.match(html, /class="item-menu hueco" data-id="context\.loop-tunnel-output\.tunnel-mode\.concatenating"/);
+  assert.match(html, /class="item-menu hueco" data-id="context\.loop-tunnel-output\.tunnel-mode\.conditional"/);
+  // Last Value es lo único que hace el compilador; elegirlo no cambia nada.
+  const antes = d.g;
+  assert.equal(ED.orden(d, "context.loop-tunnel-output.tunnel-mode.last-value", CTX).g, antes);
+});
+
+import { compilar } from "../../nucleo/compilador.mjs";
+import { ejecutar } from "../../nucleo/ejecutar.mjs";
+
+// Lo hecho con el ratón es el mismo grafo que compila y ejecuta el núcleo: un
+// For de 5 vueltas con un shift register que parte de 7 suma 0 + 1 + 2 + 3 + 4.
+test("un bucle hecho con el ratón se compila y se ejecuta", async () => {
+  let d = colocarBucle(ED.inicial(), "for-loop", { x: 200, y: 100 }, { x: 500, y: 300 });
+  const f = d.g.nodos.find((n) => n.tipo === "for-loop").id;
+  d = ED.orden(ED.abrirMenu(d, "context.for-loop", f, 0, 0, null, { x: 200, y: 200 }), "context.for-loop.add-shift-register", CTX);
+  const [izq, der] = [d.g.nodos.find((n) => n.tipo === "shift-register-left").id, d.g.nodos.find((n) => n.tipo === "shift-register-right").id];
+  const nuevo = (bloque, p) => {
+    d = poner(d, bloque, p);
+    return d.seleccion[0];
+  };
+  const cinco = nuevo("const", { x: 40, y: 100 });
+  d = { ...d, g: Gr.fijarValor(d.g, cinco, 5) };
+  const siete = nuevo("const", { x: 40, y: 200 });
+  d = { ...d, g: Gr.fijarValor(d.g, siete, 7) };
+  const suma = nuevo("add", { x: 300, y: 160 });
+  const acum = nuevo("indicator", { x: 600, y: 200 });
+  assert.equal(nodoDe(d, suma).dentro, f);
+  d = cablear(d, terminal(d, cinco, "result"), terminal(d, hijo(d, f, "loop-count").id, "count"));
+  d = cablear(d, terminal(d, siete, "result"), terminal(d, izq, "init"));
+  d = cablear(d, terminal(d, izq, "value"), terminal(d, suma, "a"));
+  d = cablear(d, terminal(d, hijo(d, f, "loop-iteration").id, "i"), terminal(d, suma, "b"));
+  d = cablear(d, terminal(d, suma, "result"), terminal(d, der, "value"));
+  d = cablear(d, terminal(d, der, "result"), terminal(d, acum, "value"));
+  assert.equal(d.aviso, null);
+  assert.ok(!d.g.nodos.some((n) => n.tipo.startsWith("tunnel")), "todos los cables cruzan por shift register o por los terminales: sin túneles");
+  const c = compilar(d.g, CAT);
+  assert.ok(!c.errores, JSON.stringify(c.errores));
+  const escritos = await ejecutar(c, {});
+  assert.equal(escritos[acum], 7 + 0 + 1 + 2 + 3 + 4);
 });

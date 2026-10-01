@@ -192,3 +192,106 @@ test("el terminal de un control booleano se ve como icono o compacto y su menú 
   assert.deepEqual([D.caja(d.g.nodos[0], CTX).ancho, D.caja(d.g.nodos[0], CTX).alto], [32, 16]);
   assert.ok(!html.includes(">STOP<") && html.includes(">TF<"));
 });
+
+// ——— While Loop y For Loop (M4): medidas de capturas-labview/structures/ ———
+
+const bucle = (tipo, x, y, ancho, alto) => {
+  const r = Gr.crearEstructura(Gr.nuevo(), CAT, tipo, x, y, ancho, alto);
+  return { g: ED.fijarBordes(r.g, CAT), id: r.id };
+};
+const hijoDe = (g, id, tipo) => g.nodos.find((n) => n.dentro === id && n.tipo === tipo);
+const rect = (g, id) => {
+  const k = D.caja(g.nodos.find((n) => n.id === id), CTX);
+  return [k.x, k.y, k.ancho, k.alto];
+};
+
+// while-loop.png: 200 × 200 en (800, 400) con «i» en (810, 574) y la condición
+// en (974, 574), cada una de 16 × 16; borde de 6 px #7f7f7f con las esquinas
+// redondeadas y la marca de estirar abajo a la derecha.
+test("un while loop se dibuja con las medidas de LabVIEW", () => {
+  const { g, id } = bucle("while-loop", 800, 400, 200, 200);
+  assert.deepEqual(rect(g, id), [800, 400, 200, 200]);
+  assert.deepEqual(rect(g, hijoDe(g, id, "loop-iteration").id), [810, 574, 16, 16]);
+  assert.deepEqual(rect(g, hijoDe(g, id, "loop-condition").id), [974, 574, 16, 16]);
+  assert.equal(hijoDe(g, id, "loop-count"), undefined, "el While no tiene cuenta");
+  const html = D.contenido({ ...ED.inicial(), g }, CTX, tipos(g, CAT));
+  assert.match(html, /class="nodo estructura estructura-while"/);
+  assert.match(html, /<svg class="marco-bucle" viewBox="0 0 200 200" width="200" height="200"/);
+  assert.match(html, /M5,0 H196 V1 H197 V2 H199 V5 H200/, "la esquina redondeada, fila a fila");
+  assert.match(html, /#7f7f7f/);
+  // El interior no recibe el ratón: sólo las cuatro bandas del marco, de 6 px.
+  assert.equal((html.match(/class="banda-estructura/g) ?? []).length, 4);
+  assert.ok(!html.includes('data-asa="se"'), "sin seleccionar no hay asas");
+  // «i» y la condición con su glifo; Continue if True cambia el de la condición.
+  assert.match(html, /stroke="#0000ff" stroke-width="2"/);
+  assert.match(html, /stroke="#007f00" stroke-width="1"/);
+  assert.match(html, /fill="#ff0000"/, "Stop if True: el disco rojo");
+  const continuar = Gr.fijarConfig(g, hijoDe(g, id, "loop-condition").id, { mode: "continue-if-true" });
+  const html2 = D.contenido({ ...ED.inicial(), g: continuar }, CTX, tipos(continuar, CAT));
+  assert.ok(!html2.includes('fill="#ff0000"') && html2.includes("M6,3h1v1h-1z"), "Continue if True: la flecha circular verde");
+  // Con un clic, el tamaño mínimo (48 × 48): «i» y la condición se solapan 4 px (minimo-while.png).
+  const mini = bucle("while-loop", 676, 676, 48, 48);
+  const [i, c] = [rect(mini.g, hijoDe(mini.g, mini.id, "loop-iteration").id), rect(mini.g, hijoDe(mini.g, mini.id, "loop-condition").id)];
+  assert.equal(i[0] + 16 - c[0], 4);
+});
+
+// for-loop.png: 300 × 200 en (1100, 400), con las tres hojas dentro de la caja,
+// la «N» en la esquina y la «i» a 10 px de la izquierda y 26 del pie.
+test("un for loop se dibuja en tres hojas con su cuenta", () => {
+  const { g, id } = bucle("for-loop", 1100, 400, 300, 200);
+  assert.deepEqual(rect(g, id), [1100, 400, 300, 200]);
+  assert.deepEqual(rect(g, hijoDe(g, id, "loop-count").id), [1100, 400, 16, 16]);
+  assert.deepEqual(rect(g, hijoDe(g, id, "loop-iteration").id), [1110, 574, 16, 16]);
+  assert.equal(hijoDe(g, id, "loop-condition"), undefined, "el For no tiene condición");
+  const html = D.contenido({ ...ED.inicial(), g }, CTX, tipos(g, CAT));
+  assert.match(html, /class="nodo estructura estructura-for"/);
+  assert.equal((html.match(/<rect x="[0-9.]+" y="[0-9.]+" width="295" height="195" fill="#fff" stroke="#000"/g) ?? []).length, 2, "dos hojas detrás");
+  assert.match(html, /M0\.5,0\.5 H295\.5 V188\.5 L288\.5,195\.5 H0\.5 Z/, "la delantera, con el doblez");
+  assert.equal(D.menuDe(g.nodos.find((n) => n.id === id)), "context.for-loop");
+});
+
+// shift-register.png y tunel-*.png: 16 × 12 pegados a los lados con las flechas
+// ▼ y ▲, y túneles de 9 × 9 del color de su tipo, del ancho del borde.
+test("los túneles y los shift registers se dibujan en el borde con el color de su tipo", () => {
+  let { g, id } = bucle("while-loop", 800, 400, 200, 200);
+  const sr = Gr.crearRegistro(g, CAT, id, 494);
+  g = ED.fijarBordes(sr.g, CAT);
+  assert.deepEqual(rect(g, sr.izquierdo), [800, 494, 16, 12]);
+  assert.deepEqual(rect(g, sr.derecho), [984, 494, 16, 12]);
+  // Un I32 de fuera a un Add de dentro pasa por un túnel de entrada azul; el Add, a otro de salida.
+  const k = Gr.crearNodo(g, CAT, "num-const", 700, 440);
+  const a = Gr.crearNodo(k.g, CAT, "add", 880, 440);
+  g = Gr.meter(a.g, CAT, [a.id], id);
+  g = Gr.fijarValor(g, k.id, 3, "i32");
+  const c1 = Gr.conectarCruzando(g, CAT, { nodo: k.id, puerto: "result", dir: "out" }, { nodo: a.id, puerto: "a", dir: "in" });
+  assert.ok(!c1.motivo, c1.motivo);
+  g = ED.fijarBordes(c1.g, CAT);
+  const t = g.nodos.find((n) => n.tipo === "tunnel-in");
+  assert.deepEqual([rect(g, t.id)[0], rect(g, t.id)[2], rect(g, t.id)[3]], [800, 9, 9], "el de entrada, pegado al lado izquierdo");
+  const salida = Gr.crearTunel(g, CAT, id, "out", 446);
+  g = ED.fijarBordes(salida.g, CAT);
+  assert.deepEqual(rect(g, salida.id).slice(0, 1), [991], "el de salida, a 9 px del lado derecho");
+  const html = D.contenido({ ...ED.inicial(), g }, CTX, tipos(g, CAT));
+  assert.ok(html.includes(`width="9" height="9"`) && html.includes(`fill="${COLORES.entero}" stroke="#4c4c3d"`), "el túnel lleva el color del I32");
+  assert.match(html, /points="2\.5,4 13\.5,4 8,9\.5"/, "la flecha ▼ del shift register de la izquierda");
+  assert.match(html, /points="2\.5,8 13\.5,8 8,2\.5"/, "la flecha ▲ del de la derecha");
+  // Un túnel tiene un puerto a cada lado del borde: entra por la izquierda y sale por la derecha.
+  const ts = D.terminales(t, CTX);
+  assert.deepEqual(ts.map((p) => [p.puerto, p.dir]), [["x", "in"], ["y", "out"]]);
+  assert.ok(ts[0].x < ts[1].x);
+});
+
+// seleccion.png: el tinte f5f5fc, el contorno de trazos y ocho asas de 6 × 6.
+test("una estructura seleccionada enseña sus ocho asas", () => {
+  const { g, id } = bucle("while-loop", 800, 400, 200, 200);
+  const html = D.contenido({ ...ED.inicial(), g, seleccion: [id] }, CTX, tipos(g, CAT));
+  assert.deepEqual([...html.matchAll(/data-asa="(\w+)"/g)].map((m) => m[1]), D.ASAS);
+  assert.match(html, /class="tinte-estructura"/);
+  const k = D.caja(g.nodos.find((n) => n.id === id), CTX);
+  assert.deepEqual(D.cajaAsa("nw", k), { x: 0, y: 0, ancho: 6, alto: 6 });
+  assert.deepEqual(D.cajaAsa("se", k), { x: 194, y: 194, ancho: 6, alto: 6 });
+  assert.deepEqual(D.cajaAsa("n", k), { x: 97, y: 0, ancho: 6, alto: 6 });
+  // Rodear la estructura con un rectángulo la elige; tocar sólo su interior, no.
+  assert.deepEqual(D.dentroDe(g, CTX, { x0: 790, y0: 390, x1: 1010, y1: 610 }).includes(id), true);
+  assert.equal(D.dentroDe(g, CTX, { x0: 850, y0: 450, x1: 900, y1: 500 }).includes(id), false);
+});

@@ -83,6 +83,16 @@
     "confirmarlos: el cuadrado verde tras Build en el Project Explorer (¿Package",
     "Dependencies?), su rombo verde (¿Nigel?) y el «26.0» de la barra del VI.",
     "",
+    "SUBPALETA STRUCTURES (2026-10-01): capturada en LabVIEW 2026 Q3 Community, en la VM, a",
+    "escala 1:1, en capturas-labview/structures/: la subpaleta (paleta.png: 4 columnas, 16",
+    "elementos; nombres.png, de pasar el ratón por cada uno), el While Loop y el For Loop",
+    "soltados con un rectángulo (while-loop.png, for-loop.png) y con un clic (minimo-*.png), el",
+    "shift register (shift-register.png), los túneles (tunel-entrada.png, tunel-salida.png), la",
+    "selección con sus ocho asas (seleccion.png) y los menús de clic derecho del borde de cada",
+    "bucle y de cada nodo de su borde (menu-*.png). Hechos el While Loop y el For Loop, con",
+    "sus terminales de iteración, condición y cuenta, los túneles de entrada y de salida (Last",
+    "Value) y los shift registers; el resto de la subpaleta, en gris.",
+    "",
     "`necesita` nombra la pieza más concreta que se puede nombrar hoy. Que exista",
     "el editor (R1) se da por supuesto, salvo en lo que no espera nada más.",
     "",
@@ -242,6 +252,28 @@
     "tipo-timestamp": {
       "desc": "El tipo time stamp de LabVIEW (128 bits: segundos desde 1904 y fracción), con sus controles, constantes y conversiones",
       "ref": "design/plan-labview.md, M7"
+    },
+    "estructuras-de-control": {
+      "desc": "Las demás estructuras del diagrama: Case, Flat Sequence, Event, Timed, In Place Element, Formula Node y las dos de desactivar código",
+      "ref": "design/plan-labview.md, M4"
+    },
+    "variables-y-feedback": {
+      "desc": "Las variables locales, globales y compartidas y el Feedback Node"
+    },
+    "decoraciones": {
+      "desc": "Las decoraciones del diagrama: marcos, rótulos y flechas para ordenarlo"
+    },
+    "auto-grow": {
+      "desc": "Auto Grow: una estructura que crece sola al acercarle un objeto"
+    },
+    "paralelismo-de-bucles": {
+      "desc": "Repartir las iteraciones de un For Loop entre varios hilos"
+    },
+    "registros-apilados": {
+      "desc": "Shift registers de varios elementos, que guardan varias vueltas anteriores a la vez"
+    },
+    "canales": {
+      "desc": "Los channel wires y los nodos Channel Writer y Channel Reader"
     }
   },
 
@@ -1415,10 +1447,145 @@
     {
       "id": "palette.functions.programming.structures",
       "etiqueta": "Structures",
+      "estado": "built",
+      "prueba": "editor/test/estado.test.mjs::la_carpeta_structures_abre_su_subpaleta",
+      "captura": "structures/paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.structures.thumbtack",
+      "etiqueta": "Thumbtack",
       "estado": "todo",
-      "labview": "Las estructuras: bucles, Case, secuencias y demás.",
-      "necesita": "bloques",
-      "captura": "paletas/functions-programming.png"
+      "labview": "Fija la subpaleta: deja de ser temporal y pasa a ser una ventana que recuerda su posición y su tamaño.",
+      "necesita": "paletas-fijas",
+      "captura": "structures/paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.structures.for-loop",
+      "etiqueta": "For Loop",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::una_estructura_se_coloca_con_dos_clics_o_arrastrando_un_rectángulo",
+      "captura": "structures/paleta.png",
+      "bloque": "for-loop"
+    },
+    {
+      "id": "palette.functions.programming.structures.while-loop",
+      "etiqueta": "While Loop",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::una_estructura_se_coloca_con_dos_clics_o_arrastrando_un_rectángulo",
+      "captura": "structures/paleta.png",
+      "bloque": "while-loop"
+    },
+    {
+      "id": "palette.functions.programming.structures.timed-structures",
+      "etiqueta": "Timed Structures",
+      "estado": "todo",
+      "labview": "Las estructuras temporizadas: el Timed Loop, la Timed Sequence y sus VIs de configuración. Es una carpeta.",
+      "necesita": "estructuras-de-control",
+      "captura": "structures/paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.structures.case-structure",
+      "etiqueta": "Case Structure",
+      "estado": "todo",
+      "labview": "Ejecuta uno de varios subdiagramas según el valor de un selector.",
+      "necesita": "estructuras-de-control",
+      "captura": "structures/paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.structures.event-structure",
+      "etiqueta": "Event Structure",
+      "estado": "todo",
+      "labview": "Ejecuta un subdiagrama cuando ocurre un evento del panel o del sistema.",
+      "necesita": "estructuras-de-control",
+      "captura": "structures/paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.structures.in-place-element-structure",
+      "etiqueta": "In Place Element Structure",
+      "estado": "todo",
+      "labview": "Opera sobre un dato en su sitio de memoria, sin copiarlo.",
+      "necesita": "estructuras-de-control",
+      "captura": "structures/paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.structures.flat-sequence-structure",
+      "etiqueta": "Flat Sequence Structure",
+      "estado": "todo",
+      "labview": "Ejecuta sus marcos de izquierda a derecha, uno tras otro.",
+      "necesita": "estructuras-de-control",
+      "captura": "structures/paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.structures.formula-node",
+      "etiqueta": "Formula Node",
+      "estado": "todo",
+      "labview": "Calcula fórmulas escritas como texto, con sus entradas y salidas.",
+      "necesita": "estructuras-de-control",
+      "captura": "structures/paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.structures.diagram-disable-structure",
+      "etiqueta": "Diagram Disable Structure",
+      "estado": "todo",
+      "labview": "Desactiva un trozo de código: sólo corre el subdiagrama habilitado.",
+      "necesita": "estructuras-de-control",
+      "captura": "structures/paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.structures.conditional-disable-structure",
+      "etiqueta": "Conditional Disable Structure",
+      "estado": "todo",
+      "labview": "Elige el subdiagrama que corre según una condición de compilación.",
+      "necesita": "estructuras-de-control",
+      "captura": "structures/paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.structures.type-specialization-structure",
+      "etiqueta": "Type Specialization Structure",
+      "estado": "todo",
+      "labview": "Adapta el código al tipo cableado. Sólo existe en los VIs maleables.",
+      "necesita": "vis-maleables",
+      "captura": "structures/paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.structures.shared-variable",
+      "etiqueta": "Shared Variable",
+      "estado": "todo",
+      "labview": "Lee o escribe una variable compartida de red.",
+      "necesita": "variables-y-feedback",
+      "captura": "structures/paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.structures.local-variable",
+      "etiqueta": "Local Variable",
+      "estado": "todo",
+      "labview": "Lee o escribe un control o un indicador del panel desde otro punto del diagrama.",
+      "necesita": "variables-y-feedback",
+      "captura": "structures/paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.structures.global-variable",
+      "etiqueta": "Global Variable",
+      "estado": "todo",
+      "labview": "Lee o escribe una variable que comparten varios VIs.",
+      "necesita": "variables-y-feedback",
+      "captura": "structures/paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.structures.decorations",
+      "etiqueta": "Decorations",
+      "estado": "todo",
+      "labview": "Carpeta de decoraciones: marcos, rótulos y flechas para ordenar el diagrama.",
+      "necesita": "decoraciones",
+      "captura": "structures/paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.structures.feedback-node",
+      "etiqueta": "Feedback Node",
+      "estado": "todo",
+      "labview": "Guarda el valor de una vuelta a la siguiente en un bucle, como un shift register con forma de nodo.",
+      "necesita": "variables-y-feedback",
+      "captura": "structures/paleta.png"
     },
     {
       "id": "palette.functions.programming.array",
@@ -5820,6 +5987,745 @@
       "estado": "built",
       "prueba": "editor/test/edicion.test.mjs::compound_arithmetic_cambia_de_modo_y_con_and_su_salida_es_entera",
       "captura": "block-diagram/compound-change-mode.png"
+    },
+    {
+      "id": "context.while-loop",
+      "etiqueta": "While Loop",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::los_menús_de_un_bucle_añaden_un_shift_register_y_cambian_la_condición",
+      "captura": "structures/menu-while-loop.png"
+    },
+    {
+      "id": "context.while-loop.visible-items",
+      "etiqueta": "Visible Items",
+      "estado": "todo",
+      "labview": "Qué partes de la estructura se ven.",
+      "necesita": "etiquetas",
+      "captura": "structures/menu-while-loop.png"
+    },
+    {
+      "id": "context.while-loop.visible-items.label",
+      "etiqueta": "Label",
+      "estado": "todo",
+      "labview": "Muestra u oculta la etiqueta de la estructura.",
+      "necesita": "etiquetas",
+      "captura": "structures/menu-while-loop.png"
+    },
+    {
+      "id": "context.while-loop.visible-items.subdiagram-label",
+      "etiqueta": "Subdiagram Label",
+      "estado": "todo",
+      "labview": "Muestra u oculta el rótulo del subdiagrama.",
+      "necesita": "etiquetas",
+      "captura": "structures/menu-while-loop.png"
+    },
+    {
+      "id": "context.while-loop.visible-items.iteration-terminal",
+      "etiqueta": "Iteration Terminal",
+      "estado": "todo",
+      "labview": "Muestra u oculta el terminal de iteración (i). De fábrica se ve.",
+      "necesita": "diagrama",
+      "captura": "structures/menu-while-loop.png",
+      "separado": true
+    },
+    {
+      "id": "context.while-loop.help",
+      "etiqueta": "Help",
+      "estado": "todo",
+      "labview": "Abre la ayuda de la estructura.",
+      "necesita": "ayuda-contextual",
+      "captura": "structures/menu-while-loop.png"
+    },
+    {
+      "id": "context.while-loop.examples",
+      "etiqueta": "Examples",
+      "estado": "todo",
+      "labview": "Busca ejemplos que usan la estructura. En la captura sale desactivado.",
+      "necesita": "ejemplos",
+      "captura": "structures/menu-while-loop.png"
+    },
+    {
+      "id": "context.while-loop.description-and-tip",
+      "etiqueta": "Description and Tip...",
+      "estado": "todo",
+      "labview": "Edita la descripción y el tip strip del objeto.",
+      "necesita": "descripciones",
+      "captura": "structures/menu-while-loop.png"
+    },
+    {
+      "id": "context.while-loop.add-breakpoint",
+      "etiqueta": "Add Breakpoint",
+      "estado": "todo",
+      "labview": "Pone un punto de ruptura en el nodo.",
+      "necesita": "detener-entre-nodos",
+      "captura": "structures/menu-while-loop.png",
+      "separado": true
+    },
+    {
+      "id": "context.while-loop.structures-palette",
+      "etiqueta": "Structures Palette",
+      "estado": "todo",
+      "labview": "Abre, como submenú, la paleta Structures.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/menu-while-loop.png",
+      "separado": true
+    },
+    {
+      "id": "context.while-loop.auto-grow",
+      "etiqueta": "Auto Grow",
+      "estado": "todo",
+      "labview": "La estructura crece sola cuando se le acerca un objeto. De fábrica está activada: sale marcada.",
+      "necesita": "auto-grow",
+      "captura": "structures/menu-while-loop.png"
+    },
+    {
+      "id": "context.while-loop.exclude-from-diagram-cleanup",
+      "etiqueta": "Exclude from Diagram Cleanup",
+      "estado": "todo",
+      "labview": "Deja la estructura fuera de Clean Up Diagram.",
+      "necesita": "diagrama",
+      "captura": "structures/menu-while-loop.png"
+    },
+    {
+      "id": "context.while-loop.replace-with-for-loop",
+      "etiqueta": "Replace with For Loop",
+      "estado": "todo",
+      "labview": "Cambia el While Loop por un For Loop, conservando lo de dentro.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/menu-while-loop.png"
+    },
+    {
+      "id": "context.while-loop.replace-with-timed-loop",
+      "etiqueta": "Replace with Timed Loop",
+      "estado": "todo",
+      "labview": "Cambia el While Loop por un Timed Loop, conservando lo de dentro.",
+      "necesita": "estructuras-de-control",
+      "captura": "structures/menu-while-loop.png"
+    },
+    {
+      "id": "context.while-loop.remove-while-loop",
+      "etiqueta": "Remove While Loop",
+      "estado": "todo",
+      "labview": "Quita la estructura y deja su contenido en el diagrama.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/menu-while-loop.png"
+    },
+    {
+      "id": "context.while-loop.add-shift-register",
+      "etiqueta": "Add Shift Register",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::los_menús_de_un_bucle_añaden_un_shift_register_y_cambian_la_condición",
+      "captura": "structures/menu-while-loop.png",
+      "separado": true
+    },
+    {
+      "id": "context.while-loop.stop-if-true",
+      "etiqueta": "Stop if True",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::los_menús_de_un_bucle_añaden_un_shift_register_y_cambian_la_condición",
+      "captura": "structures/menu-while-loop.png",
+      "separado": true
+    },
+    {
+      "id": "context.while-loop.continue-if-true",
+      "etiqueta": "Continue if True",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::los_menús_de_un_bucle_añaden_un_shift_register_y_cambian_la_condición",
+      "captura": "structures/menu-while-loop.png"
+    },
+    {
+      "id": "context.while-loop.remove-and-rewire",
+      "etiqueta": "Remove and Rewire",
+      "estado": "todo",
+      "labview": "Quita el objeto y une los cables que entraban y salían.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/menu-while-loop.png",
+      "separado": true
+    },
+    {
+      "id": "context.while-loop.properties",
+      "etiqueta": "Properties",
+      "estado": "todo",
+      "labview": "Abre el diálogo de propiedades del nodo.",
+      "necesita": "propiedades",
+      "captura": "structures/menu-while-loop.png",
+      "separado": true
+    },
+    {
+      "id": "context.for-loop",
+      "etiqueta": "For Loop",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::los_menús_de_un_bucle_añaden_un_shift_register_y_cambian_la_condición",
+      "captura": "structures/menu-for-loop.png"
+    },
+    {
+      "id": "context.for-loop.visible-items",
+      "etiqueta": "Visible Items",
+      "estado": "todo",
+      "labview": "Qué partes de la estructura se ven.",
+      "necesita": "etiquetas",
+      "captura": "structures/menu-for-loop.png"
+    },
+    {
+      "id": "context.for-loop.visible-items.label",
+      "etiqueta": "Label",
+      "estado": "todo",
+      "labview": "Muestra u oculta la etiqueta de la estructura.",
+      "necesita": "etiquetas",
+      "captura": "structures/menu-for-loop.png"
+    },
+    {
+      "id": "context.for-loop.visible-items.subdiagram-label",
+      "etiqueta": "Subdiagram Label",
+      "estado": "todo",
+      "labview": "Muestra u oculta el rótulo del subdiagrama.",
+      "necesita": "etiquetas",
+      "captura": "structures/menu-for-loop.png"
+    },
+    {
+      "id": "context.for-loop.visible-items.conditional-terminal",
+      "etiqueta": "Conditional Terminal",
+      "estado": "todo",
+      "labview": "Añade al For Loop un terminal de condición, para pararlo antes de llegar a la cuenta.",
+      "necesita": "diagrama",
+      "captura": "structures/menu-for-loop.png",
+      "separado": true
+    },
+    {
+      "id": "context.for-loop.visible-items.iteration-terminal",
+      "etiqueta": "Iteration Terminal",
+      "estado": "todo",
+      "labview": "Muestra u oculta el terminal de iteración (i). De fábrica se ve.",
+      "necesita": "diagrama",
+      "captura": "structures/menu-for-loop.png"
+    },
+    {
+      "id": "context.for-loop.help",
+      "etiqueta": "Help",
+      "estado": "todo",
+      "labview": "Abre la ayuda de la estructura.",
+      "necesita": "ayuda-contextual",
+      "captura": "structures/menu-for-loop.png"
+    },
+    {
+      "id": "context.for-loop.examples",
+      "etiqueta": "Examples",
+      "estado": "todo",
+      "labview": "Busca ejemplos que usan la estructura. En la captura sale desactivado.",
+      "necesita": "ejemplos",
+      "captura": "structures/menu-for-loop.png"
+    },
+    {
+      "id": "context.for-loop.description-and-tip",
+      "etiqueta": "Description and Tip...",
+      "estado": "todo",
+      "labview": "Edita la descripción y el tip strip del objeto.",
+      "necesita": "descripciones",
+      "captura": "structures/menu-for-loop.png"
+    },
+    {
+      "id": "context.for-loop.add-breakpoint",
+      "etiqueta": "Add Breakpoint",
+      "estado": "todo",
+      "labview": "Pone un punto de ruptura en el nodo.",
+      "necesita": "detener-entre-nodos",
+      "captura": "structures/menu-for-loop.png",
+      "separado": true
+    },
+    {
+      "id": "context.for-loop.structures-palette",
+      "etiqueta": "Structures Palette",
+      "estado": "todo",
+      "labview": "Abre, como submenú, la paleta Structures.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/menu-for-loop.png",
+      "separado": true
+    },
+    {
+      "id": "context.for-loop.auto-grow",
+      "etiqueta": "Auto Grow",
+      "estado": "todo",
+      "labview": "La estructura crece sola cuando se le acerca un objeto. De fábrica está activada: sale marcada.",
+      "necesita": "auto-grow",
+      "captura": "structures/menu-for-loop.png"
+    },
+    {
+      "id": "context.for-loop.exclude-from-diagram-cleanup",
+      "etiqueta": "Exclude from Diagram Cleanup",
+      "estado": "todo",
+      "labview": "Deja la estructura fuera de Clean Up Diagram.",
+      "necesita": "diagrama",
+      "captura": "structures/menu-for-loop.png"
+    },
+    {
+      "id": "context.for-loop.configure-iteration-parallelism",
+      "etiqueta": "Configure Iteration Parallelism...",
+      "estado": "todo",
+      "labview": "Reparte las iteraciones del For Loop entre varios hilos.",
+      "necesita": "paralelismo-de-bucles",
+      "captura": "structures/menu-for-loop.png"
+    },
+    {
+      "id": "context.for-loop.replace-with-while-loop",
+      "etiqueta": "Replace with While Loop",
+      "estado": "todo",
+      "labview": "Cambia el For Loop por un While Loop, conservando lo de dentro.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/menu-for-loop.png"
+    },
+    {
+      "id": "context.for-loop.remove-for-loop",
+      "etiqueta": "Remove For Loop",
+      "estado": "todo",
+      "labview": "Quita la estructura y deja su contenido en el diagrama.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/menu-for-loop.png"
+    },
+    {
+      "id": "context.for-loop.add-shift-register",
+      "etiqueta": "Add Shift Register",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::los_menús_de_un_bucle_añaden_un_shift_register_y_cambian_la_condición",
+      "captura": "structures/menu-for-loop.png",
+      "separado": true
+    },
+    {
+      "id": "context.for-loop.remove-and-rewire",
+      "etiqueta": "Remove and Rewire",
+      "estado": "todo",
+      "labview": "Quita el objeto y une los cables que entraban y salían.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/menu-for-loop.png",
+      "separado": true
+    },
+    {
+      "id": "context.for-loop.properties",
+      "etiqueta": "Properties",
+      "estado": "todo",
+      "labview": "Abre el diálogo de propiedades del nodo.",
+      "necesita": "propiedades",
+      "captura": "structures/menu-for-loop.png",
+      "separado": true
+    },
+    {
+      "id": "context.loop-tunnel-input",
+      "etiqueta": "Loop Tunnel Input",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::el_menú_de_cada_nodo_del_borde_de_un_bucle_enseña_sus_filas",
+      "captura": "structures/menu-tunel-entrada.png"
+    },
+    {
+      "id": "context.loop-tunnel-input.enable-indexing",
+      "etiqueta": "Enable Indexing",
+      "estado": "todo",
+      "labview": "Hace que el túnel reparta un elemento del array por vuelta. Con un escalar sale desactivado.",
+      "necesita": "tipo-array",
+      "captura": "structures/menu-tunel-entrada.png"
+    },
+    {
+      "id": "context.loop-tunnel-input.replace-with-shift-register",
+      "etiqueta": "Replace with Shift Register",
+      "estado": "todo",
+      "labview": "Cambia el túnel por un shift register.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/menu-tunel-entrada.png"
+    },
+    {
+      "id": "context.loop-tunnel-input.numeric-palette",
+      "etiqueta": "Numeric Palette",
+      "estado": "todo",
+      "labview": "Abre, como submenú, la paleta de la que viene el tipo del cable.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/menu-tunel-entrada.png"
+    },
+    {
+      "id": "context.loop-tunnel-input.create",
+      "etiqueta": "Create",
+      "estado": "todo",
+      "labview": "Crea una constante, un control o un indicador cableado al terminal.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/menu-tunel-entrada.png"
+    },
+    {
+      "id": "context.loop-tunnel-input.remove-and-rewire",
+      "etiqueta": "Remove and Rewire",
+      "estado": "todo",
+      "labview": "Quita el túnel y une los cables que entraban y salían.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/menu-tunel-entrada.png",
+      "separado": true
+    },
+    {
+      "id": "context.loop-tunnel-input.properties",
+      "etiqueta": "Properties",
+      "estado": "todo",
+      "labview": "Abre el diálogo de propiedades del nodo.",
+      "necesita": "propiedades",
+      "captura": "structures/menu-tunel-entrada.png",
+      "separado": true
+    },
+    {
+      "id": "context.loop-tunnel-output",
+      "etiqueta": "Loop Tunnel Output",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::el_menú_de_un_túnel_de_salida_marca_last_value",
+      "captura": "structures/menu-tunel-salida.png"
+    },
+    {
+      "id": "context.loop-tunnel-output.tunnel-mode",
+      "etiqueta": "Tunnel Mode",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::el_menú_de_un_túnel_de_salida_marca_last_value",
+      "captura": "structures/menu-tunel-salida.png"
+    },
+    {
+      "id": "context.loop-tunnel-output.tunnel-mode.last-value",
+      "etiqueta": "Last Value",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::el_menú_de_un_túnel_de_salida_marca_last_value",
+      "captura": "structures/menu-tunel-salida.png"
+    },
+    {
+      "id": "context.loop-tunnel-output.tunnel-mode.indexing",
+      "etiqueta": "Indexing",
+      "estado": "todo",
+      "labview": "Reúne un valor por vuelta en un array.",
+      "necesita": "tipo-array",
+      "captura": "structures/menu-tunel-salida.png"
+    },
+    {
+      "id": "context.loop-tunnel-output.tunnel-mode.concatenating",
+      "etiqueta": "Concatenating",
+      "estado": "todo",
+      "labview": "Concatena en un array lo que sale de cada vuelta.",
+      "necesita": "tipo-array",
+      "captura": "structures/menu-tunel-salida.png"
+    },
+    {
+      "id": "context.loop-tunnel-output.tunnel-mode.conditional",
+      "etiqueta": "Conditional",
+      "estado": "todo",
+      "labview": "Sólo reúne las vueltas en que se cumple una condición.",
+      "necesita": "tipo-array",
+      "captura": "structures/menu-tunel-salida.png",
+      "separado": true
+    },
+    {
+      "id": "context.loop-tunnel-output.replace-with-shift-register",
+      "etiqueta": "Replace with Shift Register",
+      "estado": "todo",
+      "labview": "Cambia el túnel por un shift register.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/menu-tunel-salida.png"
+    },
+    {
+      "id": "context.loop-tunnel-output.numeric-palette",
+      "etiqueta": "Numeric Palette",
+      "estado": "todo",
+      "labview": "Abre, como submenú, la paleta de la que viene el tipo del cable.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/menu-tunel-salida.png"
+    },
+    {
+      "id": "context.loop-tunnel-output.create",
+      "etiqueta": "Create",
+      "estado": "todo",
+      "labview": "Crea una constante, un control o un indicador cableado al terminal.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/menu-tunel-salida.png"
+    },
+    {
+      "id": "context.loop-tunnel-output.remove-and-rewire",
+      "etiqueta": "Remove and Rewire",
+      "estado": "todo",
+      "labview": "Quita el túnel y une los cables que entraban y salían.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/menu-tunel-salida.png",
+      "separado": true
+    },
+    {
+      "id": "context.loop-tunnel-output.properties",
+      "etiqueta": "Properties",
+      "estado": "todo",
+      "labview": "Abre el diálogo de propiedades del nodo.",
+      "necesita": "propiedades",
+      "captura": "structures/menu-tunel-salida.png",
+      "separado": true
+    },
+    {
+      "id": "context.loop-condition",
+      "etiqueta": "Loop Condition",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::los_menús_de_un_bucle_añaden_un_shift_register_y_cambian_la_condición",
+      "captura": "structures/menu-condicion.png"
+    },
+    {
+      "id": "context.loop-condition.create-constant",
+      "etiqueta": "Create Constant",
+      "estado": "todo",
+      "labview": "Crea una constante cableada al terminal.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/menu-condicion.png"
+    },
+    {
+      "id": "context.loop-condition.create-control",
+      "etiqueta": "Create Control",
+      "estado": "todo",
+      "labview": "Crea un control del panel cableado al terminal.",
+      "necesita": "panel-frontal",
+      "captura": "structures/menu-condicion.png"
+    },
+    {
+      "id": "context.loop-condition.create-indicator",
+      "etiqueta": "Create Indicator",
+      "estado": "todo",
+      "labview": "Crea un indicador del panel cableado al terminal.",
+      "necesita": "panel-frontal",
+      "captura": "structures/menu-condicion.png"
+    },
+    {
+      "id": "context.loop-condition.create-channel-writer",
+      "etiqueta": "Create Channel Writer...",
+      "estado": "todo",
+      "labview": "Crea un Channel Writer cableado al terminal.",
+      "necesita": "canales",
+      "captura": "structures/menu-condicion.png"
+    },
+    {
+      "id": "context.loop-condition.stop-if-true",
+      "etiqueta": "Stop if True",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::los_menús_de_un_bucle_añaden_un_shift_register_y_cambian_la_condición",
+      "captura": "structures/menu-condicion.png",
+      "separado": true
+    },
+    {
+      "id": "context.loop-condition.continue-if-true",
+      "etiqueta": "Continue if True",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::los_menús_de_un_bucle_añaden_un_shift_register_y_cambian_la_condición",
+      "captura": "structures/menu-condicion.png"
+    },
+    {
+      "id": "context.loop-condition.boolean-palette",
+      "etiqueta": "Boolean Palette",
+      "estado": "todo",
+      "labview": "Abre, como submenú, la paleta Boolean.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/menu-condicion.png"
+    },
+    {
+      "id": "context.loop-condition.properties",
+      "etiqueta": "Properties",
+      "estado": "todo",
+      "labview": "Abre el diálogo de propiedades del nodo.",
+      "necesita": "propiedades",
+      "captura": "structures/menu-condicion.png",
+      "separado": true
+    },
+    {
+      "id": "context.loop-iteration",
+      "etiqueta": "Loop Iteration",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::el_menú_de_cada_nodo_del_borde_de_un_bucle_enseña_sus_filas",
+      "captura": "structures/menu-iteracion.png"
+    },
+    {
+      "id": "context.loop-iteration.create-constant",
+      "etiqueta": "Create Constant",
+      "estado": "todo",
+      "labview": "Crea una constante cableada al terminal.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/menu-iteracion.png"
+    },
+    {
+      "id": "context.loop-iteration.create-control",
+      "etiqueta": "Create Control",
+      "estado": "todo",
+      "labview": "Crea un control del panel cableado al terminal.",
+      "necesita": "panel-frontal",
+      "captura": "structures/menu-iteracion.png"
+    },
+    {
+      "id": "context.loop-iteration.create-indicator",
+      "etiqueta": "Create Indicator",
+      "estado": "todo",
+      "labview": "Crea un indicador del panel cableado al terminal.",
+      "necesita": "panel-frontal",
+      "captura": "structures/menu-iteracion.png"
+    },
+    {
+      "id": "context.loop-iteration.create-channel-writer",
+      "etiqueta": "Create Channel Writer...",
+      "estado": "todo",
+      "labview": "Crea un Channel Writer cableado al terminal.",
+      "necesita": "canales",
+      "captura": "structures/menu-iteracion.png"
+    },
+    {
+      "id": "context.loop-iteration.numeric-palette",
+      "etiqueta": "Numeric Palette",
+      "estado": "todo",
+      "labview": "Abre, como submenú, la paleta Numeric.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/menu-iteracion.png"
+    },
+    {
+      "id": "context.loop-iteration.properties",
+      "etiqueta": "Properties",
+      "estado": "todo",
+      "labview": "Abre el diálogo de propiedades del nodo.",
+      "necesita": "propiedades",
+      "captura": "structures/menu-iteracion.png",
+      "separado": true
+    },
+    {
+      "id": "context.loop-count",
+      "etiqueta": "Loop Count",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::el_menú_de_cada_nodo_del_borde_de_un_bucle_enseña_sus_filas",
+      "captura": "structures/menu-cuenta.png"
+    },
+    {
+      "id": "context.loop-count.create-constant",
+      "etiqueta": "Create Constant",
+      "estado": "todo",
+      "labview": "Crea una constante cableada al terminal.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/menu-cuenta.png"
+    },
+    {
+      "id": "context.loop-count.create-control",
+      "etiqueta": "Create Control",
+      "estado": "todo",
+      "labview": "Crea un control del panel cableado al terminal.",
+      "necesita": "panel-frontal",
+      "captura": "structures/menu-cuenta.png"
+    },
+    {
+      "id": "context.loop-count.create-indicator",
+      "etiqueta": "Create Indicator",
+      "estado": "todo",
+      "labview": "Crea un indicador del panel cableado al terminal.",
+      "necesita": "panel-frontal",
+      "captura": "structures/menu-cuenta.png"
+    },
+    {
+      "id": "context.loop-count.numeric-palette",
+      "etiqueta": "Numeric Palette",
+      "estado": "todo",
+      "labview": "Abre, como submenú, la paleta Numeric.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/menu-cuenta.png"
+    },
+    {
+      "id": "context.loop-count.remove-and-rewire",
+      "etiqueta": "Remove and Rewire",
+      "estado": "todo",
+      "labview": "Quita el objeto y une los cables que entraban y salían.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/menu-cuenta.png",
+      "separado": true
+    },
+    {
+      "id": "context.loop-count.properties",
+      "etiqueta": "Properties",
+      "estado": "todo",
+      "labview": "Abre el diálogo de propiedades del nodo.",
+      "necesita": "propiedades",
+      "captura": "structures/menu-cuenta.png",
+      "separado": true
+    },
+    {
+      "id": "context.shift-register",
+      "etiqueta": "Shift Register",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::el_menú_de_cada_nodo_del_borde_de_un_bucle_enseña_sus_filas",
+      "captura": "structures/menu-shift-register.png"
+    },
+    {
+      "id": "context.shift-register.help",
+      "etiqueta": "Help",
+      "estado": "todo",
+      "labview": "Abre la ayuda del shift register.",
+      "necesita": "ayuda-contextual",
+      "captura": "structures/menu-shift-register.png"
+    },
+    {
+      "id": "context.shift-register.add-element",
+      "etiqueta": "Add Element",
+      "estado": "todo",
+      "labview": "Añade otro elemento al shift register: guarda también la vuelta anterior a la anterior.",
+      "necesita": "registros-apilados",
+      "captura": "structures/menu-shift-register.png",
+      "separado": true
+    },
+    {
+      "id": "context.shift-register.remove-element",
+      "etiqueta": "Remove Element",
+      "estado": "todo",
+      "labview": "Quita el último elemento del shift register. Sale desactivado con uno solo.",
+      "necesita": "registros-apilados",
+      "captura": "structures/menu-shift-register.png"
+    },
+    {
+      "id": "context.shift-register.remove-all",
+      "etiqueta": "Remove All",
+      "estado": "todo",
+      "labview": "Quita todos los elementos extra del shift register.",
+      "necesita": "registros-apilados",
+      "captura": "structures/menu-shift-register.png"
+    },
+    {
+      "id": "context.shift-register.replace-with-tunnels",
+      "etiqueta": "Replace with Tunnels",
+      "estado": "todo",
+      "labview": "Cambia el shift register por un túnel de entrada y otro de salida. Sale desactivado sin cablear.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/menu-shift-register.png",
+      "separado": true
+    },
+    {
+      "id": "context.shift-register.replace-with-feedback-node",
+      "etiqueta": "Replace with Feedback Node",
+      "estado": "todo",
+      "labview": "Cambia el shift register por un Feedback Node.",
+      "necesita": "variables-y-feedback",
+      "captura": "structures/menu-shift-register.png"
+    },
+    {
+      "id": "context.shift-register.numeric-palette",
+      "etiqueta": "Numeric Palette",
+      "estado": "todo",
+      "labview": "Abre, como submenú, la paleta de la que viene el tipo del cable.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/menu-shift-register.png"
+    },
+    {
+      "id": "context.shift-register.create",
+      "etiqueta": "Create",
+      "estado": "todo",
+      "labview": "Crea una constante, un control o un indicador cableado al terminal.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/menu-shift-register.png"
+    },
+    {
+      "id": "context.shift-register.remove-and-rewire",
+      "etiqueta": "Remove and Rewire",
+      "estado": "todo",
+      "labview": "Quita el shift register y une los cables que entraban y salían.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/menu-shift-register.png",
+      "separado": true
+    },
+    {
+      "id": "context.shift-register.properties",
+      "etiqueta": "Properties",
+      "estado": "todo",
+      "labview": "Abre el diálogo de propiedades del nodo.",
+      "necesita": "propiedades",
+      "captura": "structures/menu-shift-register.png",
+      "separado": true
     }
   ]
 }

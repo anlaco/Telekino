@@ -9,21 +9,22 @@
 //   g          el grafo (grafo.mjs)
 //   seleccion  ids de nodos, de cables enteros y de tramos («c3#1»)
 //   accion     lo que está a medias:
-//     { tipo: "colocar", bloque, x, y, arrastrado }   un bloque cogido de la paleta
+//     { tipo: "colocar", bloque, x, y, arrastrado }   un bloque cogido de la paleta; una
+//                                                      estructura lleva además `esquina`, el primer clic
 //     { tipo: "mover", x, y }                          arrastrando la selección
 //     { tipo: "cablear", desde, x, y, arrastrado }     un cable que sale de un terminal
 //     { tipo: "tramo", cable, k, x, y }                arrastrando un tramo de un cable
 //     { tipo: "rectangulo", x0, y0, x1, y1, base }     seleccionar arrastrando por el fondo
-//     { tipo: "estirar", nodo, lado, y, g0 }           estirar un nodo por su asa
+//     { tipo: "estirar", nodo, lado, x0, y0, g0 }      estirar un nodo por su asa
 //     { tipo: "etiqueta", nodo, x, y }                 arrastrando una etiqueta sola
 //   sobre      el nodo, y el terminal, que hay bajo el ratón: enseña sus pistas
 //   edicion    { nodo, texto, todo } mientras se escribe en una constante, o
 //              { nodo, etiqueta: true, texto, todo } en la etiqueta de un nodo
-//   menu       { raiz, nodo, puerto, x, y, abierto } el menú de clic derecho de un
-//              nodo o de uno de sus terminales
+//   menu       { raiz, nodo, puerto, x, y, en, abierto } el menú de clic derecho de un
+//              nodo o de uno de sus terminales; `en`, el punto del lienzo donde se hizo
 //   aviso      por qué no se pudo hacer lo último (spec/05 regla 31)
 
-import { CONSTANTES, MEDIDAS_COMPUESTO, caja, cajaEtiqueta, codosPorDefecto, dentroDe, extremos, moverTramo, rama, terminales } from "./diagrama.mjs";
+import { CONSTANTES, MEDIDAS_COMPUESTO, MEDIDAS_ESTRUCTURA, TAM_BORDE, caja, cajaEtiqueta, codosPorDefecto, dentroDe, esBorde, esEstructura, extremos, moverTramo, rama, terminales } from "./diagrama.mjs";
 import * as Et from "./etiquetas.mjs";
 import * as Gr from "../../nucleo/grafo.mjs";
 import { DBL, NUMERICOS, POR_ABREVIATURA, esEntero, leerNumero } from "../../nucleo/tipos.mjs";
@@ -49,7 +50,219 @@ export const coger = (d, bloque, config) => ({ ...d, accion: { tipo: "colocar", 
 function colocar(d, ctx, p) {
   let { g, id } = Gr.crearNodo(d.g, ctx.cat, d.accion.bloque, Math.round(p.x - AGARRE.x), Math.round(p.y - AGARRE.y));
   if (d.accion.config) g = Gr.fijarConfig(g, id, d.accion.config);
-  return { ...d, g, seleccion: [id], accion: null, aviso: null };
+  // Soltarlo dentro de un bucle lo mete en él (DT-041).
+  return { ...d, g: alojar(g, ctx, [id]), seleccion: [id], accion: null, aviso: null };
+}
+
+// ——— Estructuras: While Loop y For Loop (DT-041, M4) ———
+
+/** La estructura más pequeña que contiene el centro de una caja, sin contar las `excluir`; su id, o nada. */
+function estructuraEn(g, ctx, k, excluir) {
+  const [cx, cy] = [k.x + k.ancho / 2, k.y + k.alto / 2];
+  let mejor;
+  for (const s of g.nodos) {
+    if (!esEstructura(s, ctx) || excluir.has(s.id)) continue;
+    if (cx <= s.x || cx >= s.x + s.tam.ancho || cy <= s.y || cy >= s.y + s.tam.alto) continue;
+    if (!mejor || s.tam.ancho * s.tam.alto < mejor.tam.ancho * mejor.tam.alto) mejor = s;
+  }
+  return mejor?.id;
+}
+
+/**
+ * Pone los nodos del borde de cada estructura en su sitio: «i» y la condición
+ * abajo, a 10 px de la izquierda y a 26 de la derecha; «N» en la esquina; los
+ * túneles y los shift registers pegados a su lado, a la altura que tengan
+ * (dentro del marco). Es lo que hace que sigan al borde al mover y al estirar.
+ */
+export function fijarBordes(g, cat) {
+  const M = MEDIDAS_ESTRUCTURA;
+  let cambia = false;
+  const nodos = g.nodos.map((n) => {
+    if (!esBorde(n)) return n;
+    const s = g.nodos.find((k) => k.id === n.dentro);
+    if (!s?.tam) return n;
+    const [w, h] = TAM_BORDE[n.tipo];
+    const { ancho, alto } = s.tam;
+    const y = Math.min(Math.max(n.y, s.y + M.borde), s.y + alto - M.borde - h);
+    const [x1, y1] = {
+      "loop-iteration": [s.x + M.izquierdaI, s.y + alto - M.sobreElPie],
+      "loop-condition": [s.x + ancho - M.sobreElPie, s.y + alto - M.sobreElPie],
+      "loop-count": [s.x, s.y],
+      "tunnel-in": [s.x, y],
+      "tunnel-out": [s.x + ancho - w, y],
+      "shift-register-left": [s.x, y],
+      "shift-register-right": [s.x + ancho - w, y],
+    }[n.tipo];
+    if (x1 === n.x && y1 === n.y) return n;
+    cambia = true;
+    return { ...n, x: x1, y: y1 };
+  });
+  return cambia ? { ...g, nodos } : g;
+}
+
+/**
+ * Los tipos de nodo de un grafo recién cambiado se reparten entre ámbitos: lo
+ * que ha quedado dentro o fuera de un bucle se mete o se saca (`ids` son los
+ * movidos o recién puestos), los túneles que ya no hacen falta se quitan y los
+ * cables que cruzan un borde sin túnel lo reciben, como en LabVIEW.
+ */
+export function alojar(g, ctx, ids) {
+  const elegidos = new Set(ids);
+  const raices = ids.filter((id) => {
+    for (let a = g.nodos.find((k) => k.id === id)?.dentro; a; a = g.nodos.find((k) => k.id === a)?.dentro) if (elegidos.has(a)) return false;
+    return true;
+  });
+  for (const id of raices) {
+    const n = g.nodos.find((k) => k.id === id);
+    if (!n || esBorde(n)) continue;
+    const destino = estructuraEn(g, ctx, caja(n, ctx), Gr.conContenido(g, [id]));
+    if (destino !== n.dentro) g = Gr.meter(g, ctx.cat, [id], destino);
+  }
+  return reparar(g, ctx);
+}
+
+/** Túneles que sobran, cables sin túnel y bordes en su sitio. */
+function reparar(g, ctx) {
+  return fijarBordes(cruzarCables(colapsarTuneles(g, ctx), ctx), ctx.cat);
+}
+
+/** Un túnel cuyo origen y destinos ya están en el mismo ámbito no hace falta: se quita y se cablea directo. */
+function colapsarTuneles(g, ctx) {
+  const { cat } = ctx;
+  for (let cambio = true; cambio; ) {
+    cambio = false;
+    for (const t of g.nodos) {
+      if (t.tipo !== "tunnel-in" && t.tipo !== "tunnel-out") continue;
+      const entra = g.cables.find((c) => c.a.nodo === t.id);
+      const salen = g.cables.filter((c) => c.de.nodo === t.id);
+      if (!entra || !salen.length) continue;
+      const ambito = Gr.ambitoDe(g, cat, entra.de.nodo, entra.de.puerto, "out");
+      if (!salen.every((c) => Gr.ambitoDe(g, cat, c.a.nodo, c.a.puerto, "in") === ambito)) continue;
+      let r = Gr.borrar(g, [t.id]);
+      for (const c of salen) {
+        const h = Gr.conectar(r, cat, { ...entra.de, dir: "out" }, { ...c.a, dir: "in" });
+        if (!h.motivo) r = h.g;
+      }
+      g = r;
+      cambio = true;
+      break;
+    }
+  }
+  return g;
+}
+
+/** Un cable que une dos ámbitos distintos se rehace pasando por los túneles de cada borde que cruza. */
+function cruzarCables(g, ctx) {
+  const { cat } = ctx;
+  for (const c of [...g.cables]) {
+    if (!g.cables.some((k) => k.id === c.id)) continue;
+    const [t1, t2] = [{ nodo: c.de.nodo, puerto: c.de.puerto, dir: "out" }, { nodo: c.a.nodo, puerto: c.a.puerto, dir: "in" }];
+    if (Gr.ambitoDe(g, cat, t1.nodo, t1.puerto, "out") === Gr.ambitoDe(g, cat, t2.nodo, t2.puerto, "in")) continue;
+    const sin = { ...g, cables: g.cables.filter((k) => k.id !== c.id) };
+    const r = Gr.conectarCruzando(sin, cat, t1, t2);
+    g = r.motivo ? sin : afinarTuneles(sin, r.g, ctx, t1, t2);
+  }
+  return g;
+}
+
+/**
+ * Los túneles nuevos de un cable que cruza bordes se ponen a la altura del
+ * terminal de su lado de dentro: el de salida, a la del origen y el de entrada,
+ * a la del destino, como en LabVIEW (structures/tunel-entrada.png).
+ */
+function afinarTuneles(g0, g1, ctx, de, a) {
+  const antes = new Set(g0.nodos.map((n) => n.id));
+  const alto = (n, puerto) => terminales(n, ctx).find((t) => t.puerto === puerto).y;
+  const [nDe, nA] = [g1.nodos.find((n) => n.id === de.nodo), g1.nodos.find((n) => n.id === a.nodo)];
+  const nodos = g1.nodos.map((n) => {
+    if (antes.has(n.id)) return n;
+    if (n.tipo === "tunnel-out") return { ...n, y: Math.round(alto(nDe, de.puerto) - TAM_BORDE[n.tipo][1] / 2) };
+    if (n.tipo === "tunnel-in") return { ...n, y: Math.round(alto(nA, a.puerto) - TAM_BORDE[n.tipo][1] / 2) };
+    return n;
+  });
+  return fijarBordes({ ...g1, nodos }, ctx.cat);
+}
+
+/** Une dos terminales: un cable normal, o el que pasa por los túneles de los bordes que cruza. */
+function unir(g, ctx, t1, t2, codos) {
+  const { cat } = ctx;
+  const cruza = t1.dir !== t2.dir && Gr.ambitoDe(g, cat, t1.nodo, t1.puerto, t1.dir) !== Gr.ambitoDe(g, cat, t2.nodo, t2.puerto, t2.dir);
+  if (!cruza) return Gr.conectar(g, cat, t1, t2, codos);
+  const [de, a] = t1.dir === "out" ? [t1, t2] : [t2, t1];
+  const r = Gr.conectarCruzando(g, cat, t1, t2);
+  if (r.motivo) return { g, motivo: r.motivo };
+  return { g: afinarTuneles(g, r.g, ctx, de, a), id: r.ids.at(-1) };
+}
+
+/**
+ * Colocar una estructura: el primer clic fija una esquina y el segundo (o soltar
+ * tras arrastrar) la opuesta. Un clic sin mover deja el tamaño mínimo, centrado
+ * en el clic (structures/minimo-while.png). Lo que queda rodeado entra.
+ */
+function ponerEstructura(d, ctx, a, b) {
+  const M = MEDIDAS_ESTRUCTURA;
+  let [x, y] = [Math.min(a.x, b.x), Math.min(a.y, b.y)];
+  let [ancho, alto] = [Math.abs(b.x - a.x), Math.abs(b.y - a.y)];
+  if (!ancho && !alto) [x, y] = [x - M.minimo / 2, y - M.minimo / 2];
+  [ancho, alto] = [Math.max(M.minimo, ancho), Math.max(M.minimo, alto)];
+  [x, y, ancho, alto] = [x, y, ancho, alto].map(Math.round);
+  const r = Gr.crearEstructura(d.g, ctx.cat, d.accion.bloque, x, y, ancho, alto);
+  let g = fijarBordes(r.g, ctx.cat);
+  const destino = estructuraEn(g, ctx, { x, y, ancho, alto }, new Set([r.id]));
+  if (destino) g = Gr.meter(g, ctx.cat, [r.id], destino);
+  const dentro = (n) => {
+    const k = caja(n, ctx);
+    return k.x >= x && k.y >= y && k.x + k.ancho <= x + ancho && k.y + k.alto <= y + alto;
+  };
+  const rodeados = g.nodos.filter((n) => n.id !== r.id && !esBorde(n) && n.dentro === destino && dentro(n)).map((n) => n.id);
+  if (rodeados.length) g = Gr.meter(g, ctx.cat, rodeados, r.id);
+  return { ...d, g: reparar(g, ctx), seleccion: [], accion: null, aviso: null };
+}
+
+function pulsarEstructura(d, ctx, p) {
+  const { accion } = d;
+  if (accion.esquina) return ponerEstructura(d, ctx, accion.esquina, p);
+  return { ...d, accion: { ...accion, esquina: { x: p.x, y: p.y }, x: p.x, y: p.y, arrastrado: false }, aviso: null };
+}
+
+/**
+ * Mover nodos. Una estructura se lleva lo de dentro; los túneles y los shift
+ * registers sueltos sólo resbalan por su borde; los terminales de «i», la
+ * condición y la cuenta no se mueven.
+ */
+function desplazar(g, ctx, ids, dx, dy) {
+  const nodos = (id) => g.nodos.find((n) => n.id === id);
+  const resto = ids.filter((id) => !esBorde(nodos(id)));
+  const llevados = Gr.conContenido(g, resto);
+  let r = Gr.mover(g, resto, dx, dy);
+  for (const id of ids) {
+    const n = nodos(id);
+    if (!esBorde(n) || llevados.has(id) || n.tipo.startsWith("loop-")) continue;
+    const par = n.config?.par;
+    r = { ...r, nodos: r.nodos.map((k) => (k.id === id || k.id === par ? { ...k, y: k.y + dy } : k)) };
+  }
+  return fijarBordes(r, ctx.cat);
+}
+
+/** Estirar una estructura por su asa: los lados que la asa toca, sin bajar del tamaño mínimo. */
+function estirarEstructura(accion, p, ctx) {
+  const M = MEDIDAS_ESTRUCTURA;
+  const s0 = accion.g0.nodos.find((k) => k.id === accion.nodo);
+  const [dx, dy] = [Math.round(p.x - accion.x0), Math.round(p.y - accion.y0)];
+  let { x, y } = s0;
+  let { ancho, alto } = s0.tam;
+  if (accion.lado.includes("e")) ancho = Math.max(M.minimo, s0.tam.ancho + dx);
+  if (accion.lado.includes("w")) {
+    ancho = Math.max(M.minimo, s0.tam.ancho - dx);
+    x = s0.x + s0.tam.ancho - ancho;
+  }
+  if (accion.lado.includes("s")) alto = Math.max(M.minimo, s0.tam.alto + dy);
+  if (accion.lado.includes("n")) {
+    alto = Math.max(M.minimo, s0.tam.alto - dy);
+    y = s0.y + s0.tam.alto - alto;
+  }
+  const g = { ...accion.g0, nodos: accion.g0.nodos.map((n) => (n.id === accion.nodo ? { ...n, x, y, tam: { ancho, alto } } : n)) };
+  return fijarBordes(g, ctx.cat);
 }
 
 /**
@@ -67,14 +280,14 @@ export function pulsar(d, ctx, sobre, p, shift = false) {
   if (d.edicion && !enLoQueSeEscribe) return confirmar(d, ctx);
   if (d.edicion) return d;
   const { accion } = d;
-  if (accion?.tipo === "colocar") return colocar(d, ctx, p);
+  if (accion?.tipo === "colocar") return ctx.cat.bloque(accion.bloque).estructura ? pulsarEstructura(d, ctx, p) : colocar(d, ctx, p);
   if (accion?.tipo === "cablear") {
     if (sobre.tipo === "terminal") return terminar(d, ctx, sobre, p);
     if (sobre.tipo === "tramo") return unirACable(d, ctx, sobre, p);
     return d; // cableando con clics: el fondo no corta el cable; Esc sí
   }
   const d0 = { ...d, aviso: null };
-  if (sobre.tipo === "asa") return { ...d0, accion: { tipo: "estirar", nodo: sobre.nodo, lado: sobre.lado, y: p.y, g0: d.g } };
+  if (sobre.tipo === "asa") return { ...d0, accion: { tipo: "estirar", nodo: sobre.nodo, lado: sobre.lado, x0: p.x, y0: p.y, y: p.y, g0: d.g } };
   if (sobre.tipo === "terminal") return { ...d0, accion: { tipo: "cablear", desde: sobre, x: p.x, y: p.y, x0: p.x, y0: p.y, arrastrado: false } };
   const elegir = (id) => {
     const ya = d.seleccion.includes(id);
@@ -101,13 +314,15 @@ export function moverA(d, ctx, p) {
   if (!accion) return d;
   switch (accion.tipo) {
     case "colocar":
+      // Una estructura sigue al cursor con su rectángulo; «arrastrado» es que ya se ha alejado de la esquina.
+      if (ctx.cat.bloque(accion.bloque).estructura) return { ...d, accion: { ...accion, x: p.x, y: p.y, arrastrado: accion.esquina ? lejos(accion.esquina, p) : true } };
       return { ...d, accion: { ...accion, x: Math.round(p.x - AGARRE.x), y: Math.round(p.y - AGARRE.y), arrastrado: true } };
     case "mover": {
       const [dx, dy] = [Math.round(p.x - accion.x), Math.round(p.y - accion.y)];
       if (!dx && !dy) return d;
       // Regla 23: se mueve todo lo seleccionado. Mover sólo cambia la presentación (regla 25).
       const nodos = d.seleccion.filter((id) => d.g.nodos.some((n) => n.id === id));
-      return { ...d, g: Gr.mover(d.g, nodos, dx, dy), accion: { ...accion, x: accion.x + dx, y: accion.y + dy, movido: true } };
+      return { ...d, g: desplazar(d.g, ctx, nodos, dx, dy), accion: { ...accion, x: accion.x + dx, y: accion.y + dy, movido: true } };
     }
     case "cablear":
       return { ...d, accion: { ...accion, x: p.x, y: p.y, arrastrado: accion.arrastrado || lejos({ x: accion.x0, y: accion.y0 }, p) } };
@@ -133,6 +348,7 @@ export function moverA(d, ctx, p) {
       return { ...d, g: Gr.fijarSitioEtiqueta(d.g, accion.nodo, "diagrama", k.dx + dx, k.dy + dy), accion: { ...accion, x: accion.x + dx, y: accion.y + dy } };
     }
     case "estirar": {
+      if (esEstructura(accion.g0.nodos.find((k) => k.id === accion.nodo), ctx)) return { ...d, g: estirarEstructura(accion, p, ctx) };
       // Cada celda que se estira es una entrada más; por arriba, las nuevas
       // entran encima y las que había conservan sus cables.
       const pasos = Math.round((p.y - accion.y) / MEDIDAS_COMPUESTO.celda) * (accion.lado === "abajo" ? 1 : -1);
@@ -160,7 +376,7 @@ function terminar(d, ctx, sobre, p) {
     const [de, a] = desde.dir === "out" ? [desde, sobre] : [sobre, desde];
     codos = codosPorDefecto(ext.get(`${de.nodo}.${de.puerto}`), ext.get(`${a.nodo}.${a.puerto}`), sobre.dir === "out");
   }
-  const r = Gr.conectar(d.g, ctx.cat, desde, sobre, codos);
+  const r = unir(d.g, ctx, desde, sobre, codos);
   if (r.motivo) return { ...d, accion: null, aviso: { texto: r.motivo, x: p.x, y: p.y } };
   return { ...d, g: r.g, accion: null, seleccion: [] };
 }
@@ -180,7 +396,7 @@ function unirACable(d, ctx, sobre, p) {
   const [a, b] = [ext.get(`${c.de.nodo}.${c.de.puerto}`), ext.get(`${c.a.nodo}.${c.a.puerto}`)];
   const destino = ext.get(`${desde.nodo}.${desde.puerto}`);
   const r = rama(c.codos ?? codosPorDefecto(a, b), a, b, sobre.k, destino, p);
-  const hecho = Gr.conectar(d.g, ctx.cat, { ...c.de, dir: "out" }, desde, r.codos);
+  const hecho = unir(d.g, ctx, { ...c.de, dir: "out" }, desde, r.codos);
   if (hecho.motivo) return { ...d, accion: null, aviso: { texto: hecho.motivo, x: p.x, y: p.y } };
   return { ...d, g: Gr.fijarUnion(hecho.g, hecho.id, r.union), accion: null, seleccion: [] };
 }
@@ -191,6 +407,8 @@ export function soltar(d, ctx, sobre, p) {
   if (!accion) return d;
   switch (accion.tipo) {
     case "colocar":
+      // Una estructura se coloca al soltar tras arrastrar desde su esquina; con un clic sin mover, espera el segundo.
+      if (ctx.cat.bloque(accion.bloque).estructura) return accion.esquina && lejos(accion.esquina, p) ? ponerEstructura(d, ctx, accion.esquina, p) : d;
       // Arrastrado desde la paleta hasta el lienzo: se coloca al soltar. Si
       // sólo se pulsó, sigue colgando del cursor hasta el siguiente clic.
       return accion.arrastrado && sobre ? colocar(d, ctx, p) : d;
@@ -199,6 +417,8 @@ export function soltar(d, ctx, sobre, p) {
         const n = d.g.nodos.find((k) => k.id === accion.alternar);
         return { ...d, g: Gr.fijarValor(d.g, n.id, !n.config?.value), accion: null };
       }
+      // Lo soltado dentro o fuera de un bucle entra o sale de él.
+      if (accion.movido) return { ...d, g: alojar(d.g, ctx, d.seleccion.filter((id) => d.g.nodos.some((n) => n.id === id))), accion: null };
       return { ...d, accion: null };
     case "tramo":
     case "estirar":
@@ -283,7 +503,7 @@ export function confirmar(d, ctx) {
  * Abrir el menú de un nodo, o de uno de sus terminales (`puerto`), donde se
  * hace clic. En el vídeo, el nodo no queda seleccionado.
  */
-export const abrirMenu = (d, raiz, nodo, x, y, puerto = null) => ({ ...d, menu: { raiz, nodo, puerto, x, y, abierto: null }, accion: null, edicion: null });
+export const abrirMenu = (d, raiz, nodo, x, y, puerto = null, en = null) => ({ ...d, menu: { raiz, nodo, puerto, x, y, en, abierto: null }, accion: null, edicion: null });
 
 /** Pasar por una fila con submenú lo abre; por otra, lo cierra. */
 export const sobreMenu = (d, id, conSubmenu) => {
@@ -317,8 +537,26 @@ export function orden(d, id, ctx) {
     return cerrar(Gr.fijarConfig(d.g, nodo, { [clave]: !(n.config?.[clave] ?? extremo === "lower") }));
   }
   if (id.endsWith(".create.constant")) return crearConstante({ ...d, menu: null }, ctx, nodo, puerto);
+  // Add Shift Register: el par aparece en los bordes, a la altura del clic (structures/shift-register.png).
+  if (id.endsWith(".add-shift-register")) {
+    const s = d.g.nodos.find((k) => k.id === nodo);
+    const y = d.menu.en ? d.menu.en.y - TAM_BORDE["shift-register-left"][1] / 2 : s.y + s.tam.alto / 2 - 6;
+    return cerrar(fijarBordes(Gr.crearRegistro(d.g, ctx.cat, nodo, Math.round(y)).g, ctx.cat));
+  }
+  const modo = /\.(stop|continue)-if-true$/.exec(id)?.[1];
+  if (modo) {
+    const cond = condicionDe(d.g, nodo);
+    return cond ? cerrar(Gr.fijarConfig(d.g, cond.id, { mode: `${modo}-if-true` })) : d;
+  }
   return d;
 }
+
+/** El terminal de condición de un While, o el nodo mismo si ya lo es. */
+const condicionDe = (g, id) => {
+  const n = g.nodos.find((k) => k.id === id);
+  if (n?.tipo === "loop-condition") return n;
+  return n?.tipo === "while-loop" ? g.nodos.find((k) => k.dentro === n.id && k.tipo === "loop-condition") : undefined;
+};
 
 /** Qué filas del menú llevan la marca: Terminals si el nodo los enseña, el modo actual, Invert si lo está, la representación de un número. */
 export function marcados(d) {
@@ -337,6 +575,14 @@ export function marcados(d) {
     if (n.config?.["include-upper-limit"]) m.add(`${r}.include-upper-limit`);
     if (n.config?.["include-lower-limit"] ?? true) m.add(`${r}.include-lower-limit`);
   }
+  // Un bucle y su condición: el modo de la condición; en el bucle, Auto Grow y la «i» visibles de fábrica.
+  const cond = condicionDe(d.g, n.id);
+  if (cond) m.add(`${r}.${cond.config?.mode ?? "stop-if-true"}`);
+  if (n.tipo === "while-loop" || n.tipo === "for-loop") {
+    m.add(`${r}.auto-grow`);
+    m.add(`${r}.visible-items.iteration-terminal`);
+  }
+  if (n.tipo === "tunnel-out") m.add(`${r}.tunnel-mode.last-value`);
   return m;
 }
 
@@ -376,8 +622,12 @@ export function escape(d) {
  * regla 28). Un tramo seleccionado borra su cable entero.
  */
 export function borrarSeleccion(d) {
-  const ids = d.seleccion.filter((id) => !esEtiqueta(id)).map(cableDe);
-  return ids.length ? { ...d, g: Gr.borrar(d.g, ids), seleccion: [], aviso: null } : d;
+  const nodo = (id) => d.g.nodos.find((n) => n.id === id);
+  // Los terminales «i», condición y cuenta no se borran; un shift register se va con su pareja.
+  const ids = d.seleccion.filter((id) => !esEtiqueta(id)).map(cableDe).filter((id) => !nodo(id)?.tipo.startsWith("loop-"));
+  const pares = ids.map((id) => nodo(id)?.config?.par).filter(Boolean);
+  const todos = [...new Set([...ids, ...pares])];
+  return todos.length ? { ...d, g: Gr.borrar(d.g, todos), seleccion: [], aviso: null } : d;
 }
 
 /** El grafo cambió en la otra ventana: se toma, y lo que ya no existe deja de estar seleccionado. */
@@ -393,10 +643,10 @@ export function recibir(d, g) {
  * El salto de Shift sigue abierto en spec/05 §11, cuestión 3: 8 es provisional,
  * hasta comprobarlo en LabVIEW.
  */
-export function flecha(d, tecla, shift) {
+export function flecha(d, tecla, shift, ctx) {
   const paso = shift ? 8 : 1;
   const [dx, dy] = { ArrowLeft: [-paso, 0], ArrowRight: [paso, 0], ArrowUp: [0, -paso], ArrowDown: [0, paso] }[tecla] ?? [0, 0];
   const nodos = d.seleccion.filter((id) => d.g.nodos.some((n) => n.id === id));
   if (!nodos.length || (!dx && !dy)) return d;
-  return { ...d, g: Gr.mover(d.g, nodos, dx, dy) };
+  return { ...d, g: ctx ? desplazar(d.g, ctx, nodos, dx, dy) : Gr.mover(d.g, nodos, dx, dy) };
 }

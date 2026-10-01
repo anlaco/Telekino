@@ -1295,3 +1295,169 @@ export const ACCIONES_MECANICAS = {
   "latch-when-released": iconoMecanica("9,19 24,19 24,13 29,13 29,19 30,19", lectura([26, 29])),
   "latch-until-released": iconoMecanica("9,19 13,19 13,13 29,13 29,19 30,19", lectura([17, 27])),
 };
+
+// ——— Estructuras: While Loop y For Loop (M4) ———
+//
+// Medidas de capturas-labview/structures/ (while-loop.png, for-loop.png,
+// shift-register.png, tunel-*.png, minimo-*.png), en LabVIEW 2026 Q3 a escala
+// 1:1, píxel a píxel. Los dibujos son propios: las capturas sólo dan formas,
+// tamaños y colores.
+
+/** Un SVG de `ancho` × `alto` px, tal cual, que sobresale de su caja (el marco de un bucle). */
+const fijo = (ancho, alto, cuerpo, clase = "") =>
+  `<svg${clase ? ` class="${clase}"` : ""} viewBox="0 0 ${ancho} ${alto}" width="${ancho}" height="${alto}" aria-hidden="true" focusable="false">${cuerpo}</svg>`;
+
+const GRIS_BUCLE = "#7f7f7f";
+const AMARILLO_TERMINAL = "#ffffcc";
+
+/**
+ * El marco de un While Loop de `w` × `h` px: 6 px de gris #7f7f7f con las
+ * esquinas redondeadas a su manera (el escalón de cada fila, medido), y abajo a
+ * la derecha la marca de estirar, que sobresale 1 px.
+ */
+export function marcoWhile(w, h) {
+  const fuera = `M5,0 H${w - 4} V1 H${w - 3} V2 H${w - 1} V5 H${w} V${h} H5 V${h - 1} H2 V${h - 3} H1 V${h - 4} H0 V5 H1 V2 H2 V1 H5 Z`;
+  const dentro = `M6,6 H${w - 6} V${h - 6} H6 Z`;
+  // Entre el marco y la marca de estirar hay 2 px en blanco, y en el pie una muesca de 3 px.
+  const cortes = `M${w - 6},${h - 11} h6 v2 h-6 Z M${w - 4},${h - 1} h3 v1 h-3 Z`;
+  const marca = `<polygon points="${w - 9.5},${h - 9} ${w + 1},${h - 9} ${w + 1},${h + 1} ${w},${h + 1} ${w},${h - 6} ${w - 6.5},${h - 6}" fill="${GRIS_BUCLE}"/>`;
+  return fijo(w, h, `<path d="${fuera} ${dentro} ${cortes}" fill="${GRIS_BUCLE}" fill-rule="evenodd"/>${marca}`, "marco-bucle");
+}
+
+/**
+ * El marco de un For Loop de `w` × `h` px: tres hojas de papel de línea negra de
+ * 1 px, desplazadas 2 px, con el doblez abajo a la derecha. El tamaño del bucle
+ * es el de las tres hojas juntas, y la delantera mide 4 px menos.
+ */
+export function marcoFor(w, h) {
+  const [W, H] = [w - 4, h - 4];
+  const hoja = (k) => `<rect x="${2 * k + 0.5}" y="${2 * k + 0.5}" width="${W - 1}" height="${H - 1}" fill="#fff" stroke="#000" stroke-width="1"/>`;
+  const delantera = `<path d="M0.5,0.5 H${W - 0.5} V${H - 7.5} L${W - 7.5},${H - 0.5} H0.5 Z" fill="#fff" stroke="#000" stroke-width="1"/>`;
+  const doblez = `<path d="M${W - 8.5},${H - 8.5} H${W - 0.5} L${W - 8.5},${H - 0.5} Z" fill="#fff" stroke="#000" stroke-width="1"/>`;
+  return fijo(w, h, `${hoja(2)}${hoja(1)}${delantera}${doblez}`, "marco-bucle");
+}
+
+const marcoCaja = (color, grosor, relleno = AMARILLO_TERMINAL) =>
+  `<rect x="${grosor / 2}" y="${grosor / 2}" width="${16 - grosor}" height="${16 - grosor}" fill="${relleno}" stroke="${color}" stroke-width="${grosor}"/>`;
+
+/** El terminal de iteración: 16 × 16, borde azul de 2 px y una «i» de 2 px de trazo. */
+export const TERMINAL_ITERACION = fijo(16, 16, `${marcoCaja("#0000ff", 2)}<rect x="7" y="4" width="2" height="1" fill="#0000ff"/><rect x="7" y="6" width="2" height="7" fill="#0000ff"/>`, "terminal-bucle");
+
+/** El terminal de cuenta del For: como el de iteración, con una «N». */
+const PIXELES_N = { 3: [4, 10], 4: [4, 5, 10], 5: [4, 5, 6, 10], 6: [4, 5, 6, 7, 10], 7: [4, 6, 7, 8, 10], 8: [4, 7, 8, 9, 10], 9: [4, 8, 9, 10], 10: [4, 9, 10], 11: [4, 10] };
+export const TERMINAL_CUENTA = fijo(
+  16,
+  16,
+  `${marcoCaja("#0000ff", 2)}<path d="${Object.entries(PIXELES_N).flatMap(([y, xs]) => xs.map((x) => `M${x},${y}h1v1h-1z`)).join("")}" fill="#0000ff"/>`,
+  "terminal-bucle",
+);
+
+/** Los píxeles de la flecha circular de Continue if True, por fila (structures/condicion-continuar.png). */
+const PIXELES_CONTINUAR = { 3: [6, 7, 8], 4: [5, 9], 5: [4], 6: [3, 11], 7: [3, 10, 11, 12], 8: [3, 9, 10, 11, 12, 13], 9: [3, 11], 10: [4, 10], 11: [5, 9], 12: [6, 7, 8] };
+
+/**
+ * El terminal de condición: 16 × 16, borde verde de 1 px. Con Stop if True, una
+ * señal de stop (un octógono negro y un disco rojo); con Continue if True, una
+ * flecha circular verde.
+ */
+export const terminalCondicion = (modo) => {
+  const dentro =
+    modo === "continue-if-true"
+      ? `<path d="${Object.entries(PIXELES_CONTINUAR).flatMap(([y, xs]) => xs.map((x) => `M${x},${y}h1v1h-1z`)).join("")}" fill="#007f00"/>`
+      : `<polygon points="5.5,2.5 10.5,2.5 13.5,5.5 13.5,10.5 10.5,13.5 5.5,13.5 2.5,10.5 2.5,5.5" fill="none" stroke="#000" stroke-width="1"/><circle cx="8" cy="8" r="4" fill="#ff0000"/>`;
+  return fijo(16, 16, `${marcoCaja("#007f00", 1)}${dentro}`, "terminal-bucle");
+};
+
+/** Un túnel: 9 × 9, borde de 1 px #4c4c3d y el color del tipo que lleva. */
+export const tunel = (color) => fijo(9, 9, `<rect x="0.5" y="0.5" width="8" height="8" fill="${color}" stroke="#4c4c3d" stroke-width="1"/>`, "tunel");
+
+/**
+ * Un shift register: 16 × 12, borde de 2 px y una flecha de 10 × 5; a la izquierda
+ * apunta hacia abajo y a la derecha hacia arriba. Negro sin cablear, del color
+ * del tipo si lo tiene.
+ */
+export const registro = (lado, color = "#000") =>
+  fijo(
+    16,
+    12,
+    `<rect x="1" y="1" width="14" height="10" fill="${AMARILLO_TERMINAL}" stroke="${color}" stroke-width="2"/>` +
+      (lado === "left" ? `<polygon points="2.5,4 13.5,4 8,9.5" fill="${color}"/>` : `<polygon points="2.5,8 13.5,8 8,2.5" fill="${color}"/>`),
+    "registro",
+  );
+
+// Los iconos de la subpaleta Structures (paletas capturadas en structures/paleta.png),
+// en la rejilla de 48 × 48. Los que no están hechos se pintan igual, en gris.
+const cajaAzul = (x, y, l, glifo = "") => `<rect x="${x}" y="${y}" width="${l}" height="${l}" fill="${AMARILLO_TERMINAL}" stroke="#0000ff" stroke-width="2"/>${glifo}`;
+const marcaI = (x, y) => lleno(x + 3.2, y + 1.6, x + 4.8, y + 2.4, "#0000ff") + lleno(x + 3.2, y + 3.2, x + 4.8, y + 6.8, "#0000ff");
+const pestana = (x, y) => caja(x, y, x + 12, y + 5, "#fff", 1.2, "#555") + poligono([[x + 2.5, y + 2.5], [x + 5, y + 1], [x + 5, y + 4]], "#555") + poligono([[x + 9.5, y + 2.5], [x + 7, y + 1], [x + 7, y + 4]], "#555");
+const hoja = (relleno) => caja(5.5, 12.5, 42.5, 42.5, relleno, 1.6, "#333") + pestana(18, 9.5);
+
+Object.assign(FUNCIONES, {
+  "for-loop":
+    svg48(
+      caja(11, 11, 41, 41, "#fff", 1.4, "#000") + caja(9, 9, 39, 39, "#fff", 1.4, "#000") + caja(7, 7, 37, 37, "#fff", 1.4, "#000") +
+        cajaAzul(7, 7, 10, `<rect x="9.5" y="9.5" width="1.2" height="5" fill="#0000ff"/><rect x="13.5" y="9.5" width="1.2" height="5" fill="#0000ff"/>${linea(10, 10, 14.5, 14, 1.2, "#0000ff")}`) +
+        cajaAzul(12, 26, 9, marcaI(11, 25.5)),
+    ),
+  "while-loop":
+    svg48(
+      `<rect x="9" y="9" width="30" height="30" rx="3" fill="none" stroke="${GRIS_BUCLE}" stroke-width="5"/>` +
+        cajaAzul(13, 27, 9, marcaI(12, 26.5)) +
+        `<rect x="27" y="27" width="9" height="9" fill="${AMARILLO_TERMINAL}" stroke="#d22" stroke-width="1.5"/><circle cx="31.5" cy="31.5" r="2.2" fill="#f22"/>`,
+    ),
+  "case-structure":
+    svg48(
+      `<rect x="6" y="6" width="36" height="36" fill="#fff" stroke="#000" stroke-width="3" stroke-dasharray="1.5 1.5"/>` +
+        `<rect x="7.5" y="17" width="9" height="11" fill="${AMARILLO_TERMINAL}" stroke="#007f00" stroke-width="1.4"/>` + texto48(12, 22.7, "?", 9, "#007f00") +
+        pestana(18, 4),
+    ),
+  "event-structure":
+    svg48(
+      `<rect x="6" y="6" width="36" height="36" fill="#f0e8a8" stroke="#999" stroke-width="1.4"/>` +
+        caja(15, 15, 37, 37, "#fff", 1.4, "#000") + texto48(26, 27, "e", 16, "#c800c8", 400) +
+        cajaAzul(6.5, 6.5, 9, lleno(9, 9.5, 13, 10.5, "#0000ff") + lleno(9, 12.5, 13, 13.5, "#0000ff")) + pestana(18, 5),
+    ),
+  "in-place-element-structure":
+    svg48(
+      caja(9, 9, 39, 39, "#ffffcc", 1.8, "#222") + lleno(2, 22, 46, 26, "#3c64c8") +
+        caja(15, 15, 33, 33, "#ffffcc", 1.8, "#222") + lleno(9, 21, 15, 27, "#3c64c8") + lleno(33, 21, 39, 27, "#3c64c8"),
+    ),
+  "flat-sequence-structure":
+    svg48(
+      lleno(5, 5, 43, 43, "#444") + lleno(9, 11, 23, 37, "#fff") + lleno(25, 11, 39, 37, "#fff") +
+        [8, 15, 22, 29, 36].map((x) => lleno(x, 6.5, x + 3, 9, "#bbb") + lleno(x, 39, x + 3, 41.5, "#bbb")).join(""),
+    ),
+  "formula-node":
+    svg48(
+      lleno(5, 5, 43, 43, "#555") + lleno(10, 12, 38, 38, "#fff") + texto48(24, 25, "y=f(x)", 8.5, TINTA, 400) +
+        lleno(5, 15, 12, 23, "#fff") + texto48(8.5, 19.2, "x", 7, TINTA, 400) + lleno(36, 25, 43, 33, "#fff") + texto48(39.5, 29.2, "y", 7, TINTA, 400),
+    ),
+  "diagram-disable-structure": svg48(hoja("#fff")),
+  "conditional-disable-structure": svg48(hoja("#ffffcc")),
+  "type-specialization-structure":
+    svg48(
+      caja(5.5, 12.5, 42.5, 42.5, "#fff", 1.4, "#888") + pestana(18, 9.5) +
+        lleno(12, 20, 21, 29, "#e600e6") + lleno(26, 17, 35, 26, "#009600") + lleno(28, 28, 37, 37, "#0000ff") + lleno(12, 31, 21, 40, "#8c8c00"),
+    ),
+  "shared-variable":
+    svg48(
+      caja(6, 6, 42, 42, "#fff", 2.6, "#000") + caja(18, 10, 30, 38, "#fff", 1.4, "#000") +
+        poligono([[34, 14], [40, 20], [34, 26]], "#000") + texto48(12, 33, "?!", 7, TINTA, 700) + texto48(36, 34, "?!", 7, TINTA, 700),
+    ),
+  "local-variable":
+    svg48(caja(6, 18, 42, 34, "#f0f0f0", 1.6, "#222") + poligono([[10, 21], [18, 26], [10, 31]], "#000") + poligono([[22, 31], [22, 25], [27, 21], [32, 25], [32, 31]], "#000")),
+  "global-variable":
+    svg48(
+      caja(6, 18, 42, 34, "#f0f0f0", 1.6, "#222") + poligono([[10, 21], [18, 26], [10, 31]], "#000") +
+        `<circle cx="30" cy="26" r="6" fill="#555"/>` + linea(24, 26, 36, 26, 1, "#fff") + linea(30, 20, 30, 32, 1, "#fff"),
+    ),
+  "feedback-node":
+    svg48(caja(6, 17, 42, 31, "#ffffcc", 2.2, "#000") + linea(14, 24, 36, 24, 3, "#000") + poligono([[10, 24], [19, 19], [19, 29]], "#000")),
+});
+// Las carpetas de Structures: una ventanita y, en su pestaña, el nombre en forma de dibujo.
+Object.assign(SUBPALETAS, {
+  "timed-structures": svg(
+    caja(1.5, 3.5, 14.5, 14.5, "#fff", 1, "#555") + caja(3.5, 6.5, 12.5, 12.5, "#cde0f5", 0.8, "#3c78c8") + lleno(5, 8, 11, 9.4, "#3c78c8") + lleno(5, 10, 8, 11.2, "#3c78c8"),
+  ),
+  decorations: svg(caja(1.5, 3.5, 14.5, 14.5, "#fff", 1, "#555") + lleno(3, 5, 7, 9, "#9a9a9a") + linea(9, 5, 13, 9, 0.9) + lleno(3, 10, 7, 14, "#fff") + caja(3, 10, 7, 14, "none", 0.8) + `<circle cx="11" cy="12" r="2" fill="#bbb"/>`),
+});
