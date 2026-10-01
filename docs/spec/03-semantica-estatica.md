@@ -113,6 +113,36 @@ entero, saturando; entre enteros, extendiendo o truncando los bits.)*
 > en LabVIEW), las comparaciones, los operadores lógicos y `sizeOfDim`, que
 > espera a los arrays.
 
+> **Regla 2i — Comparison.** Las funciones de la subpaleta Comparison comparten
+> la variable de tipo escalar `{ "escalar": "C" }`: un booleano o un número. Dos
+> números toman el tipo común de la regla 2f (y el que no lo es lleva punto de
+> coerción); dos booleanos se comparan como 0 y 1, con FALSE < TRUE; un booleano
+> con un número rompe el cable. Sin nada cableado, `C` es DBL. Equal?, Not
+> Equal?, Greater?, Less?, Greater Or Equal? y Less Or Equal? dan un booleano;
+> las seis «To 0?» sólo admiten números. Comprobado en LabVIEW 2026 Q3:
+>
+> - I64 9007199254740993 = DBL 9007199254740992 es TRUE: el I64 pasa a DBL y
+>   pierde el último bit. U8 200 > I8 −1 es FALSE: con los mismos bits gana la
+>   sin signo y −1 pasa a 255.
+> - Con un NaN —en uno o en los dos operandos— todo es FALSE salvo Not Equal?,
+>   que es TRUE (IEEE 754). Lo mismo con las comparaciones con 0.
+> - Not A Number/Path/Refnum? es TRUE sólo con un NaN (con +Inf o 5, FALSE).
+> - **Select** (t, s, f) devuelve t si s es TRUE y f si no; t y f toman el tipo
+>   común (t = U8 200 y f = I8 −1 con s = FALSE da 255).
+> - **Max & Min** (x, y) da max(x,y) y min(x,y). Un NaN se ignora si el otro es
+>   un número: (NaN, 1) y (1, NaN) dan 1 y 1; (NaN, NaN) da NaN y NaN.
+> - **In Range and Coerce** (upper limit, x, lower limit) da coerced(x) e In
+>   Range?. De fábrica se incluye el límite inferior y no el superior (la
+>   configuración *Include lower limit* / *Include upper limit* del menú de clic
+>   derecho). In Range? es x ≥ L y x ≤ U (con > o < si el extremo no se
+>   incluye); con los límites cruzados (L > U) es FALSE. coerced(x) lleva x a
+>   [L, U], y con los límites cruzados usa los dos ordenados (la mediana de x,
+>   L y U); si x o un límite es NaN, coerced(x) es NaN e In Range? FALSE.
+>   (Un NaN en el límite superior, sin probar.)
+> - Sin hacer: comparar cadenas, arrays, clusters, rutas y refnums, y el modo
+>   *Comparison Mode* (Compare Elements / Compare Aggregates), que sólo cambia
+>   algo con arrays y clusters.
+
 ### 3.3 Los tipos compuestos llevan su forma dentro
 
 Un tipo es **una cadena** si es escalar y **un objeto** si es compuesto:
@@ -267,7 +297,7 @@ Los nombres son los del registro. Para los bloques básicos:
 | `indicator` | `value` | — |
 | `const` | — | `result` |
 | `add`, `sub`, `mul`, `div` | `a`, `b` | `result` |
-| `eq-op`, `gt-op`, `lt-op` | `a`, `b` | `result` |
+| `equal`, `not-equal`, `greater`, `less`, `greater-or-equal`, `less-or-equal` | `x`, `y` | `result` |
 
 > ⚠️ El corpus en Red escribía `out` e `in`. **Esos nombres no son válidos.** La
 > tabla completa de los 45 bloques es `schema/blocks.json`, definida en

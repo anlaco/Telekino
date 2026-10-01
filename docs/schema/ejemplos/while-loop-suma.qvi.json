@@ -27,14 +27,14 @@
           "nodes": [
             { "name": "ilim",  "type": "const", "config": { "default": 9.0 } },
             { "name": "iadd",  "type": "add" },
-            { "name": "icond", "type": "eq-op" }
+            { "name": "icond", "type": "equal" }
           ],
           "wires": [
             { "from": "sr_acc.left",  "to": "iadd.a" },
             { "from": "while_1.i",    "to": "iadd.b" },
             { "from": "iadd.result",  "to": "sr_acc.right" },
-            { "from": "ilim.result",  "to": "icond.a" },
-            { "from": "while_1.i",    "to": "icond.b" }
+            { "from": "ilim.result",  "to": "icond.x" },
+            { "from": "while_1.i",    "to": "icond.y" }
           ]
         }
       }

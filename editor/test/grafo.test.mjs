@@ -164,6 +164,81 @@ test("cada función de boolean se pone en el diagrama con sus terminales", () =>
   assert.deepEqual([...and.in, ...and.out].map((p) => p.label), ["x", "y", "x .and. y?"]);
 });
 
+// Lo mismo para Comparison, capturada en LabVIEW 2026 Q3 (paletas/functions-comparison.png
+// y sus cinco hojas de ayuda contextual): los terminales con los nombres de la ayuda.
+test("cada función de comparison se pone en el diagrama con sus terminales", () => {
+  const COMPARISON = "palette.functions.programming.comparison";
+  const hechas = INV.hijos(COMPARISON).filter((e) => !esHueco(e) && e.bloque);
+  assert.equal(hechas.length, 16);
+  for (const e of hechas) {
+    assert.ok(CAT.tiene(e.bloque), `${e.id}: su bloque ${e.bloque} no está en el catálogo`);
+    assert.ok(G.FUNCIONES[ultimo(e.id)] && G.CAJAS[ultimo(e.id)], `${e.id}: sin glifo o sin caja`);
+    const { g, ids } = con(e.bloque);
+    const ts = terminales(g.nodos.find((n) => n.id === ids[0]), CTX);
+    const { in: ins, out: outs } = CAT.puertos(g.nodos[0]);
+    assert.deepEqual(ts.map((t) => t.puerto), [...ins, ...outs].map((p) => p.name), e.id);
+    tipos(g, CAT);
+  }
+  // Cada hueco de la subpaleta tiene su glifo en gris, en su sitio.
+  for (const e of INV.hijos(COMPARISON).filter((x) => esHueco(x) && !x.id.endsWith(".thumbtack"))) assert.ok(G.FUNCIONES[ultimo(e.id)] && G.CAJAS[ultimo(e.id)], `${e.id}: sin glifo`);
+  const etiquetas = (b) => {
+    const p = CAT.puertos({ tipo: b });
+    return [...p.in, ...p.out].map((q) => q.label);
+  };
+  assert.deepEqual(etiquetas("equal"), ["x", "y", "x = y?"]);
+  assert.deepEqual(etiquetas("not-equal"), ["x", "y", "x != y?"]);
+  assert.deepEqual(etiquetas("less-or-equal-to-0"), ["x", "x <= 0?"]);
+  assert.deepEqual(etiquetas("select"), ["t", "s", "f", "s? t:f"]);
+  assert.deepEqual(etiquetas("max-and-min"), ["x", "y", "max(x,y)", "min(x,y)"]);
+  assert.deepEqual(etiquetas("in-range-and-coerce"), ["upper limit", "x", "lower limit", "coerced(x)", "In Range?"]);
+  assert.deepEqual(etiquetas("not-a-number-path-refnum"), ["number/path/refnum", "NaN/Path/Refnum?"]);
+  // Las medidas del diagrama, a 1:1: un triángulo de 19 × 20 px; Max & Min, 30 × 30; In Range, 30 × 22.
+  const [c, mm, ir] = ["equal", "max-and-min", "in-range-and-coerce"].map((b) => G.CAJAS[b]);
+  assert.deepEqual([(c[2] - c[0]) / 1.5, (c[3] - c[1]) / 1.5], [19, 20]);
+  assert.deepEqual([(mm[2] - mm[0]) / 1.5, (mm[3] - mm[1]) / 1.5], [30, 30]);
+  assert.deepEqual([(ir[2] - ir[0]) / 1.5, (ir[3] - ir[1]) / 1.5], [30, 22]);
+});
+
+// Comparison sin cablear es DBL (terminales naranja); con un número, el tipo común
+// y la coerción; con booleanos, booleanos; booleano y número no se mezclan. Select
+// toma el tipo común de t y f (medido: U8 e I8 dan U8).
+test("las comparaciones toman el tipo común, comparan booleanos y no mezclan", () => {
+  const solo = con("equal");
+  assert.equal(tipos(solo.g, CAT).entradas.get(`${solo.ids[0]}.x`), "number");
+  assert.equal(tipos(solo.g, CAT).salidas.get(`${solo.ids[0]}.result`), "boolean");
+
+  let { g, ids } = con("num-const", "const", "greater");
+  g = fijarConfig(g, ids[0], { type: "i32", value: 3 });
+  g = conectar(g, CAT, sal(ids[0]), ent(ids[2], "x")).g;
+  g = conectar(g, CAT, sal(ids[1]), ent(ids[2], "y")).g;
+  let r = tipos(g, CAT);
+  assert.equal(r.entradas.get(`${ids[2]}.x`), "number");
+  assert.equal([...r.cables.values()][0].coercion, true, "el I32 entra a la comparación con punto de coerción");
+  assert.equal(r.salidas.get(`${ids[2]}.result`), "boolean");
+
+  ({ g, ids } = con("bool-const", "bool-const", "less"));
+  g = conectar(g, CAT, sal(ids[0]), ent(ids[2], "x")).g;
+  g = conectar(g, CAT, sal(ids[1]), ent(ids[2], "y")).g;
+  r = tipos(g, CAT);
+  assert.equal(r.entradas.get(`${ids[2]}.y`), "boolean");
+  assert.ok([...r.cables.values()].every((c) => !c.roto && !c.coercion));
+
+  ({ g, ids } = con("bool-const", "const", "equal"));
+  g = conectar(g, CAT, sal(ids[0]), ent(ids[2], "x")).g;
+  g = conectar(g, CAT, sal(ids[1]), ent(ids[2], "y")).g;
+  assert.match([...tipos(g, CAT).cables.values()][1].roto, /incompatibles/);
+
+  ({ g, ids } = con("num-const", "num-const", "bool-const", "select"));
+  g = fijarConfig(g, ids[0], { type: "u8", value: 200 });
+  g = fijarConfig(g, ids[1], { type: "i8", value: -1 });
+  g = conectar(g, CAT, sal(ids[0]), ent(ids[3], "t")).g;
+  g = conectar(g, CAT, sal(ids[2]), ent(ids[3], "s")).g;
+  g = conectar(g, CAT, sal(ids[1]), ent(ids[3], "f")).g;
+  r = tipos(g, CAT);
+  assert.equal(r.salidas.get(`${ids[3]}.result`), "u8");
+  assert.equal([...r.cables.values()][2].coercion, true, "f entra a Select con punto de coerción, como se vio en LabVIEW");
+});
+
 // Comprobado en LabVIEW: sin cablear, And es booleano; con un DBL, la entrada
 // lleva punto de coerción y la salida es entera; booleano y número no se mezclan.
 test("las funciones lógicas operan con booleanos o bit a bit con enteros", () => {

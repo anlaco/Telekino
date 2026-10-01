@@ -309,6 +309,13 @@ export function orden(d, id, ctx) {
   if (id.includes(".change-mode.")) return cerrar(Gr.fijarConfig(d.g, nodo, { mode: ultimo }));
   if (id.includes(".representation.") && POR_ABREVIATURA[ultimo]) return cerrar(Gr.fijarRepresentacion(d.g, nodo, POR_ABREVIATURA[ultimo]));
   if (id.includes(".mechanical-action.")) return cerrar(Gr.fijarConfig(d.g, nodo, { mechanical: ultimo }));
+  // In Range and Coerce: cada extremo se incluye o no; de fábrica, el inferior sí y el superior no.
+  const extremo = /\.include-(upper|lower)-limit$/.exec(id)?.[1];
+  if (extremo) {
+    const clave = `include-${extremo}-limit`;
+    const n = d.g.nodos.find((k) => k.id === nodo);
+    return cerrar(Gr.fijarConfig(d.g, nodo, { [clave]: !(n.config?.[clave] ?? extremo === "lower") }));
+  }
   if (id.endsWith(".create.constant")) return crearConstante({ ...d, menu: null }, ctx, nodo, puerto);
   return d;
 }
@@ -326,6 +333,10 @@ export function marcados(d) {
   const abrev = r.startsWith("context.numeric-") && NUMERICOS[n.config?.type ?? DBL]?.abrev;
   if (abrev) m.add(`${r}.representation.${abrev.toLowerCase()}`);
   if ((n.config?.inverted ?? []).includes(d.menu.puerto ?? "result")) m.add(`${r}.invert`);
+  if (n.tipo === "in-range-and-coerce") {
+    if (n.config?.["include-upper-limit"]) m.add(`${r}.include-upper-limit`);
+    if (n.config?.["include-lower-limit"] ?? true) m.add(`${r}.include-lower-limit`);
+  }
   return m;
 }
 

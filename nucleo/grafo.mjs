@@ -311,6 +311,8 @@ function sustituir(t, vars) {
       const v = vars[t.logico] ?? "boolean";
       return esNumerico(v) && !esEntero(v) ? (v === "sgl" ? "i32" : "i64") : v;
     }
+    // Comparison: un booleano o un número; sin nada cableado, DBL.
+    if ("escalar" in t) return vars[t.escalar] ?? DBL;
     if ("var" in t) return vars[t.var];
     if ("array" in t) {
       const e = sustituir(t.array, vars);
@@ -346,6 +348,11 @@ function ligar(declarado, llega, vars) {
     if (llega !== "boolean" && !esNumerico(llega)) return;
     const v = vars[declarado.logico];
     vars[declarado.logico] = v === undefined ? llega : v === "boolean" || llega === "boolean" ? v : comun(v, llega);
+  } else if ("escalar" in declarado) {
+    // Booleano o número: lo que llega primero decide; un booleano con un número rompe el cable.
+    if (llega !== "boolean" && !esNumerico(llega)) return;
+    const v = vars[declarado.escalar];
+    vars[declarado.escalar] = v === undefined ? llega : v === "boolean" || llega === "boolean" ? v : comun(v, llega);
   } else if ("var" in declarado) {
     if (vars[declarado.var] === undefined) vars[declarado.var] = llega;
   } else if ("array" in declarado && esArray(llega)) ligar(declarado.array, llega.array, vars);

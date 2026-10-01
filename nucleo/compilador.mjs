@@ -394,6 +394,29 @@ const BLOQUES = {
   "not-op": (e) => [...e.entrada(0), ...negar(e.tOut(0))],
   "implies-op": (e) => [...e.entrada(0), ...negar(e.tIn(0)), ...e.entrada(1), ins(`${tipoWasm(e.tOut(0))}.or`), ...estrechar(e.tOut(0))],
   "boolean-to-0-1": (e) => e.entrada(0),
+
+  // La subpaleta Comparison. Los dos operandos llegan ya en el tipo común.
+  equal: (e) => comparar(e, "eq"),
+  "not-equal": (e) => comparar(e, "ne"),
+  greater: (e) => comparar(e, "gt"),
+  less: (e) => comparar(e, "lt"),
+  "greater-or-equal": (e) => comparar(e, "ge"),
+  "less-or-equal": (e) => comparar(e, "le"),
+  "equal-to-0": (e) => compararConCero(e, "eq"),
+  "not-equal-to-0": (e) => compararConCero(e, "ne"),
+  "greater-than-0": (e) => compararConCero(e, "gt"),
+  "less-than-0": (e) => compararConCero(e, "lt"),
+  "greater-or-equal-to-0": (e) => compararConCero(e, "ge"),
+  "less-or-equal-to-0": (e) => compararConCero(e, "le"),
+  // t, s, f: `select` de WebAssembly da su primer operando si la condición es distinta de 0.
+  select: (e) => [...e.entrada(0), ...e.entrada(2), ...e.entrada(1), ins("select")],
+  "max-and-min": mayorYMenor,
+  "in-range-and-coerce": enRango,
+  "not-a-number-path-refnum": (e) => {
+    if (!esFlotante(e.tIn(0))) return [ins("i32.const", 0)];
+    const x = e.temporal(tipoWasm(e.tIn(0)));
+    return [...e.entrada(0), ins("local.tee", x), ins("local.get", x), ins(`${tipoWasm(e.tIn(0))}.ne`)];
+  },
   "expression-node": expresion,
   "split-number": partirNumero,
   "join-numbers": juntarNumeros,
@@ -421,6 +444,87 @@ function aritmetica(e, op) {
 function redondeo(e, op) {
   const t = e.tOut(0);
   return esFlotante(t) ? [...e.entrada(0), ins(`${tipoWasm(t)}.${op}`)] : e.entrada(0);
+}
+
+/**
+ * La instrucción que compara dos valores de tipo `t`: `op` es eq, ne, gt, lt,
+ * ge o le. Los enteros con signo y los sin signo usan la comparación que les
+ * toca; en coma flotante, las de IEEE: con un NaN todo es FALSE salvo `ne`.
+ */
+function instruccionComparar(t, op) {
+  const vt = tipoWasm(t);
+  if (esFlotante(t) || op === "eq" || op === "ne") return ins(`${vt}.${op}`);
+  return ins(`${vt}.${op}_${t === "boolean" || conSigno(t) ? "s" : "u"}`);
+}
+
+function comparar(e, op) {
+  return [...e.entrada(0), ...e.entrada(1), instruccionComparar(e.tIn(0), op)];
+}
+
+function compararConCero(e, op) {
+  return [...e.entrada(0), ...constante(e.tIn(0), 0), instruccionComparar(e.tIn(0), op)];
+}
+
+/**
+ * El mayor (`op` = "max") o el menor ("min") de dos locales `a` y `b` de tipo
+ * `t`. En coma flotante, como Max & Min de LabVIEW (comprobado en 2026 Q3): un
+ * NaN se ignora si el otro es un número, y con dos NaN sale NaN. `f64.max` de
+ * WebAssembly, en cambio, propaga el NaN; por eso el resultado se corrige con
+ * `u`, un local temporal.
+ */
+function mayorOMenor(t, op, a, b, u) {
+  const vt = tipoWasm(t);
+  const [ga, gb] = [ins("local.get", a), ins("local.get", b)];
+  if (!esFlotante(t)) return extremo(t, op, a, b);
+  return [
+    gb, ga, gb, ins(`${vt}.${op}`), ga, ga, ins(`${vt}.ne`), ins("select"), ins("local.set", u),
+    ga, ins("local.get", u), gb, gb, ins(`${vt}.ne`), ins("select"),
+  ];
+}
+
+/** El mayor o el menor de dos locales; en coma flotante, un NaN lo contagia (es el de WebAssembly). */
+function extremo(t, op, a, b) {
+  const [ga, gb] = [ins("local.get", a), ins("local.get", b)];
+  if (esFlotante(t)) return [ga, gb, ins(`${tipoWasm(t)}.${op}`)];
+  return [ga, gb, ga, gb, instruccionComparar(t, op === "max" ? "gt" : "lt"), ins("select")];
+}
+
+/** Max & Min: salen max(x,y) y min(x,y). */
+function mayorYMenor(e) {
+  const t = e.tOut(0);
+  const vt = tipoWasm(t);
+  const [a, b, u] = [e.temporal(vt), e.temporal(vt), e.temporal(vt)];
+  return [
+    ...e.entrada(0), ins("local.set", a), ...e.entrada(1), ins("local.set", b),
+    ...mayorOMenor(t, "max", a, b, u), ...mayorOMenor(t, "min", a, b, u),
+  ];
+}
+
+/**
+ * In Range and Coerce (upper limit, x, lower limit). In Range? compara con los
+ * límites tal cual vienen, incluyendo cada extremo o no según `config`; con
+ * los límites cruzados da FALSE. coerced(x) lleva x al rango con los límites
+ * ordenados, y es NaN si x o un límite lo son. Comprobado en LabVIEW 2026 Q3.
+ */
+function enRango(e) {
+  const t = e.tOut(0);
+  const vt = tipoWasm(t);
+  const [U, X, L, lo, hi, r] = Array.from({ length: 6 }, () => e.temporal(vt));
+  const cfg = e.nodo.config ?? {};
+  const [incluyeSup, incluyeInf] = [cfg["include-upper-limit"] ?? false, cfg["include-lower-limit"] ?? true];
+  const g = (l) => ins("local.get", l);
+  return [
+    ...e.entrada(0), ins("local.set", U), ...e.entrada(1), ins("local.set", X), ...e.entrada(2), ins("local.set", L),
+    // coerced(x) = mín(máx(x, mín(L, U)), máx(L, U))
+    ...extremo(t, "min", L, U), ins("local.set", lo),
+    ...extremo(t, "max", L, U), ins("local.set", hi),
+    ...extremo(t, "max", X, lo), ins("local.set", r),
+    ...extremo(t, "min", r, hi),
+    // In Range?
+    g(X), g(L), instruccionComparar(t, incluyeInf ? "ge" : "gt"),
+    g(X), g(U), instruccionComparar(t, incluyeSup ? "le" : "lt"),
+    ins("i32.and"),
+  ];
 }
 
 /** Negación lógica: de un booleano, su contrario; de un entero, todos sus bits. */

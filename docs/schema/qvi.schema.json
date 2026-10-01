@@ -308,6 +308,14 @@
             "expression": {
               "description": "Para expression-node: la expresión, de una sola variable x.",
               "type": "string"
+            },
+            "include-upper-limit": {
+              "description": "Para in-range-and-coerce: si el límite superior cuenta como dentro del rango (de fábrica, no).",
+              "type": "boolean"
+            },
+            "include-lower-limit": {
+              "description": "Para in-range-and-coerce: si el límite inferior cuenta como dentro del rango (de fábrica, sí).",
+              "type": "boolean"
             }
           }
         }

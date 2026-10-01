@@ -168,6 +168,48 @@ test("el menú de una función enseña sus terminales", () => {
   assert.ok(ED.marcados(d).has("context.function.visible-items.terminals"), "la fila lleva la marca");
 });
 
+// Los menús de clic derecho de Comparison, capturados en LabVIEW 2026 Q3
+// (block-diagram/comparison-menu-*.png): cada familia tiene el suyo.
+test("el menú de una función de comparison enseña sus terminales", async () => {
+  const { menuContextual, menuDe } = await import("../src/diagrama.mjs");
+  const filas = (raiz) => [...menuContextual(INV, { raiz, x: 0, y: 0 }).matchAll(/data-id="([^"]+)"/g)].map((m) => m[1].slice(raiz.length + 1));
+  assert.deepEqual(filas("context.comparison-function"), [
+    "visible-items", "help", "examples", "description-and-tip", "add-breakpoint", "comparison-palette", "boolean-palette", "create",
+    "replace", "replace-comparison", "comparison-mode", "remove-and-rewire", "properties",
+  ]);
+  assert.ok(!filas("context.select").includes("comparison-mode"), "Select no tiene Comparison Mode");
+  assert.ok(filas("context.max-and-min").includes("numeric-palette"), "Max & Min viene también de Numeric");
+  assert.deepEqual(filas("context.in-range-and-coerce").slice(9), ["comparison-mode", "include-upper-limit", "include-lower-limit", "remove-and-rewire", "properties"]);
+  assert.deepEqual(INV.hijos("context.comparison-function.comparison-mode").map((e) => e.etiqueta), ["Compare Elements", "Compare Aggregates"]);
+
+  let d = poner(ED.inicial(), "equal", { x: 0, y: 0 });
+  const [igual] = ids(d);
+  assert.equal(menuDe(d.g.nodos[0]), "context.comparison-function");
+  d = ED.abrirMenu(d, menuDe(d.g.nodos[0]), igual, 50, 50);
+  d = ED.orden(d, "context.comparison-function.visible-items.terminals");
+  assert.equal(d.g.nodos[0].vista.terminales, true);
+  for (const [bloque, menu] of Object.entries({
+    "equal-to-0": "context.comparison-with-zero", select: "context.select", "max-and-min": "context.max-and-min", "in-range-and-coerce": "context.in-range-and-coerce",
+  })) assert.equal(menuDe({ tipo: bloque }), menu);
+});
+
+// In Range and Coerce: de fábrica se incluye el límite inferior y no el superior
+// (comprobado en LabVIEW: el menú sale con sólo «Include lower limit» marcado).
+test("include upper limit e include lower limit alternan los extremos de in range and coerce", () => {
+  let d = poner(ED.inicial(), "in-range-and-coerce", { x: 0, y: 0 });
+  const [nodo] = ids(d);
+  const R = "context.in-range-and-coerce";
+  d = ED.abrirMenu(d, R, nodo, 50, 50);
+  assert.deepEqual([...ED.marcados(d)].filter((m) => m.includes("limit")), [`${R}.include-lower-limit`]);
+  d = ED.orden(d, `${R}.include-upper-limit`);
+  assert.equal(d.g.nodos[0].config["include-upper-limit"], true);
+  d = ED.abrirMenu(d, R, nodo, 50, 50);
+  d = ED.orden(d, `${R}.include-lower-limit`);
+  assert.equal(d.g.nodos[0].config["include-lower-limit"], false);
+  d = ED.abrirMenu(d, R, nodo, 50, 50);
+  assert.deepEqual([...ED.marcados(d)].filter((m) => m.includes("limit")), [`${R}.include-upper-limit`]);
+});
+
 test("las pistas de los terminales siguen al ratón", () => {
   let d = poner(ED.inicial(), "add", { x: 0, y: 0 });
   const [add] = ids(d);

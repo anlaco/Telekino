@@ -37,25 +37,25 @@ Cuando quien desarrolla diga «sigue»:
 
 **El circuito completo funciona:** se construye un VI, se guarda en `.qvi`, se
 abre igual y Run lo compila a WebAssembly y enseña el resultado en el panel.
-137 tests en verde.
+152 tests en verde.
 
 | Pieza | Estado |
 |-------|--------|
 | Ventanas del VI (Front Panel, Block Diagram) | Calcadas; menús: sólo File tiene contenido (Open, Save, Save As, Exit hechos). Barra: Run y Enter Text hechos |
-| Paleta Functions ▸ Programming | Numeric: 32 funciones puestas y cableables, más Conversion (13), Data Manipulation (9) y Math & Scientific Constants (17). Boolean: 16. Las demás categorías, huecos |
+| Paleta Functions ▸ Programming | Numeric: 32 funciones puestas y cableables, más Conversion (13), Data Manipulation (9) y Math & Scientific Constants (17). Boolean: 16. Comparison: 16 de 29 (las doce comparaciones, Select, Max & Min, In Range and Coerce y Not A Number?), con sus menús; el resto, en gris. Las demás categorías, huecos |
 | Paleta Controls ▸ Modern | Numeric Control y Numeric Indicator hechos, y Boolean: 10 de sus 13 controles (Push Button, Round/Square LED, interruptores, deslizadores, OK, Cancel, Stop); Rocker, Vert Rocker y Radio Buttons, huecos. 19 controles de Numeric y 10 carpetas, huecos |
 | Edición del diagrama | Colocar, mover, cablear (también en rama desde otro cable), codos, selección, borrar, deshacer, constantes editables, Compound Arithmetic completo, View As Icon, etiquetas |
 | Edición del panel | Colocar controles, etiquetas en los dos lienzos, valor escrito y con las flechas, borrar sincronizado con el diagrama. Un clic cambia un booleano (provisional, ver M2); clic derecho sobre un booleano abre su menú, con Mechanical Action |
 | Tipos | DBL, SGL, enteros de 8 a 64 bits con y sin signo, booleano (también en el panel: controles e indicadores), con coerción (DT-038) y el tipo lógico de Boolean; constantes, controles e indicadores cambian de representación con el menú Representation. Sin cadenas, arrays ni clusters en el compilador |
 | `.qvi` | Lectura y escritura con round-trip exacto (`nucleo/qvi.mjs`) |
-| Compilador | Numeric (con Conversion, Data Manipulation, constantes, Enum, Ring, Range Limits y Expression Node) y Boolean sobre escalares, controles e indicadores numéricos y booleanos (`nucleo/compilador.mjs`). `nucleo/cli.mjs run|wat|check` |
+| Compilador | Numeric (con Conversion, Data Manipulation, constantes, Enum, Ring, Range Limits y Expression Node), Boolean y Comparison sobre escalares, controles e indicadores numéricos y booleanos (`nucleo/compilador.mjs`). `nucleo/cli.mjs run|wat|check` |
 
 **Bloques del catálogo que el compilador aún no emite:** cadenas (`str-*`,
 `concat`, `str-length`, `to-string`), arrays (`arr-*`, `build-array`,
 `index-array`, `array-size`, `array-subset`, `add/multiply-array-elements`,
 `and/or-array-elements`, `number-to-boolean-array`, `boolean-array-to-number`),
 clusters (`bundle`, `unbundle`, `cluster-*`),
-comparaciones (`gt-op`, `lt-op`, `eq-op`), estructuras (`while-loop`,
+estructuras (`while-loop`,
 `for-loop`, `case-structure`), `subvi` y TCP.
 
 ## 3. Cuándo está terminado un módulo
@@ -90,7 +90,7 @@ Orden de trabajo, que sustituye al de los módulos mientras dure:
    Expression Node (M1).
 2. **Boolean de verdad**: controles e indicadores booleanos en el panel y sus
    terminales en el diagrama, con la acción mecánica (M2).
-3. **Comparison** sobre números y booleanos (M5, sin cadenas todavía).
+3. **Comparison** sobre números y booleanos (M5, sin cadenas todavía). *Hecho el 2026-10-01.*
 4. **Estructuras**: While Loop y For Loop con shift registers, y Case
    Structure (M4). Pide antes la decisión escrita de cómo se ejecuta mientras
    corre (indicadores vivos y Abort); la propone Opus.
@@ -259,8 +259,28 @@ menús de clic derecho del panel y los 19 controles que faltan de Numeric.
 
 ### M5 — Comparison
 
-- [ ] La subpaleta entera (Equal?, Greater?, Select, In Range and Coerce, Max &
-  Min…), sobre números, booleanos y, después de M3, cadenas.
+- [x] **Sobre números y booleanos** *(2026-10-01)*. Subpaleta de 29 elementos en
+  3 columnas, capturada con sus nombres y sus terminales (ayuda contextual,
+  `paletas/functions-comparison*.png`). Hechos 16: Equal?, Not Equal?, Greater?,
+  Less?, Greater Or Equal?, Less Or Equal?, las seis «To 0?», Select, Max & Min,
+  In Range and Coerce y Not A Number/Path/Refnum? (sólo números). Aspecto medido
+  a 1:1 (triángulo de 19 × 20 px; Max & Min, 30 × 30; In Range, 30 × 22) y menús
+  de clic derecho capturados (Comparison Mode, Include upper/lower limit). Los
+  `gt-op`, `lt-op` y `eq-op` heredados se han sustituido por los nombres de
+  LabVIEW. Comprobado en la VM y llevado a tests y a la regla 2i de spec/03: NaN
+  en todas las comparaciones, coerción de enteros y DBL, FALSE < TRUE, Select con
+  tipos distintos, Max & Min con NaN y los extremos y el NaN de In Range.
+- [ ] **Falta, tras M3, M6 y los demás tipos:** comparar cadenas (Equal?, Select,
+  Max & Min… con cadenas), Empty String/Path?, Decimal Digit?, Hex Digit?, Octal
+  Digit?, Printable?, White Space? y Lexical Class (aceptan una cadena o un
+  número, que leen como código ASCII: los numéricos podrían hacerse ya, pero se
+  esperan a las cadenas), Empty Array?, comparar arrays y clusters con *Comparison
+  Mode* (Compare Elements / Aggregates), Is Path and Not Empty?, Fixed-Point
+  Overflow? (FXP) y los tres que no son funciones simples: el Express VI
+  Comparison, Assert Type e Is Value Changed.vim (VIs maleables).
+- [ ] **Sin probar en LabVIEW:** In Range and Coerce con un NaN sólo en el límite
+  superior (con x o con el inferior es NaN), y Max & Min con enteros de signo
+  distinto (se supone la regla del tipo común).
 
 ### M6 — Array y Cluster
 
@@ -308,3 +328,4 @@ de errores, las sondas y el resaltado de ejecución.
 - 2026-10-01 — M1: Expression Node comprobado en LabVIEW y corregido (`**` es la potencia, `^` el o exclusivo; 39 funciones). Range Limits con DBL: −Inf/+Inf. Cerrada la parte de M1 que pide el §3b; lo aplazado sigue sin marcar. Siguiente: M2, Boolean de verdad.
 - 2026-10-01 — M2, primer paso: Controls ▸ Modern ▸ Boolean capturada (13 elementos, 3 columnas, menús y las 6 acciones mecánicas), 10 controles hechos con su terminal «TF» verde, `bool-control` y `bool-indicator` compilados (i32 0/1) y `.qvi` con clase y acción mecánica. Sólo Switch When Pressed es elegible; modo Run del panel y Latch, pendientes de la decisión de ejecución (M4).
 - 2026-10-01 — M2: dibujos de los diez controles booleanos comparados con LabVIEW a 1:1 (apagados y encendidos) y corregidos; terminales del panel a 38 × 38 (icono) y 32 × 16 (compacto), con la etiqueta de un booleano a 4 px del dibujo. Sin resolver: la caja exacta de los toggles y la posición de sus etiquetas.
+- 2026-10-01 — M5: Functions ▸ Comparison capturada (29 elementos, ayuda contextual y cinco menús) y hecha sobre números y booleanos: 16 funciones puestas, cableables y compiladas, con el comportamiento medido en LabVIEW (NaN, coerción, FALSE < TRUE, Select, Max & Min, In Range and Coerce); el resto, en gris hasta las cadenas (M3), los arrays (M6) y los VIs maleables. Siguiente: M4, estructuras.

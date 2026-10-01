@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { abrirSubpaleta, cerrarSubpaletas, clic, clicDerecho, clicFuera, escape, inicial, paletaNueva, tecla } from "../src/estado.mjs";
-import { cargarInventario } from "../src/inventario.mjs";
+import { cargarInventario, esHueco } from "../src/inventario.mjs";
 import { celdasSubpaleta, idsPintados, paleta, subpaletas } from "../src/vista.mjs";
 import { INV } from "./comun.mjs";
 
@@ -79,7 +79,7 @@ test("una categoría con contenido se abre y se cierra", () => {
 
 test("una categoría sin contenido explica lo que falta", () => {
   assert.equal(clic(conPaleta(), INV, "palette.functions.measurement-io", AQUI).abierta.id, "palette.functions.measurement-io");
-  assert.equal(clic(conPaleta(), INV, "palette.functions.programming.comparison", AQUI).abierta.id, "palette.functions.programming.comparison");
+  assert.equal(clic(conPaleta(), INV, "palette.functions.programming.string", AQUI).abierta.id, "palette.functions.programming.string");
 });
 
 // Regla 53b en una rejilla: la carpeta con contenido abre su subpaleta al lado,
@@ -148,6 +148,30 @@ test("la carpeta boolean abre su subpaleta", () => {
   assert.deepEqual(donde["and-array-elements"], [2, 0]);
   assert.deepEqual(donde["false-constant"], [3, 1]);
   assert.ok(!subpaletas(INV, abierta.paleta).includes("icono-funcion hueco"), "todas sus funciones están hechas");
+});
+
+// paletas/functions-comparison.png, capturada en LabVIEW 2026 Q3: tres columnas
+// y 29 elementos, con las doce comparaciones arriba, Select, Max & Min e In Range
+// and Coerce en la quinta fila y, tras ellas, lo que pide cadenas, arrays, rutas,
+// VIs maleables o punto fijo, que son huecos.
+test("la carpeta comparison abre su subpaleta", () => {
+  const id = "palette.functions.programming.comparison";
+  const abierta = clic(conPaleta(), INV, id, AQUI);
+  assert.deepEqual(abierta.paleta.cascada, [{ id, x: 10, y: 20 }]);
+  assert.equal(abierta.abierta, null, "la carpeta está hecha: se abre, no se explica");
+  const { columnas, sitios } = celdasSubpaleta(INV, id);
+  assert.equal(columnas, 3);
+  assert.equal(sitios.length, 29, "los 29 elementos de la captura; la chincheta va en el título");
+  const donde = Object.fromEntries(sitios.map((s) => [s.e.id.slice(id.length + 1), [s.fila, s.columna]]));
+  assert.deepEqual(donde.equal, [0, 0]);
+  assert.deepEqual(donde["less-or-equal-to-0"], [3, 2]);
+  assert.deepEqual(donde.select, [4, 0]);
+  assert.deepEqual(donde["max-and-min"], [4, 1]);
+  assert.deepEqual(donde["in-range-and-coerce"], [4, 2]);
+  assert.deepEqual(donde["not-a-number-path-refnum"], [5, 0]);
+  assert.deepEqual(donde["fixed-point-overflow"], [9, 1]);
+  const huecos = INV.hijos(id).filter((e) => esHueco(e) && !e.id.endsWith(".thumbtack"));
+  assert.equal(huecos.length, 13, "lo que pide tipos que Telekino aún no tiene");
 });
 
 // front-panel/menu-file.png: el menú se abre bajo su título, que se resalta; sus

@@ -46,6 +46,9 @@ function viCompleto() {
   const ca = poner("compound-arithmetic", 200, 220, { mode: "multiply", inputs: 3, inverted: ["value-1"] });
   const verdad = poner("bool-const", 40, 330, { value: true });
   const y = poner("and-op", 200, 330);
+  // Comparison: In Range and Coerce con sus extremos cambiados y Greater? con una coerción.
+  const rango = poner("in-range-and-coerce", 400, 330, { "include-upper-limit": true, "include-lower-limit": false });
+  const mayor = poner("greater", 400, 400);
   g = Gr.alternarTerminales(g, add);
   // Cables, uno con los codos movidos.
   const cablear = (de, pde, a, pa, codos) => (g = Gr.conectar(g, CAT, { nodo: de, puerto: pde, dir: "out" }, { nodo: a, puerto: pa, dir: "in" }, codos).g);
@@ -54,6 +57,9 @@ function viCompleto() {
   cablear(add, "result", indicador, "value");
   cablear(dbl, "result", ca, "value-0");
   cablear(verdad, "result", y, "x");
+  cablear(dbl, "result", mayor, "x");
+  cablear(i32, "result", mayor, "y");
+  void rango;
   // Una rama del cable de la constante DBL, con su punto de unión.
   cablear(dbl, "result", ca, "value-2", [120, 240, 188]);
   g = Gr.fijarUnion(g, g.cables.at(-1).id, [120, 266]);
@@ -77,6 +83,10 @@ test("un vi guardado cumple el esquema del qvi", () => {
   assert.deepEqual(vi.layout.wires["add_1.b"].bends, [150, 140, 190]);
   assert.equal(vi.layout.diagram.control_1["view-as-icon"], false);
   assert.deepEqual(vi["block-diagram"].nodes.find((n) => n.name === "num-const_1").config, { default: 7, type: "i32" });
+  // Los extremos de In Range and Coerce van en el fichero y vuelven.
+  const enRango = vi["block-diagram"].nodes.find((n) => n.name === "in-range-and-coerce_1");
+  assert.deepEqual(enRango.config, { "include-upper-limit": true, "include-lower-limit": false });
+  assert.deepEqual(leer(aTexto(viCompleto(), CAT), CAT).nodos.find((n) => n.tipo === "in-range-and-coerce").config, { "include-upper-limit": true, "include-lower-limit": false });
 });
 
 test("lo que se guarda se abre igual", () => {

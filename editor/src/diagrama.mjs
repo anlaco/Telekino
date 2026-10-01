@@ -62,6 +62,8 @@ export const anchoTexto = (t) => [...t].reduce((s, c) => s + (ANCHOS[c] ?? (/\d/
 
 /** Glifos con forma de triángulo: su vista de terminales se recorta así. */
 const TRIANGULOS = new Set([
+  "equal", "not-equal", "greater", "less", "greater-or-equal", "less-or-equal", "equal-to-0", "not-equal-to-0", "greater-than-0", "less-than-0", "greater-or-equal-to-0", "less-or-equal-to-0",
+  "not-a-number-path-refnum",
   "add", "subtract", "multiply", "divide", "increment", "decrement", "add-array-elements", "multiply-array-elements", "and-array-elements", "or-array-elements",
   "absolute-value", "round-to-nearest", "round-toward-negative-infinity", "round-toward-positive-infinity",
   "scale-by-power-of-2", "square-root", "square", "negate", "reciprocal", "sign",
@@ -503,11 +505,21 @@ export function menuDe(n, puerto) {
   if (n.tipo === "bool-const") return null;
   if (n.tipo === "indicator") return "context.numeric-indicator";
   if (n.tipo === "compound-arithmetic") return puerto?.startsWith("value-") ? "context.compound-arithmetic-input" : "context.compound-arithmetic";
+  if (n.tipo in MENU_COMPARISON) return MENU_COMPARISON[n.tipo];
   return CONSTANTES[n.tipo]?.editable ? "context.numeric-constant" : CONSTANTES[n.tipo] ? null : "context.function";
 }
 
+/** El menú de las funciones de Comparison: la familia de Equal? tiene Comparison Mode; las de comparar con 0, no. */
+const MENU_COMPARISON = {
+  ...Object.fromEntries(["equal", "not-equal", "greater", "less", "greater-or-equal", "less-or-equal"].map((b) => [b, "context.comparison-function"])),
+  ...Object.fromEntries(["equal-to-0", "not-equal-to-0", "greater-than-0", "less-than-0", "greater-or-equal-to-0", "less-or-equal-to-0", "not-a-number-path-refnum"].map((b) => [b, "context.comparison-with-zero"])),
+  select: "context.select",
+  "max-and-min": "context.max-and-min",
+  "in-range-and-coerce": "context.in-range-and-coerce",
+};
+
 /** Filas que en LabVIEW abren un submenú aunque su contenido no esté declarado. Es disposición. */
-const CON_SUBMENU = ["visible-items", "numeric-palette", "boolean-palette", "create", "replace", "change-to-shared-variable-node", "change-mode", "data-operations", "advanced", "representation", "mechanical-action"];
+const CON_SUBMENU = ["visible-items", "numeric-palette", "boolean-palette", "comparison-palette", "replace-comparison", "create", "replace", "change-to-shared-variable-node", "change-mode", "data-operations", "advanced", "representation", "mechanical-action"];
 
 /**
  * El submenú Representation no es una lista: es una rejilla de iconos de 4

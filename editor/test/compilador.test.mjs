@@ -370,3 +370,164 @@ test("un control booleano se lee del panel y un indicador booleano lo recibe", a
   const solo = vi([["led", "bool-indicator"]], []);
   assert.deepEqual(await correr(solo), {});
 });
+
+// ——— Functions ▸ Programming ▸ Comparison ———
+//
+// Todos los valores esperados están medidos en LabVIEW 2026 Q3 (el 2026-10-01):
+// se construyó cada VI con constantes y se leyó el indicador (capturas
+// block-diagram/comparison-*.png).
+
+/** Una constante de un tipo: «boolean», o un numérico con su representación. */
+const cte = (valor, tipo = "number") => (tipo === "boolean" ? ["bool-const", { value: valor }] : ["num-const", { value: valor, type: tipo }]);
+
+/** Una función de Comparison con entradas constantes; devuelve lo que llega a cada salida, por su nombre de puerto. */
+async function comparar(bloque, entradas, salidas = ["result"]) {
+  const puertos = CAT.puertos({ tipo: bloque, config: undefined });
+  const nodos = [["f", bloque]];
+  const cables = [];
+  entradas.forEach(([valor, tipo], i) => {
+    nodos.push([`c${i}`, ...cte(valor, tipo)]);
+    cables.push([`c${i}.result`, `f.${puertos.in[i].name}`]);
+  });
+  // El indicador es booleano si la salida lo es: se lee del tipo resuelto con las entradas puestas.
+  const previo = vi(nodos, cables);
+  const resueltos = Gr.tipos(previo.g, CAT);
+  salidas.forEach((p, j) => {
+    nodos.push([`o${j}`, resueltos.salidas.get(`${previo.id.f}.${p}`) === "boolean" ? "bool-indicator" : "indicator"]);
+    cables.push([`f.${p}`, `o${j}.value`]);
+  });
+  const r = await correr(vi(nodos, cables));
+  return salidas.map((_, j) => r[`o${j}`]);
+}
+
+const un = async (bloque, ...entradas) => (await comparar(bloque, entradas))[0];
+
+test("las seis comparaciones de dos entradas dan lo que da labview", async () => {
+  const tabla = {
+    equal: [false, true, false], "not-equal": [true, false, true],
+    greater: [false, false, true], less: [true, false, false],
+    "greater-or-equal": [false, true, true], "less-or-equal": [true, true, false],
+  };
+  for (const [b, [menor, igual, mayor]] of Object.entries(tabla)) {
+    assert.equal(await un(b, [1.5], [2.5]), menor, `${b} 1,5 y 2,5`);
+    assert.equal(await un(b, [2.5], [2.5]), igual, `${b} 2,5 y 2,5`);
+    assert.equal(await un(b, [3.5], [2.5]), mayor, `${b} 3,5 y 2,5`);
+  }
+});
+
+test("con un NaN todas las comparaciones son falsas menos not equal, como en labview", async () => {
+  // Medido: x = NaN e y = NaN, y también las de comparar con 0 y x = NaN.
+  const dos = { equal: false, "not-equal": true, greater: false, less: false, "greater-or-equal": false, "less-or-equal": false };
+  for (const [b, esperado] of Object.entries(dos)) {
+    assert.equal(await un(b, [NaN], [NaN]), esperado, `${b} NaN y NaN`);
+    assert.equal(await un(b, [NaN], [1]), esperado, `${b} NaN y 1`);
+    assert.equal(await un(b, [1], [NaN]), esperado, `${b} 1 y NaN`);
+  }
+  const cero = { "equal-to-0": false, "not-equal-to-0": true, "greater-than-0": false, "less-than-0": false, "greater-or-equal-to-0": false, "less-or-equal-to-0": false };
+  for (const [b, esperado] of Object.entries(cero)) assert.equal(await un(b, [NaN]), esperado, `${b} NaN`);
+});
+
+test("las comparaciones con cero", async () => {
+  const tabla = {
+    "equal-to-0": [false, true, false], "not-equal-to-0": [true, false, true],
+    "greater-than-0": [false, false, true], "less-than-0": [true, false, false],
+    "greater-or-equal-to-0": [false, true, true], "less-or-equal-to-0": [true, true, false],
+  };
+  for (const [b, [neg, cero, pos]] of Object.entries(tabla)) {
+    assert.equal(await un(b, [-2.5]), neg, b);
+    assert.equal(await un(b, [0]), cero, b);
+    assert.equal(await un(b, [7]), pos, b);
+  }
+  // Con enteros sin signo nunca hay negativos; con signo, sí.
+  assert.equal(await un("less-than-0", [200, "u8"]), false);
+  assert.equal(await un("less-than-0", [-5, "i8"]), true);
+});
+
+test("comparar un entero con un DBL los lleva al tipo común, como el punto de coerción de labview", async () => {
+  // Medido: I64 9007199254740993 = DBL 9007199254740992 da TRUE (el I64 pasa a DBL y pierde el último bit).
+  assert.equal(await un("equal", [9007199254740993n, "i64"], [9007199254740992, "number"]), true);
+  assert.equal(await un("equal", [9007199254740993n, "i64"], [9007199254740993n, "i64"]), true);
+  assert.equal(await un("equal", [9007199254740993n, "i64"], [9007199254740992n, "i64"]), false);
+  assert.equal(await un("greater", [3, "i32"], [2.5, "number"]), true);
+  // Medido: U8 200 > I8 −1 da FALSE: con los mismos bits gana la representación sin signo y −1 pasa a 255.
+  assert.equal(await un("greater", [200, "u8"], [-1, "i8"]), false);
+  assert.equal(await un("less", [200, "u8"], [-1, "i8"]), true);
+  assert.equal(await un("greater", [200, "u8"], [-1, "i16"]), true, "con más bits gana el I16 y no hay vuelta");
+});
+
+test("los booleanos se comparan con FALSE menor que TRUE", async () => {
+  // Medido: Greater?(TRUE, FALSE) = TRUE, Greater?(FALSE, TRUE) = FALSE, Greater?(TRUE, TRUE) = FALSE.
+  const b = (x, y, f) => un(f, [x, "boolean"], [y, "boolean"]);
+  assert.equal(await b(true, false, "greater"), true);
+  assert.equal(await b(false, true, "greater"), false);
+  assert.equal(await b(true, true, "greater"), false);
+  assert.equal(await b(false, true, "less"), true);
+  assert.equal(await b(true, true, "equal"), true);
+  assert.equal(await b(false, true, "not-equal"), true);
+  assert.equal(await b(true, true, "greater-or-equal"), true);
+  assert.equal(await b(true, false, "less-or-equal"), false);
+});
+
+test("select devuelve t si s es TRUE y f si no, en el tipo común", async () => {
+  const sel = (s, t, f) => un("select", t, [s, "boolean"], f);
+  assert.equal(await sel(true, [7, "i32"], [2.5, "number"]), 7);
+  assert.equal(await sel(false, [7, "i32"], [2.5, "number"]), 2.5);
+  // Medido: t = U8 200, f = I8 −1, s = FALSE da 255: f pasó a U8.
+  assert.equal(await sel(false, [200, "u8"], [-1, "i8"]), 255);
+  assert.equal(await sel(true, [200, "u8"], [-1, "i8"]), 200);
+  // También selecciona booleanos.
+  assert.equal(await un("select", [true, "boolean"], [false, "boolean"], [false, "boolean"]), false);
+});
+
+test("max and min ignoran un NaN si el otro es un número, como labview", async () => {
+  const mm = async (x, y, tipo) => comparar("max-and-min", [[x, tipo], [y, tipo]], ["max", "min"]);
+  assert.deepEqual(await mm(3, 2, "number"), [3, 2]);
+  assert.deepEqual(await mm(2, 3, "number"), [3, 2]);
+  // Medido: (NaN, 1) y (1, NaN) dan 1 y 1; (NaN, NaN) da NaN y NaN.
+  assert.deepEqual(await mm(NaN, 1, "number"), [1, 1]);
+  assert.deepEqual(await mm(1, NaN, "number"), [1, 1]);
+  const dos = await mm(NaN, NaN, "number");
+  assert.ok(Number.isNaN(dos[0]) && Number.isNaN(dos[1]));
+  assert.deepEqual(await mm(-5, 200, "i16"), [200, -5]);
+  assert.deepEqual(await mm(250, 10, "u8"), [250, 10]);
+  assert.deepEqual(await mm(7, 7, "i32"), [7, 7]);
+});
+
+test("in range and coerce: extremos, coerced(x) y NaN medidos en labview", async () => {
+  // Terminales: upper limit, x, lower limit. De fábrica se incluye el inferior y no el superior.
+  const rango = async (sup, x, inf, config) => {
+    const { g, id } = vi(
+      [["u", ...cte(sup)], ["x", ...cte(x)], ["l", ...cte(inf)], ["f", "in-range-and-coerce", config], ["c", "indicator"], ["r", "bool-indicator"]],
+      [["u.result", "f.upper-limit"], ["x.result", "f.x"], ["l.result", "f.lower-limit"], ["f.coerced", "c.value"], ["f.in-range", "r.value"]],
+    );
+    const o = await correr({ g, id });
+    return [o.c, o.r];
+  };
+  // Valores del 2026-10-01: (U, x, L) → (coerced, In Range?).
+  assert.deepEqual(await rango(5, 1, 1), [1, true], "x en el límite inferior: incluido");
+  assert.deepEqual(await rango(10, 10, 0), [10, false], "x en el límite superior: no incluido");
+  assert.deepEqual(await rango(10, 5, 0), [5, true]);
+  assert.deepEqual(await rango(10, 15, 0), [10, false]);
+  assert.deepEqual(await rango(10, -3, 0), [0, false]);
+  assert.deepEqual(await rango(5, 0, 1), [1, false], "por debajo se lleva al inferior");
+  // Con los extremos cambiados en el menú (Include upper/lower limit).
+  assert.deepEqual(await rango(10, 10, 0, { "include-upper-limit": true }), [10, true]);
+  assert.deepEqual(await rango(10, 0, 0, { "include-lower-limit": false }), [0, false]);
+  assert.deepEqual(await rango(10, 20, 10, { "include-upper-limit": true, "include-lower-limit": true }), [10, false]);
+  // Con los límites cruzados, In Range? es FALSE y coerced(x) usa los límites ordenados: la mediana.
+  assert.deepEqual(await rango(1, 3, 5), [3, false]);
+  assert.deepEqual(await rango(5, 1, 6), [5, false]);
+  assert.deepEqual(await rango(1, 5, 3), [3, false]);
+  // Con un NaN en x o en un límite, coerced(x) es NaN e In Range? FALSE.
+  const nan = await rango(5, NaN, 1);
+  assert.ok(Number.isNaN(nan[0]) && nan[1] === false);
+  const nanL = await rango(5, 1, NaN);
+  assert.ok(Number.isNaN(nanL[0]) && nanL[1] === false);
+});
+
+test("not a number devuelve TRUE sólo con un NaN", async () => {
+  assert.equal(await un("not-a-number-path-refnum", [NaN]), true);
+  assert.equal(await un("not-a-number-path-refnum", [Infinity]), false);
+  assert.equal(await un("not-a-number-path-refnum", [5]), false);
+  assert.equal(await un("not-a-number-path-refnum", [5, "i32"]), false, "un entero nunca lo es");
+});

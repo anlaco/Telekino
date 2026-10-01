@@ -809,6 +809,56 @@ Object.assign(CAJAS, {
   "false-constant": [12, 13.5, 36, 34.5],
 });
 
+// ——— La subpaleta Comparison ———
+//
+// Medidas de capturas-labview/block-diagram/comparison-funciones.png, tomadas en
+// LabVIEW 2026 Q3 a escala 1:1 y pasadas a la rejilla de 48 × 48 (× 1,5). Una
+// comparación es un triángulo de 19 × 20 px (28,5 × 30), más pequeño que el de
+// Numeric; Select, de 25 × 27; Max & Min, un cuadrado de 30 × 30, e In Range
+// and Coerce, de 30 × 22. Los dibujos de dentro son propios.
+
+const COMPARACION = [9.75, 9, 38.25, 39];
+const comparacion = (simbolo) => triangulo(...COMPARACION, simbolo);
+/** El símbolo de una comparación: el signo solo, o con su 0 detrás. */
+const cmp = (signo, conCero) => (conCero ? texto48(18.5, 24.6, `${signo}0`, 9.5) : texto48(19.5, 24.6, signo, 14));
+
+const COMPARACIONES = {
+  equal: ["=", false], "not-equal": ["≠", false], greater: [">", false], less: ["<", false], "greater-or-equal": ["≥", false], "less-or-equal": ["≤", false],
+  "equal-to-0": ["=", true], "not-equal-to-0": ["≠", true], "greater-than-0": [">", true], "less-than-0": ["<", true], "greater-or-equal-to-0": ["≥", true], "less-or-equal-to-0": ["≤", true],
+};
+for (const [bloque, [signo, conCero]] of Object.entries(COMPARACIONES)) {
+  FUNCIONES[bloque] = comparacion(cmp(signo, conCero));
+  CAJAS[bloque] = COMPARACION;
+}
+
+Object.assign(FUNCIONES, {
+  select: triangulo(3.75, 3.75, 40.5, 45, texto48(14, 24.5, "?", 13) + texto48(26, 14.5, "T", 8) + texto48(26, 34.5, "F", 8)),
+  "max-and-min": svg48(
+    caja(1.5, 1.5, 46.5, 46.5, PRIM, 1.5, BORDE) + linea(1.5, 24, 46.5, 24, 1.2, BORDE) + texto48(24, 13, "max", 11, TINTA, 500) + texto48(24, 35, "min", 11, TINTA, 500),
+  ),
+  "in-range-and-coerce": svg48(
+    caja(1.5, 7.5, 46.5, 40.5, PRIM, 1.5, BORDE) + texto48(15, 24, "[x]", 12, TINTA, 500) + texto48(36, 24.5, "?", 14),
+  ),
+  "not-a-number-path-refnum": comparacion(texto48(19, 24.6, "NaN", 8)),
+});
+Object.assign(CAJAS, { select: [3.75, 3.75, 40.5, 45], "max-and-min": [1.5, 1.5, 46.5, 46.5], "in-range-and-coerce": [1.5, 7.5, 46.5, 40.5], "not-a-number-path-refnum": COMPARACION });
+
+// Lo que pide cadenas, arrays, rutas, VIs maleables o punto fijo: en su sitio,
+// en gris, con un rótulo corto (el dibujo de NI no se copia).
+for (const [id, rotulo] of Object.entries({
+  "empty-array": "[ ]?", "empty-string-path": '""?', "decimal-digit": "0-9", "hex-digit": "hex", "octal-digit": "oct", printable: "prt",
+  "white-space": "ws?", "lexical-class": "cls", "is-path-and-not-empty": "P?", "fixed-point-overflow": "FXP",
+})) {
+  FUNCIONES[id] = comparacion(texto48(19, 24.6, rotulo, rotulo.length > 3 ? 8 : 10));
+  CAJAS[id] = COMPARACION;
+}
+Object.assign(FUNCIONES, {
+  "comparison-express-vi": svg48(caja(4.5, 4.5, 43.5, 43.5, "#fff", 1.5, BORDE) + texto48(24, 18, "?", 14) + texto48(24, 33, "=&gt;&lt;", 9.5)),
+  "assert-type": svg48(caja(4.5, 4.5, 43.5, 43.5, "#fff", 1.5, BORDE) + texto48(24, 24, "X≡Y", 11)),
+  "is-value-changed": comparacion(texto48(19, 24.6, "Δ?", 11)),
+});
+Object.assign(CAJAS, { "comparison-express-vi": [4.5, 4.5, 43.5, 43.5], "assert-type": [4.5, 4.5, 43.5, 43.5], "is-value-changed": COMPARACION });
+
 // ——— Representation ———
 //
 // Los iconos del submenú Representation: una caja de 32 × 32 con el rótulo de

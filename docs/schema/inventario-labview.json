@@ -226,6 +226,22 @@
     "tipo-cluster": {
       "desc": "El tipo cluster: agrupar valores de tipos distintos en uno. Los botones de radio son un cluster de booleanos",
       "ref": "design/plan-labview.md M6"
+    },
+    "tipo-array": {
+      "desc": "El tipo array en WebAssembly: constantes, controles e indicadores de array y sus funciones",
+      "ref": "design/plan-labview.md M6"
+    },
+    "tipo-ruta": {
+      "desc": "El tipo ruta (path), con File I/O",
+      "ref": "design/plan-labview.md: Controls ▸ String & Path y File I/O"
+    },
+    "express-vis": {
+      "desc": "Los Express VI: nodos con un diálogo de configuración y señales dinámicas",
+      "ref": "sin decidir: no hay plan"
+    },
+    "vis-maleables": {
+      "desc": "Los VIs maleables (.vim) y la estructura Type Specialization, que adaptan el código al tipo cableado",
+      "ref": "sin decidir: no hay plan"
     }
   },
 
@@ -2357,10 +2373,249 @@
     {
       "id": "palette.functions.programming.comparison",
       "etiqueta": "Comparison",
+      "estado": "built",
+      "prueba": "editor/test/estado.test.mjs::la_carpeta_comparison_abre_su_subpaleta",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.thumbtack",
+      "etiqueta": "Thumbtack",
       "estado": "todo",
-      "labview": "Comparar booleanos, cadenas, números, arrays y clusters.",
-      "necesita": "bloques",
-      "captura": "paletas/functions-programming.png"
+      "labview": "Fija la subpaleta: deja de ser temporal y pasa a ser una ventana que recuerda su posición y su tamaño.",
+      "necesita": "paletas-fijas",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.equal",
+      "etiqueta": "Equal?",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada_función_de_comparison_se_pone_en_el_diagrama_con_sus_terminales",
+      "bloque": "equal",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.not-equal",
+      "etiqueta": "Not Equal?",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada_función_de_comparison_se_pone_en_el_diagrama_con_sus_terminales",
+      "bloque": "not-equal",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.greater",
+      "etiqueta": "Greater?",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada_función_de_comparison_se_pone_en_el_diagrama_con_sus_terminales",
+      "bloque": "greater",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.less",
+      "etiqueta": "Less?",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada_función_de_comparison_se_pone_en_el_diagrama_con_sus_terminales",
+      "bloque": "less",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.greater-or-equal",
+      "etiqueta": "Greater Or Equal?",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada_función_de_comparison_se_pone_en_el_diagrama_con_sus_terminales",
+      "bloque": "greater-or-equal",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.less-or-equal",
+      "etiqueta": "Less Or Equal?",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada_función_de_comparison_se_pone_en_el_diagrama_con_sus_terminales",
+      "bloque": "less-or-equal",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.equal-to-0",
+      "etiqueta": "Equal To 0?",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada_función_de_comparison_se_pone_en_el_diagrama_con_sus_terminales",
+      "bloque": "equal-to-0",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.not-equal-to-0",
+      "etiqueta": "Not Equal To 0?",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada_función_de_comparison_se_pone_en_el_diagrama_con_sus_terminales",
+      "bloque": "not-equal-to-0",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.greater-than-0",
+      "etiqueta": "Greater Than 0?",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada_función_de_comparison_se_pone_en_el_diagrama_con_sus_terminales",
+      "bloque": "greater-than-0",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.less-than-0",
+      "etiqueta": "Less Than 0?",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada_función_de_comparison_se_pone_en_el_diagrama_con_sus_terminales",
+      "bloque": "less-than-0",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.greater-or-equal-to-0",
+      "etiqueta": "Greater Or Equal To 0?",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada_función_de_comparison_se_pone_en_el_diagrama_con_sus_terminales",
+      "bloque": "greater-or-equal-to-0",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.less-or-equal-to-0",
+      "etiqueta": "Less Or Equal To 0?",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada_función_de_comparison_se_pone_en_el_diagrama_con_sus_terminales",
+      "bloque": "less-or-equal-to-0",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.select",
+      "etiqueta": "Select",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada_función_de_comparison_se_pone_en_el_diagrama_con_sus_terminales",
+      "bloque": "select",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.max-and-min",
+      "etiqueta": "Max & Min",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada_función_de_comparison_se_pone_en_el_diagrama_con_sus_terminales",
+      "bloque": "max-and-min",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.in-range-and-coerce",
+      "etiqueta": "In Range and Coerce",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada_función_de_comparison_se_pone_en_el_diagrama_con_sus_terminales",
+      "bloque": "in-range-and-coerce",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.not-a-number-path-refnum",
+      "etiqueta": "Not A Number/Path/Refnum?",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada_función_de_comparison_se_pone_en_el_diagrama_con_sus_terminales",
+      "bloque": "not-a-number-path-refnum",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.empty-array",
+      "etiqueta": "Empty Array?",
+      "estado": "todo",
+      "labview": "TRUE si el array no tiene elementos.",
+      "necesita": "tipo-array",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.empty-string-path",
+      "etiqueta": "Empty String/Path?",
+      "estado": "todo",
+      "labview": "TRUE si la cadena o la ruta está vacía.",
+      "necesita": "tipo-cadena",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.decimal-digit",
+      "etiqueta": "Decimal Digit?",
+      "estado": "todo",
+      "labview": "TRUE si el carácter es una cifra decimal, del 0 al 9. Admite una cadena (su primer carácter) o un número (su código ASCII).",
+      "necesita": "tipo-cadena",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.hex-digit",
+      "etiqueta": "Hex Digit?",
+      "estado": "todo",
+      "labview": "TRUE si el carácter es una cifra hexadecimal: 0 a 9, A a F o a a f.",
+      "necesita": "tipo-cadena",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.octal-digit",
+      "etiqueta": "Octal Digit?",
+      "estado": "todo",
+      "labview": "TRUE si el carácter es una cifra octal, del 0 al 7.",
+      "necesita": "tipo-cadena",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.printable",
+      "etiqueta": "Printable?",
+      "estado": "todo",
+      "labview": "TRUE si el carácter es un ASCII o UTF-8 imprimible.",
+      "necesita": "tipo-cadena",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.white-space",
+      "etiqueta": "White Space?",
+      "estado": "todo",
+      "labview": "TRUE si el carácter es un blanco: espacio, tabulador, salto de línea, retorno de carro, salto de página o tabulador vertical.",
+      "necesita": "tipo-cadena",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.lexical-class",
+      "etiqueta": "Lexical Class",
+      "estado": "todo",
+      "labview": "Da el número de clase léxica del carácter.",
+      "necesita": "tipo-cadena",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.comparison-express-vi",
+      "etiqueta": "Comparison",
+      "estado": "todo",
+      "labview": "Express VI que compara valores con un diálogo de configuración: igual, mayor, en un rango…",
+      "necesita": "express-vis",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.assert-type",
+      "etiqueta": "Assert Type",
+      "estado": "todo",
+      "labview": "Obliga a que un VI maleable acepte sólo ciertos tipos de dato, junto a la estructura Type Specialization.",
+      "necesita": "vis-maleables",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.is-value-changed",
+      "etiqueta": "Is Value Changed.vim",
+      "estado": "todo",
+      "labview": "TRUE en la primera llamada o si el valor de entrada cambió desde la llamada anterior.",
+      "necesita": "vis-maleables",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.is-path-and-not-empty",
+      "etiqueta": "Is Path and Not Empty?",
+      "estado": "todo",
+      "labview": "TRUE si la ruta es cualquier valor salvo «Not A Path» o una ruta vacía.",
+      "necesita": "tipo-ruta",
+      "captura": "paletas/functions-comparison.png"
+    },
+    {
+      "id": "palette.functions.programming.comparison.fixed-point-overflow",
+      "etiqueta": "Fixed-Point Overflow?",
+      "estado": "todo",
+      "labview": "TRUE si el número de punto fijo incluye una marca de desbordamiento y es el resultado de una operación que desbordó.",
+      "necesita": "tipos-numericos",
+      "captura": "paletas/functions-comparison.png"
     },
     {
       "id": "palette.functions.programming.waveform",
@@ -3212,6 +3467,681 @@
       "labview": "Abre el diálogo de propiedades del nodo.",
       "necesita": "propiedades",
       "captura": "block-diagram/numeric-menu-funcion.png",
+      "separado": true
+    },
+    {
+      "id": "context.comparison-function",
+      "etiqueta": "Comparison Function",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::el_menú_de_una_función_de_comparison_enseña_sus_terminales",
+      "captura": "block-diagram/comparison-menu-funcion.png"
+    },
+    {
+      "id": "context.comparison-function.visible-items",
+      "etiqueta": "Visible Items",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::el_menú_de_una_función_de_comparison_enseña_sus_terminales",
+      "captura": "block-diagram/comparison-menu-funcion.png"
+    },
+    {
+      "id": "context.comparison-function.visible-items.label",
+      "etiqueta": "Label",
+      "estado": "todo",
+      "labview": "Muestra u oculta la etiqueta del nodo.",
+      "necesita": "etiquetas",
+      "captura": "block-diagram/comparison-menu-funcion.png"
+    },
+    {
+      "id": "context.comparison-function.visible-items.terminals",
+      "etiqueta": "Terminals",
+      "estado": "built",
+      "prueba": "editor/test/diagrama.test.mjs::la_vista_de_terminales_colorea_cada_terminal_con_su_tipo",
+      "captura": "block-diagram/comparison-menu-funcion.png"
+    },
+    {
+      "id": "context.comparison-function.help",
+      "etiqueta": "Help",
+      "estado": "todo",
+      "labview": "Abre la ayuda de la función.",
+      "necesita": "ayuda-contextual",
+      "captura": "block-diagram/comparison-menu-funcion.png"
+    },
+    {
+      "id": "context.comparison-function.examples",
+      "etiqueta": "Examples",
+      "estado": "todo",
+      "labview": "Busca ejemplos que usan la función.",
+      "necesita": "ejemplos",
+      "captura": "block-diagram/comparison-menu-funcion.png"
+    },
+    {
+      "id": "context.comparison-function.description-and-tip",
+      "etiqueta": "Description and Tip...",
+      "estado": "todo",
+      "labview": "Edita la descripción y el tip strip del objeto.",
+      "necesita": "descripciones",
+      "captura": "block-diagram/comparison-menu-funcion.png"
+    },
+    {
+      "id": "context.comparison-function.add-breakpoint",
+      "etiqueta": "Add Breakpoint",
+      "estado": "todo",
+      "labview": "Pone un punto de ruptura en el nodo.",
+      "necesita": "detener-entre-nodos",
+      "captura": "block-diagram/comparison-menu-funcion.png",
+      "separado": true
+    },
+    {
+      "id": "context.comparison-function.comparison-palette",
+      "etiqueta": "Comparison Palette",
+      "estado": "todo",
+      "labview": "Abre, como submenú, la paleta de la que viene la función.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/comparison-menu-funcion.png",
+      "separado": true
+    },
+    {
+      "id": "context.comparison-function.boolean-palette",
+      "etiqueta": "Boolean Palette",
+      "estado": "todo",
+      "labview": "Abre, como submenú, la paleta Boolean.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/comparison-menu-funcion.png"
+    },
+    {
+      "id": "context.comparison-function.create",
+      "etiqueta": "Create",
+      "estado": "todo",
+      "labview": "Crea una constante, un control o un indicador ya cableado a un terminal, o todos los que faltan.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/comparison-menu-funcion.png"
+    },
+    {
+      "id": "context.comparison-function.replace",
+      "etiqueta": "Replace",
+      "estado": "todo",
+      "labview": "Cambia la función por otra, conservando los cables que encajen.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/comparison-menu-funcion.png",
+      "separado": true
+    },
+    {
+      "id": "context.comparison-function.replace-comparison",
+      "etiqueta": "Replace Comparison",
+      "estado": "todo",
+      "labview": "Cambia la función por otra de la subpaleta Comparison, conservando los cables.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/comparison-menu-funcion.png"
+    },
+    {
+      "id": "context.comparison-function.comparison-mode",
+      "etiqueta": "Comparison Mode",
+      "estado": "todo",
+      "labview": "Elige cómo se comparan los arrays y los clusters: elemento a elemento o como un todo. Con números y booleanos sueltos no cambia nada.",
+      "necesita": "tipo-array",
+      "captura": "block-diagram/comparison-menu-funcion.png",
+      "separado": true
+    },
+    {
+      "id": "context.comparison-function.comparison-mode.compare-elements",
+      "etiqueta": "Compare Elements",
+      "estado": "todo",
+      "labview": "Compara los arrays y los clusters elemento a elemento. Es el modo de fábrica.",
+      "necesita": "tipo-array",
+      "captura": "block-diagram/comparison-menu-funcion.png"
+    },
+    {
+      "id": "context.comparison-function.comparison-mode.compare-aggregates",
+      "etiqueta": "Compare Aggregates",
+      "estado": "todo",
+      "labview": "Compara los arrays y los clusters como un todo.",
+      "necesita": "tipo-array",
+      "captura": "block-diagram/comparison-menu-funcion.png"
+    },
+    {
+      "id": "context.comparison-function.remove-and-rewire",
+      "etiqueta": "Remove and Rewire",
+      "estado": "todo",
+      "labview": "Quita el nodo y une el cable que entraba con el que salía.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/comparison-menu-funcion.png",
+      "separado": true
+    },
+    {
+      "id": "context.comparison-function.properties",
+      "etiqueta": "Properties",
+      "estado": "todo",
+      "labview": "Abre el diálogo de propiedades del nodo.",
+      "necesita": "propiedades",
+      "captura": "block-diagram/comparison-menu-funcion.png",
+      "separado": true
+    },
+    {
+      "id": "context.comparison-with-zero",
+      "etiqueta": "Comparison With Zero Function",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::el_menú_de_una_función_de_comparison_enseña_sus_terminales",
+      "captura": "block-diagram/comparison-menu-cero.png"
+    },
+    {
+      "id": "context.comparison-with-zero.visible-items",
+      "etiqueta": "Visible Items",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::el_menú_de_una_función_de_comparison_enseña_sus_terminales",
+      "captura": "block-diagram/comparison-menu-cero.png"
+    },
+    {
+      "id": "context.comparison-with-zero.visible-items.label",
+      "etiqueta": "Label",
+      "estado": "todo",
+      "labview": "Muestra u oculta la etiqueta del nodo.",
+      "necesita": "etiquetas",
+      "captura": "block-diagram/comparison-menu-cero.png"
+    },
+    {
+      "id": "context.comparison-with-zero.visible-items.terminals",
+      "etiqueta": "Terminals",
+      "estado": "built",
+      "prueba": "editor/test/diagrama.test.mjs::la_vista_de_terminales_colorea_cada_terminal_con_su_tipo",
+      "captura": "block-diagram/comparison-menu-cero.png"
+    },
+    {
+      "id": "context.comparison-with-zero.help",
+      "etiqueta": "Help",
+      "estado": "todo",
+      "labview": "Abre la ayuda de la función.",
+      "necesita": "ayuda-contextual",
+      "captura": "block-diagram/comparison-menu-cero.png"
+    },
+    {
+      "id": "context.comparison-with-zero.examples",
+      "etiqueta": "Examples",
+      "estado": "todo",
+      "labview": "Busca ejemplos que usan la función.",
+      "necesita": "ejemplos",
+      "captura": "block-diagram/comparison-menu-cero.png"
+    },
+    {
+      "id": "context.comparison-with-zero.description-and-tip",
+      "etiqueta": "Description and Tip...",
+      "estado": "todo",
+      "labview": "Edita la descripción y el tip strip del objeto.",
+      "necesita": "descripciones",
+      "captura": "block-diagram/comparison-menu-cero.png"
+    },
+    {
+      "id": "context.comparison-with-zero.add-breakpoint",
+      "etiqueta": "Add Breakpoint",
+      "estado": "todo",
+      "labview": "Pone un punto de ruptura en el nodo.",
+      "necesita": "detener-entre-nodos",
+      "captura": "block-diagram/comparison-menu-cero.png",
+      "separado": true
+    },
+    {
+      "id": "context.comparison-with-zero.comparison-palette",
+      "etiqueta": "Comparison Palette",
+      "estado": "todo",
+      "labview": "Abre, como submenú, la paleta de la que viene la función.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/comparison-menu-cero.png",
+      "separado": true
+    },
+    {
+      "id": "context.comparison-with-zero.boolean-palette",
+      "etiqueta": "Boolean Palette",
+      "estado": "todo",
+      "labview": "Abre, como submenú, la paleta Boolean.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/comparison-menu-cero.png"
+    },
+    {
+      "id": "context.comparison-with-zero.create",
+      "etiqueta": "Create",
+      "estado": "todo",
+      "labview": "Crea una constante, un control o un indicador ya cableado a un terminal, o todos los que faltan.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/comparison-menu-cero.png"
+    },
+    {
+      "id": "context.comparison-with-zero.replace",
+      "etiqueta": "Replace",
+      "estado": "todo",
+      "labview": "Cambia la función por otra, conservando los cables que encajen.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/comparison-menu-cero.png",
+      "separado": true
+    },
+    {
+      "id": "context.comparison-with-zero.replace-comparison",
+      "etiqueta": "Replace Comparison",
+      "estado": "todo",
+      "labview": "Cambia la función por otra de la subpaleta Comparison, conservando los cables.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/comparison-menu-cero.png"
+    },
+    {
+      "id": "context.comparison-with-zero.remove-and-rewire",
+      "etiqueta": "Remove and Rewire",
+      "estado": "todo",
+      "labview": "Quita el nodo y une el cable que entraba con el que salía.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/comparison-menu-cero.png",
+      "separado": true
+    },
+    {
+      "id": "context.comparison-with-zero.properties",
+      "etiqueta": "Properties",
+      "estado": "todo",
+      "labview": "Abre el diálogo de propiedades del nodo.",
+      "necesita": "propiedades",
+      "captura": "block-diagram/comparison-menu-cero.png",
+      "separado": true
+    },
+    {
+      "id": "context.select",
+      "etiqueta": "Select",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::el_menú_de_una_función_de_comparison_enseña_sus_terminales",
+      "captura": "block-diagram/comparison-menu-select.png"
+    },
+    {
+      "id": "context.select.visible-items",
+      "etiqueta": "Visible Items",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::el_menú_de_una_función_de_comparison_enseña_sus_terminales",
+      "captura": "block-diagram/comparison-menu-select.png"
+    },
+    {
+      "id": "context.select.visible-items.label",
+      "etiqueta": "Label",
+      "estado": "todo",
+      "labview": "Muestra u oculta la etiqueta del nodo.",
+      "necesita": "etiquetas",
+      "captura": "block-diagram/comparison-menu-select.png"
+    },
+    {
+      "id": "context.select.visible-items.terminals",
+      "etiqueta": "Terminals",
+      "estado": "built",
+      "prueba": "editor/test/diagrama.test.mjs::la_vista_de_terminales_colorea_cada_terminal_con_su_tipo",
+      "captura": "block-diagram/comparison-menu-select.png"
+    },
+    {
+      "id": "context.select.help",
+      "etiqueta": "Help",
+      "estado": "todo",
+      "labview": "Abre la ayuda de la función.",
+      "necesita": "ayuda-contextual",
+      "captura": "block-diagram/comparison-menu-select.png"
+    },
+    {
+      "id": "context.select.examples",
+      "etiqueta": "Examples",
+      "estado": "todo",
+      "labview": "Busca ejemplos que usan la función.",
+      "necesita": "ejemplos",
+      "captura": "block-diagram/comparison-menu-select.png"
+    },
+    {
+      "id": "context.select.description-and-tip",
+      "etiqueta": "Description and Tip...",
+      "estado": "todo",
+      "labview": "Edita la descripción y el tip strip del objeto.",
+      "necesita": "descripciones",
+      "captura": "block-diagram/comparison-menu-select.png"
+    },
+    {
+      "id": "context.select.add-breakpoint",
+      "etiqueta": "Add Breakpoint",
+      "estado": "todo",
+      "labview": "Pone un punto de ruptura en el nodo.",
+      "necesita": "detener-entre-nodos",
+      "captura": "block-diagram/comparison-menu-select.png",
+      "separado": true
+    },
+    {
+      "id": "context.select.comparison-palette",
+      "etiqueta": "Comparison Palette",
+      "estado": "todo",
+      "labview": "Abre, como submenú, la paleta de la que viene la función.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/comparison-menu-select.png",
+      "separado": true
+    },
+    {
+      "id": "context.select.boolean-palette",
+      "etiqueta": "Boolean Palette",
+      "estado": "todo",
+      "labview": "Abre, como submenú, la paleta Boolean.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/comparison-menu-select.png"
+    },
+    {
+      "id": "context.select.create",
+      "etiqueta": "Create",
+      "estado": "todo",
+      "labview": "Crea una constante, un control o un indicador ya cableado a un terminal, o todos los que faltan.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/comparison-menu-select.png"
+    },
+    {
+      "id": "context.select.replace",
+      "etiqueta": "Replace",
+      "estado": "todo",
+      "labview": "Cambia la función por otra, conservando los cables que encajen.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/comparison-menu-select.png",
+      "separado": true
+    },
+    {
+      "id": "context.select.remove-and-rewire",
+      "etiqueta": "Remove and Rewire",
+      "estado": "todo",
+      "labview": "Quita el nodo y une el cable que entraba con el que salía.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/comparison-menu-select.png",
+      "separado": true
+    },
+    {
+      "id": "context.select.properties",
+      "etiqueta": "Properties",
+      "estado": "todo",
+      "labview": "Abre el diálogo de propiedades del nodo.",
+      "necesita": "propiedades",
+      "captura": "block-diagram/comparison-menu-select.png",
+      "separado": true
+    },
+    {
+      "id": "context.max-and-min",
+      "etiqueta": "Max & Min",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::el_menú_de_una_función_de_comparison_enseña_sus_terminales",
+      "captura": "block-diagram/comparison-menu-max-min.png"
+    },
+    {
+      "id": "context.max-and-min.visible-items",
+      "etiqueta": "Visible Items",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::el_menú_de_una_función_de_comparison_enseña_sus_terminales",
+      "captura": "block-diagram/comparison-menu-max-min.png"
+    },
+    {
+      "id": "context.max-and-min.visible-items.label",
+      "etiqueta": "Label",
+      "estado": "todo",
+      "labview": "Muestra u oculta la etiqueta del nodo.",
+      "necesita": "etiquetas",
+      "captura": "block-diagram/comparison-menu-max-min.png"
+    },
+    {
+      "id": "context.max-and-min.visible-items.terminals",
+      "etiqueta": "Terminals",
+      "estado": "built",
+      "prueba": "editor/test/diagrama.test.mjs::la_vista_de_terminales_colorea_cada_terminal_con_su_tipo",
+      "captura": "block-diagram/comparison-menu-max-min.png"
+    },
+    {
+      "id": "context.max-and-min.help",
+      "etiqueta": "Help",
+      "estado": "todo",
+      "labview": "Abre la ayuda de la función.",
+      "necesita": "ayuda-contextual",
+      "captura": "block-diagram/comparison-menu-max-min.png"
+    },
+    {
+      "id": "context.max-and-min.examples",
+      "etiqueta": "Examples",
+      "estado": "todo",
+      "labview": "Busca ejemplos que usan la función.",
+      "necesita": "ejemplos",
+      "captura": "block-diagram/comparison-menu-max-min.png"
+    },
+    {
+      "id": "context.max-and-min.description-and-tip",
+      "etiqueta": "Description and Tip...",
+      "estado": "todo",
+      "labview": "Edita la descripción y el tip strip del objeto.",
+      "necesita": "descripciones",
+      "captura": "block-diagram/comparison-menu-max-min.png"
+    },
+    {
+      "id": "context.max-and-min.add-breakpoint",
+      "etiqueta": "Add Breakpoint",
+      "estado": "todo",
+      "labview": "Pone un punto de ruptura en el nodo.",
+      "necesita": "detener-entre-nodos",
+      "captura": "block-diagram/comparison-menu-max-min.png",
+      "separado": true
+    },
+    {
+      "id": "context.max-and-min.comparison-palette",
+      "etiqueta": "Comparison Palette",
+      "estado": "todo",
+      "labview": "Abre, como submenú, la paleta de la que viene la función.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/comparison-menu-max-min.png",
+      "separado": true
+    },
+    {
+      "id": "context.max-and-min.numeric-palette",
+      "etiqueta": "Numeric Palette",
+      "estado": "todo",
+      "labview": "Abre, como submenú, la paleta Numeric.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/comparison-menu-max-min.png"
+    },
+    {
+      "id": "context.max-and-min.create",
+      "etiqueta": "Create",
+      "estado": "todo",
+      "labview": "Crea una constante, un control o un indicador ya cableado a un terminal, o todos los que faltan.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/comparison-menu-max-min.png"
+    },
+    {
+      "id": "context.max-and-min.replace",
+      "etiqueta": "Replace",
+      "estado": "todo",
+      "labview": "Cambia la función por otra, conservando los cables que encajen.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/comparison-menu-max-min.png",
+      "separado": true
+    },
+    {
+      "id": "context.max-and-min.comparison-mode",
+      "etiqueta": "Comparison Mode",
+      "estado": "todo",
+      "labview": "Elige cómo se comparan los arrays y los clusters: elemento a elemento o como un todo. Con números y booleanos sueltos no cambia nada.",
+      "necesita": "tipo-array",
+      "captura": "block-diagram/comparison-menu-max-min.png",
+      "separado": true
+    },
+    {
+      "id": "context.max-and-min.comparison-mode.compare-elements",
+      "etiqueta": "Compare Elements",
+      "estado": "todo",
+      "labview": "Compara los arrays y los clusters elemento a elemento. Es el modo de fábrica.",
+      "necesita": "tipo-array",
+      "captura": "block-diagram/comparison-menu-max-min.png"
+    },
+    {
+      "id": "context.max-and-min.comparison-mode.compare-aggregates",
+      "etiqueta": "Compare Aggregates",
+      "estado": "todo",
+      "labview": "Compara los arrays y los clusters como un todo.",
+      "necesita": "tipo-array",
+      "captura": "block-diagram/comparison-menu-max-min.png"
+    },
+    {
+      "id": "context.max-and-min.remove-and-rewire",
+      "etiqueta": "Remove and Rewire",
+      "estado": "todo",
+      "labview": "Quita el nodo y une el cable que entraba con el que salía.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/comparison-menu-max-min.png",
+      "separado": true
+    },
+    {
+      "id": "context.max-and-min.properties",
+      "etiqueta": "Properties",
+      "estado": "todo",
+      "labview": "Abre el diálogo de propiedades del nodo.",
+      "necesita": "propiedades",
+      "captura": "block-diagram/comparison-menu-max-min.png",
+      "separado": true
+    },
+    {
+      "id": "context.in-range-and-coerce",
+      "etiqueta": "In Range and Coerce",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::el_menú_de_una_función_de_comparison_enseña_sus_terminales",
+      "captura": "block-diagram/comparison-menu-in-range.png"
+    },
+    {
+      "id": "context.in-range-and-coerce.visible-items",
+      "etiqueta": "Visible Items",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::el_menú_de_una_función_de_comparison_enseña_sus_terminales",
+      "captura": "block-diagram/comparison-menu-in-range.png"
+    },
+    {
+      "id": "context.in-range-and-coerce.visible-items.label",
+      "etiqueta": "Label",
+      "estado": "todo",
+      "labview": "Muestra u oculta la etiqueta del nodo.",
+      "necesita": "etiquetas",
+      "captura": "block-diagram/comparison-menu-in-range.png"
+    },
+    {
+      "id": "context.in-range-and-coerce.visible-items.terminals",
+      "etiqueta": "Terminals",
+      "estado": "built",
+      "prueba": "editor/test/diagrama.test.mjs::la_vista_de_terminales_colorea_cada_terminal_con_su_tipo",
+      "captura": "block-diagram/comparison-menu-in-range.png"
+    },
+    {
+      "id": "context.in-range-and-coerce.help",
+      "etiqueta": "Help",
+      "estado": "todo",
+      "labview": "Abre la ayuda de la función.",
+      "necesita": "ayuda-contextual",
+      "captura": "block-diagram/comparison-menu-in-range.png"
+    },
+    {
+      "id": "context.in-range-and-coerce.examples",
+      "etiqueta": "Examples",
+      "estado": "todo",
+      "labview": "Busca ejemplos que usan la función.",
+      "necesita": "ejemplos",
+      "captura": "block-diagram/comparison-menu-in-range.png"
+    },
+    {
+      "id": "context.in-range-and-coerce.description-and-tip",
+      "etiqueta": "Description and Tip...",
+      "estado": "todo",
+      "labview": "Edita la descripción y el tip strip del objeto.",
+      "necesita": "descripciones",
+      "captura": "block-diagram/comparison-menu-in-range.png"
+    },
+    {
+      "id": "context.in-range-and-coerce.add-breakpoint",
+      "etiqueta": "Add Breakpoint",
+      "estado": "todo",
+      "labview": "Pone un punto de ruptura en el nodo.",
+      "necesita": "detener-entre-nodos",
+      "captura": "block-diagram/comparison-menu-in-range.png",
+      "separado": true
+    },
+    {
+      "id": "context.in-range-and-coerce.comparison-palette",
+      "etiqueta": "Comparison Palette",
+      "estado": "todo",
+      "labview": "Abre, como submenú, la paleta de la que viene la función.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/comparison-menu-in-range.png",
+      "separado": true
+    },
+    {
+      "id": "context.in-range-and-coerce.numeric-palette",
+      "etiqueta": "Numeric Palette",
+      "estado": "todo",
+      "labview": "Abre, como submenú, la paleta Numeric.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/comparison-menu-in-range.png"
+    },
+    {
+      "id": "context.in-range-and-coerce.create",
+      "etiqueta": "Create",
+      "estado": "todo",
+      "labview": "Crea una constante, un control o un indicador ya cableado a un terminal, o todos los que faltan.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/comparison-menu-in-range.png"
+    },
+    {
+      "id": "context.in-range-and-coerce.replace",
+      "etiqueta": "Replace",
+      "estado": "todo",
+      "labview": "Cambia la función por otra, conservando los cables que encajen.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/comparison-menu-in-range.png",
+      "separado": true
+    },
+    {
+      "id": "context.in-range-and-coerce.comparison-mode",
+      "etiqueta": "Comparison Mode",
+      "estado": "todo",
+      "labview": "Elige cómo se comparan los arrays y los clusters: elemento a elemento o como un todo. Con números y booleanos sueltos no cambia nada.",
+      "necesita": "tipo-array",
+      "captura": "block-diagram/comparison-menu-in-range.png",
+      "separado": true
+    },
+    {
+      "id": "context.in-range-and-coerce.comparison-mode.compare-elements",
+      "etiqueta": "Compare Elements",
+      "estado": "todo",
+      "labview": "Compara los arrays y los clusters elemento a elemento. Es el modo de fábrica.",
+      "necesita": "tipo-array",
+      "captura": "block-diagram/comparison-menu-in-range.png"
+    },
+    {
+      "id": "context.in-range-and-coerce.comparison-mode.compare-aggregates",
+      "etiqueta": "Compare Aggregates",
+      "estado": "todo",
+      "labview": "Compara los arrays y los clusters como un todo.",
+      "necesita": "tipo-array",
+      "captura": "block-diagram/comparison-menu-in-range.png"
+    },
+    {
+      "id": "context.in-range-and-coerce.include-upper-limit",
+      "etiqueta": "Include upper limit",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::include_upper_limit_e_include_lower_limit_alternan_los_extremos_de_in_range_and_coerce",
+      "captura": "block-diagram/comparison-menu-in-range.png"
+    },
+    {
+      "id": "context.in-range-and-coerce.include-lower-limit",
+      "etiqueta": "Include lower limit",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::include_upper_limit_e_include_lower_limit_alternan_los_extremos_de_in_range_and_coerce",
+      "captura": "block-diagram/comparison-menu-in-range.png"
+    },
+    {
+      "id": "context.in-range-and-coerce.remove-and-rewire",
+      "etiqueta": "Remove and Rewire",
+      "estado": "todo",
+      "labview": "Quita el nodo y une el cable que entraba con el que salía.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/comparison-menu-in-range.png",
+      "separado": true
+    },
+    {
+      "id": "context.in-range-and-coerce.properties",
+      "etiqueta": "Properties",
+      "estado": "todo",
+      "labview": "Abre el diálogo de propiedades del nodo.",
+      "necesita": "propiedades",
+      "captura": "block-diagram/comparison-menu-in-range.png",
       "separado": true
     },
     {

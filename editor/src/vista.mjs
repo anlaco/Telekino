@@ -99,6 +99,7 @@ const REJILLAS = {
   "palette.functions.programming.numeric.math-and-scientific-constants": { columnas: 4, celdas: {} },
   "palette.functions.programming.numeric.data-manipulation": { columnas: 4, celdas: {} },
   "palette.functions.programming.boolean": { columnas: 5, celdas: { "and-array-elements": [2, 0] } },
+  "palette.functions.programming.comparison": { columnas: 3, celdas: {} },
 };
 const REJILLA_POR_DEFECTO = { columnas: 6, celdas: {} };
 
