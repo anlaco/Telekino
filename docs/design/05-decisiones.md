@@ -1050,10 +1050,36 @@ terminales de iteración (`i`), de condición y de cuenta (`N`) están dentro.
 
 a. El editor dibuja la estructura como un rectángulo que se estira, y lo de
    dentro se mueve con ella; meter o sacar un nodo cambia su `dentro`.
-b. Dos nodos largos independientes **dentro del mismo cuerpo** (dos Wait) se
-   ejecutan en orden, no a la vez, en esta primera versión: LabVIEW los solapa.
-   Queda pendiente: partir el cuerpo en clumps y correrlos con una importación
-   suspendible que espere a todos.
+b. Dos nodos largos **dentro del mismo cuerpo** (dos Wait, o un Wait y una
+   lectura) corren a la vez, como en LabVIEW: un cuerpo (o un marco) con dos o
+   más nodos largos se parte en clumps —un *subplan*—, cada uno una función, y
+   la estructura llama en cada vuelta a `tiempo.correr_plan`, suspendible, que
+   los corre por flujo de datos y espera a todos. Lo que un clump lee de otra
+   función pasa por una global, copiada justo donde hace falta (cada salida se
+   asigna una vez por ejecución). Probado: 4 vueltas con Wait de 50 y de 30 ms
+   tardan ~200 ms, no 320.
 c. El `init` literal de los shift registers del esquema del `.qvi` no calca
    LabVIEW (allí el valor inicial se cablea): se enmienda al guardar estructuras.
+   *(Hecho: spec/02 §5 enmendada.)*
+
+### Case Structure (2026-10-01)
+
+6. **Marcos en el mismo plano.** El Case guarda sus marcos en `config.marcos`
+   (`{ valores: [número | booleano | { min, max }], default }`, en el orden de
+   LabVIEW) y el que se ve en `config.activo`. Cada nodo de un marco lleva, además
+   de `dentro`, `marco: k`. El selector (`case-selector`) es un nodo del borde que
+   se cablea desde fuera. Un túnel de entrada sirve a todos los marcos; uno de
+   salida (`case-tunnel-out`) tiene una entrada por marco (`x-0`, `x-1`…) y, con
+   `use-default`, las que no se cablean dan el valor por defecto. Un cable no une
+   dos marcos distintos. `fijarMarcos` añade, quita y reordena marcos: lo de un
+   marco quitado se borra y las entradas de los túneles siguen a sus marcos.
+7. **Compilación.** Un Case es largo sólo si algo suyo lo es; si no, corre
+   instantáneo en el clump de lo que le rodea. Se emite en línea: túneles de
+   entrada, el selector a I32 (un decimal se redondea al par, como la coerción),
+   y una cadena de `if/else` con los valores y rangos de cada marco; el Default,
+   al final. Roto, como en LabVIEW: un selector numérico sin Default, uno
+   booleano sin sus dos marcos, un valor en dos marcos o un túnel de salida sin
+   cablear en algún marco sin Use Default If Unwired.
+8. **Fichero:** `frames` con `match` y `default` (los dos en un marco «0,
+   Default») y su `body`; el selector se cablea a `caso.selector`.
 

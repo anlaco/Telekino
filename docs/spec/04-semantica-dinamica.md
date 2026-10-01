@@ -154,8 +154,9 @@ número de iteraciones.
 
 > **Regla 16.** Si `count` es cero o negativo, el cuerpo **NO DEBE** ejecutarse
 > ninguna vez. Los túneles de salida entregan entonces el valor por defecto de su
-> tipo y los shift registers, el inicial. *(De la ayuda de NI; sin comprobar aún
-> en la VM.)*
+> tipo y los shift registers, el inicial. *(Comprobado en LabVIEW 2026 Q3 el
+> 2026-10-01: N = 0 y N = -1 con un túnel de salida de un escalar dan 0; los
+> shift registers, sin probar.)*
 
 > **Regla 16b.** Un bucle **cede** mientras gira: cada pocos milisegundos deja
 > correr a las demás ramas, al panel y a Abort, aunque su cuerpo no espere nada
@@ -171,8 +172,16 @@ número de iteraciones.
    laterales.
 
 > **Regla 17.** Todo túnel de salida de una case structure **DEBE** recibir un
-> valor en **todos** los marcos. Un marco que no lo asigna es un error de
-> compilación.
+> valor en **todos** los marcos, salvo que tenga **Use Default If Unwired**: un
+> marco que no lo cablea da entonces el valor por defecto de su tipo. Sin esa
+> opción, un marco que no lo asigna es un error de compilación. *(Enmendada el
+> 2026-10-01: LabVIEW tiene esa opción.)*
+
+> **Regla 17b.** El selector es un booleano o un entero; un decimal se redondea
+> al entero más cercano, al par en un empate (2,5 → 2). Un selector numérico
+> necesita un marco Default; uno booleano, sus marcos True y False. Un valor no
+> puede estar en dos marcos. *(Comprobado en LabVIEW 2026 Q3 el 2026-10-01: un DBL al selector se
+> coerciona a entero con 2,5 → marco 2, 1,5 → 2 y 0,5 → 0.)*
 
 *(Sin esta regla, el valor de salida dependería de qué marco se ejecutó, y podría
 no existir. LabVIEW exige lo mismo.)*

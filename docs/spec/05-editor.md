@@ -315,6 +315,37 @@ Front Panel y Block Diagram son dos vistas del **mismo** VI, no dos documentos.
 > arrays); los shift registers apilados; el terminal de condición del For; Auto
 > Grow; Remove, Replace, Remove and Rewire y Visible Items.
 
+> **Regla 40f — Case Structure en el diagrama.** Capturado en LabVIEW 2026 Q3
+> (`capturas-labview/structures/case-*.png`), a 1:1 y cotejado píxel a píxel
+> (tests de `diagrama.test.mjs` y `edicion.test.mjs`):
+>
+> - **Colocar** como un bucle (dos clics o arrastrar). Un rectángulo menor de
+>   48 × 48 se agranda sobre su centro. Recién puesto trae False y True y se ve True.
+> - **Marco:** línea negra de 1 px y 5 px de trama de puntos (baldosa de 4 × 4 que
+>   empieza en (1, 1)). Seleccionado sólo enseña las ocho asas, sin tinte ni contorno.
+> - **Selector de marcos:** 17 px de alto, centrado en el borde de arriba: flecha
+>   anterior (7 px), texto, triángulo del desplegable y flecha siguiente; ancho = el
+>   del texto más ancho de sus marcos + 17 + 18 (45 + 18 con True y False). Las
+>   flechas dan la vuelta; el triángulo abre una lista en el punto del clic con
+>   ✓ en el marco que se ve; un doble clic en el texto lo edita («2..4», «7, 9»,
+>   «Default»; Default pasa de un marco a otro).
+> - **Terminal selector** de 8 × 12 con base en la mitad del lado izquierdo, «?»
+>   verde sin cablear y azul con un entero (un DBL lleva cuña de coerción). Con un
+>   entero cableado, False y True pasan a «0, Default» y «1».
+> - **Túneles:** de entrada como los de un bucle; de salida, huecos si algún marco
+>   no los cablea, y con *Use Default If Unwired* rellenos con un punto.
+> - **Sólo se ve y se pulsa lo del marco activo.**
+> - **Menús** (borde y selector de marcos): Add Case After/Before (el nuevo toma
+>   el primer entero libre tras el marco anterior; en un booleano, vacío), Delete
+>   This Case, Make This The Default Case / Remove Default, Show Case True/False
+>   y Use Default If Unwired, hechos; lo demás, en gris.
+>
+> *Sin comprobar o sin hacer:* qué da Add Case Before en el primer marco, Delete
+> con un solo marco, Make This Case True/False, Duplicate Case, Swap/Shift/
+> Rearrange, Show Case..., Radix, el recorte del selector en un Case estrecho,
+> volver a booleano al descablear, Auto Grow y el ancho exacto del texto (depende
+> de la fuente).
+
 *(El acoplamiento entre los dos lienzos es del dominio, no deuda técnica: son una
 unidad 1:1. Lo que sí es deuda es cómo se implementaba —un modelo global mutado
 a través de un campo genérico de la interfaz, sin ningún mecanismo de
@@ -402,6 +433,7 @@ habría exigido nombrar un test que no existía.)*
 | 26 arrastrar entre ámbitos reasigna | Tests «soltar un nodo dentro de un bucle lo mete y fuera lo saca» y «cablear a través del borde crea el túnel» (`editor/test/edicion.test.mjs`) | **Verificada** (enmendada: gana LabVIEW) |
 | 40e While Loop y For Loop | Tests de `editor/test/diagrama.test.mjs` (medidas a 1:1, cotejadas píxel a píxel contra las capturas) y de `edicion.test.mjs` (colocar, mover, estirar, túneles, menús y un bucle hecho con el ratón que se ejecuta) | **Verificada**; lo sin comprobar, en la propia regla |
 | 28, 29 borrar arrastra los wires | Test: tras borrar no queda ningún wire huérfano | **Verificada la 28** («borrar un nodo borra sus cables»); la 29: un bucle se va con todo lo suyo, pero aún sin pedir confirmación |
+| 40f Case Structure | Tests de `diagrama.test.mjs` y `edicion.test.mjs` (medidas, marcos, menús, compilar y ejecutar) | **Verificada**; lo sin comprobar, en la propia regla |
 | 31 el rechazo explica el motivo | Test: cada causa de `can_connect` produce su mensaje | **Verificado** para dos salidas, dos entradas, tipos incompatibles y ciclo (`grafo.test.mjs`); la de ámbito ya no sale en el editor: un cable entre ámbitos crea el túnel (regla 40e); el rechazo sigue en `Gr.conectar` |
 | 32 sustituir en fan-in | Test «un cable a una entrada ocupada sustituye al anterior» | **Verificado** |
 | 36, 37 teclado | Test de interacción | **Verificada la 36** («la selección se mueve con las flechas…»); la 37, pendiente |
