@@ -21,6 +21,7 @@ toda la historia del proyecto, sin tener que aclarar de qué etapa es.
 | [037](#dt-037) | La interfaz del editor se hace con tecnologías web y corre en Electron | Aceptada · implementada en el esqueleto |
 | [038](#dt-038) | Los tipos numéricos son las representaciones de LabVIEW, con su conversión | Aceptada · implementada en el editor |
 | [039](#dt-039) | El núcleo se escribe en JavaScript y el VI corre en el motor WASM de la página; Rust, sólo para el hardware | Aceptada · en implementación |
+| [040](#dt-040) | Cómo corre un VI mientras el panel sigue vivo: flujo de datos por clumps con JSPI, indicadores en vivo, Abort, Latch y Wait | Aceptada · en implementación |
 
 ## Las 34 decisiones de Red
 
@@ -637,3 +638,347 @@ g. **Riesgo aceptado: rendimiento del compilador.** Compilar en JavaScript es
 | El texto WAT es el mismo programa | Tests de salida dorada del `.wat` | **Pendiente** |
 | R0 | `telekino run examples/suma-basica.qvi` imprime `8.0` | **Verificado**: `node nucleo/cli.mjs run docs/schema/ejemplos/suma-basica.qvi.json` imprime `Resultado = 8` (test «suma basica se compila a webassembly y da 8»). El corpus de `examples/` sigue en el formato de Red |
 | Un bucle infinito no congela la interfaz | Test del *worker*: Abort lo termina | **Pendiente** |
+
+---
+
+## DT-040
+
+**Cómo corre un VI mientras el panel sigue vivo: indicadores en vivo, controles
+que cambian en marcha, Abort, Latch, bucles en paralelo y Wait (ms).**
+
+- **Estado:** **Decidida el 2026-10-01: la opción C**, con el diagrama partido
+  en *clumps* (ver «Decisión», abajo). Implementada para lo que hay sin bucles:
+  Wait (ms), ramas en paralelo, indicadores en vivo, Abort, Latch y modo Run.
+- **Cómo se decidió:** quien desarrolla pidió comprobarlo en LabVIEW y elegir
+  como arquitecto. Se construyeron los circuitos en LabVIEW 2026 Q3
+  (`capturas-labview/run/`) y se calcó lo medido. La propuesta de opciones, más
+  abajo, se conserva tal como se escribió.
+- **Complementa:** [DT-039](#dt-039) (decisión 3 y consecuencia d). No cambia el
+  núcleo en JavaScript ni el VI en WebAssembly: elige el mecanismo que le falta a
+  «el VI corre en un worker».
+
+### Contexto
+
+Hoy `run()` corre de principio a fin. `nucleo/ejecutar.mjs` instancia el módulo,
+le da los controles por `panel.leer_*` **una vez, al leerlos**, recoge los
+indicadores en un objeto y los devuelve al terminar. `editor/src/app.mjs`
+(`ejecutarVI`) lo lanza en un worker (`ejecutor.mjs`) y pinta los resultados
+cuando llega el único mensaje de vuelta. Sin bucles es suficiente. Con bucles,
+en LabVIEW:
+
+1. Los indicadores se actualizan **mientras** el bucle gira.
+2. Los controles se cambian **en marcha** (un Stop cableado a la condición de un
+   While).
+3. Las acciones mecánicas **Latch** vuelven solas a su valor por defecto cuando el
+   diagrama las lee (When Pressed / When Released / Until Released).
+4. **Abort** para el VI aunque esté en un bucle infinito.
+5. El panel pasa a **modo Run** (un clic acciona el control; en edición, lo
+   selecciona); Ctrl+M alterna.
+6. Más adelante: **Wait (ms)** y Timing, subVIs, **varios bucles en paralelo** en
+   el mismo diagrama (flujo de datos) y hardware por un host en Rust.
+
+Datos comprobados para decidir (2026-10-01, en el Electron del proyecto):
+
+- **Versión.** `editor/package.json` pide Electron `^40.10.6`; instalado, 40.10.6
+  con Chrome/V8 144. Node 24.19 (V8 13.6) para la línea de órdenes.
+- **Cómo se carga la página.** Por un protocolo propio, `telekino://`, servido por
+  `protocol.handle` en `editor/electron/main.mjs`, con
+  `webPreferences { contextIsolation, sandbox }`. Como la respuesta la fabrica el
+  proceso principal, **poner cabeceras es trivial**.
+- **SharedArrayBuffer.** Con la página como está (sin cabeceras): `crossOriginIsolated
+  = false` y **`SharedArrayBuffer` no existe**, tampoco en el worker. Con las
+  cabeceras `Cross-Origin-Opener-Policy: same-origin` y
+  `Cross-Origin-Embedder-Policy: require-corp` en la respuesta del protocolo:
+  `crossOriginIsolated = true`, y un worker bloqueado en `Atomics.wait` se
+  despierta con `Atomics.notify` desde la página (medido: 91 ms con un notify a los
+  100 ms). `Atomics.waitAsync` existe en ambos casos.
+- **JSPI.** `WebAssembly.Suspending` y `WebAssembly.promising` **existen sin
+  banderas** en Electron 40, en la página y en un worker. Un módulo de prueba con
+  un import suspendido por `setTimeout(50)` devuelve 42 desde `promising`. Cada
+  suspensión sobre una promesa ya resuelta cuesta **≈ 2 µs** (2000 vueltas, en un
+  worker). En Node 24 **no está sin banderas**: hace falta
+  `--experimental-wasm-jspi` (con ella funciona); la CLI tendría que relanzarse con
+  esa bandera o esperar a Node 26.
+- **Ventanas.** El panel y el diagrama son ventanas distintas y hablan por
+  `BroadcastChannel` (`canal`): por él no se puede compartir un `SharedArrayBuffer`;
+  los valores se copian en mensajes. Quien lanza el VI es la ventana desde la que
+  se pulsa Run.
+
+### Opciones
+
+#### A. Worker con memoria compartida (`SharedArrayBuffer` + `Atomics`)
+
+*Cómo funciona.* El VI corre en el worker, de principio a fin y bloqueando, como
+hoy. Una región compartida guarda una ranura por control e indicador (valor,
+número de versión y banderas). `panel.leer_*` y `escribir_*` leen y escriben la
+ranura con `Atomics`; la página la lee en cada fotograma y pinta. Wait (ms) es
+`Atomics.wait(bandera, 0, 0, ms)`, que además despierta antes si Abort lo
+notifica. Abort es `worker.terminate()`.
+
+*Compilador.* Casi nada: bucles con `loop`/`br_if`; Wait es un import bloqueante.
+*Panel.* Pinta desde la región compartida en `requestAnimationFrame`; al pulsar
+un control, escribe la ranura y la marca. *Editor.* Cabeceras COOP/COEP en
+`main.mjs`; reservar la región al lanzar Run.
+
+*Pros.* Es el modelo mental más simple: un hilo, código lineal, sin reificar
+pilas. Los controles y los indicadores son tiempo real sin mensajes: la página
+nunca espera al worker. Abort es inmediato y fiable aunque el bucle no ceda ni
+una vez. Latch: el worker hace la lectura con `Atomics.compareExchange(ranura,
+1, 0)`, atómica por construcción, sin carrera con el clic.
+
+*Contras.* **No da paralelismo entre bucles**: un único hilo con un Wait
+bloqueante detiene a todos los demás, y dos bucles independientes del mismo
+diagrama (el caso típico: uno de adquisición y otro de interfaz) se ejecutarían
+uno detrás de otro, que no es lo que hace LabVIEW. Para paralelismo real harían
+falta varios workers con `WebAssembly.Memory` compartida (hilos de WebAssembly) o
+varios módulos, y **WasmGC no se comparte entre hilos**: cadenas, arrays y
+clusters (M3, M6) no pasarían de un bucle a otro más que copiándolos. Exige COOP/COEP,
+que cierra la página a cualquier recurso de otro origen sin CORP (hoy no carga
+ninguno, pero queda como restricción). El valor de un control grande (array) no
+cabe en una ranura atómica: hay que pasar a memoria lineal con copia.
+
+#### B. Puntos de cesión: el compilador parte el programa en pasos
+
+*Cómo funciona.* El compilador no emite un `run` que corre hasta el final, sino
+tareas reanudables. Cada bucle se convierte en `init()`, `paso()` y `fin()`, con
+su estado (shift registers, contador) en globales de WebAssembly; `paso()`
+ejecuta una vuelta y devuelve «sigue» o «terminé» (y, para Wait, «duerme n ms»).
+Un planificador en JavaScript llama a los pasos de cada tarea por turnos, entre
+tick y tick del bucle de eventos. Abort es un indicador que el planificador mira
+antes de cada paso.
+
+*Compilador.* Es lo que más pide: **cada estructura se vuelve una máquina de
+estados**. Un Wait *a mitad* de una vuelta, un bucle dentro de otro bucle y un
+Case con un bucle dentro obligan a guardar en globales o memoria los valores que
+siguen vivos tras una cesión (los locales de Wasm no sobreviven), lo que choca
+con los valores WasmGC en locales y dificulta la depuración del `.wat`. Una
+versión reducida (ceder sólo entre vueltas del bucle más externo de cada tarea)
+cabe en el compilador actual, pero entonces un bucle interno sin fin no atiende el
+Stop. *Panel.* Los indicadores se escriben en los límites de paso y se envían por
+`postMessage` agrupados por tick; los controles llegan entre pasos.
+*Editor.* Sin cabeceras ni COOP/COEP.
+
+*Pros.* No depende de ninguna característica nueva del motor: corre en Electron,
+Node y cualquier navegador. Paralelismo y Wait salen de la propia
+planificación, con tareas independientes y turnos. Abort, y la inspección paso a
+paso para una futura depuración con sondas, son naturales.
+
+*Contras.* Es la opción más cara de construir y de mantener, y la más difícil de
+acertar con la semántica de LabVIEW: un Wait en medio de una vuelta no retrasa
+sólo lo que depende de él, sino que hay que dividir la vuelta en trozos y calcular
+qué nodos caen antes y después. Cada estructura nueva (Case, secuencias, subVIs
+reentrantes, la futura Event Structure) hay que reescribirla en forma de
+máquina. Cada cesión cuesta una vuelta al bucle de eventos (cuatro milisegundos
+mínimos con `setTimeout` anidado; con `MessageChannel` o una microtarea, menos,
+pero entonces no cede al resto del worker). Una vuelta de bucle de mucho cómputo
+sigue sin ser interrumpible, salvo con `terminate()`.
+
+#### C. JSPI: el VI se suspende en los puntos de espera, sin cambiar su forma
+
+*Cómo funciona.* El compilador sigue emitiendo código lineal con `loop`/`br_if`.
+Los imports que pueden esperar —`panel.esperar(ms)`, `panel.ceder()`— se
+envuelven con `new WebAssembly.Suspending(...)` y la exportación se envuelve con
+`WebAssembly.promising(run)`, de modo que `await run()` devuelve una promesa que
+se resuelve cuando el VI termina. Dentro, cada vuelta de bucle llama a `ceder()`
+(o sólo si han pasado ≥ 8 ms, comprobado con un import `ahora()`, para que la
+vuelta normal no pague nada), y Wait (ms) es `esperar(ms)`: un `setTimeout`.
+Mientras el VI está suspendido, el worker atiende sus mensajes: los cambios de
+control llegan, y los indicadores salen en un mensaje por tick. Abort: la bandera
+hace que la promesa de `ceder()` se rechace, lo que deshace el VI en el punto en
+que se suspendió; y `worker.terminate()` queda de último recurso para un cálculo
+que no cede.
+
+*Paralelismo.* Cada rama independiente del diagrama —cada estructura de nivel
+superior sin dependencia de datos con otra— se compila como **una función
+exportada propia** (`tarea_k`), y el anfitrión las lanza todas con `promising` y
+`Promise.all`: cada una tiene su propia pila suspendible, y se intercalan en cada
+`await`. Las que dependen unas de otras (un valor de la primera entra en la
+segunda) las encadena el anfitrión con el orden del grafo; los valores que cruzan
+de una tarea a otra van por globales exportadas. Es el mismo reparto de B, pero
+hecho por el motor, no por el compilador.
+
+*Compilador.* Poco: el cuerpo no cambia; añade la llamada a `ceder`/`esperar` en
+la vuelta del bucle y en Wait, y reparte los nodos en tareas por componentes
+conexos del grafo (hecho una vez, antes de emitir). *Panel.* Recibe los
+indicadores por mensajes cada tick (no hay región compartida); envía los controles
+por mensajes, que el worker aplica a un espejo local en cada suspensión.
+*Editor.* Sin cabeceras. Para la CLI, relanzar Node con
+`--experimental-wasm-jspi` hasta que sea estable en Node.
+
+*Latch.* El espejo local del worker guarda la bandera «pulsado»; la lectura la
+consume y manda un mensaje de «vuelve al valor por defecto» al panel. Latch When
+Pressed se cumple aunque el clic ocurra entre dos suspensiones porque el mensaje
+espera en la cola del worker y se aplica en el siguiente. Latch Until Released se
+cumple igual con una segunda bandera que sólo el soltar apaga.
+
+*Pros.* El compilador queda casi tan simple como en A; no hay que reificar la
+pila ni partir estructuras. Da paralelismo cooperativo y Wait sin hilos extra, y
+sirve a WasmGC (no hay nada compartido). Una suspensión sobre una promesa ya
+resuelta cuesta ≈ 2 µs, medido. Funciona en un worker, que mantiene libre la
+interfaz y deja `terminate()` para el peor caso. Sin COOP/COEP. Un host de
+hardware asíncrono (serie, TCP, VISA a través de IPC) es una promesa más:
+`leerSerie()` se suspende hasta que llegan los bytes, que es exactamente lo que
+pedía DT-039 (d).
+
+*Contras.* Depende de JSPI, que en Electron 40 está activa pero es reciente: la
+API cambió de nombre antes de publicarse y su comportamiento en Node 24 exige una
+bandera. Hay que fijar la versión de Electron y poner una prueba que falle si
+desaparece. Un cálculo largo entre dos suspensiones congela a *todas* las tareas
+(es cooperativo, no preventivo), y los datos de una tarea a otra son globales,
+no una cola. Una suspensión no se puede dar en medio de una llamada de WebAssembly
+a JavaScript que no esté envuelta con `Suspending`, y no pasa a través de funciones
+JavaScript intermedias: cada import que espere debe ser el inmediato.
+
+#### D. Híbrida: JSPI para ceder y Wait, memoria compartida sólo para el panel
+
+*Cómo funciona.* Como C, pero el estado de controles e indicadores se lleva en una
+región `SharedArrayBuffer` en vez de mensajes (con COOP/COEP), de modo que el
+panel pinta sin esperar a que el worker se suspenda ni a que su cola de mensajes
+se vacíe, y el clic en un control se ve en la siguiente lectura aunque el bucle no
+haya cedido.
+
+*Pros.* Pantalla fluida con bucles que cedan poco; Latch por `compareExchange`
+atómico. *Contras.* Suma las exigencias de C y de A (COOP/COEP y valores compuestos
+que no caben en una ranura). Con los cambios de control en un mensaje cada 8 ms
+(un tick) la ventaja es pequeña. Se deja como optimización posible sobre C, sin
+cambiar el compilador, si un día se mide un problema.
+
+### Cómo encaja cada requisito
+
+| | A. Worker + SAB | B. Puntos de cesión | C. JSPI en worker | D. C + SAB |
+|---|---|---|---|---|
+| Indicadores en vivo | Región compartida, sin mensajes | Por tick, entre pasos | Mensaje por tick, tras cada cesión | Región compartida |
+| Controles en marcha (Stop) | Inmediato | Entre pasos | En cada cesión (≤ 8 ms) | Inmediato |
+| Latch (leer y volver al defecto) | `compareExchange` atómico | Espejo del planificador | Espejo del worker + mensaje | `compareExchange` |
+| Abort | `terminate()`, siempre | Bandera del planificador (+ `terminate()`) | Rechazo en la cesión (+ `terminate()`) | Igual que C |
+| Varios bucles en paralelo | **No** (hilo único) salvo hilos Wasm sin WasmGC | Sí, por planificador, a costa de máquinas de estados | Sí, una tarea por rama | Igual que C |
+| Wait (ms) | `Atomics.wait` (bloquea todo) | Estado «duerme», con partición de vueltas | `esperar(ms)` suspendido | Igual que C |
+| Host de hardware en Rust | Bloqueante; el hilo se queda parado | Cada E/S es un estado más | Una promesa más: la E/S se suspende | Igual que C |
+| Exige COOP/COEP | Sí | No | No | Sí |
+| Carga sobre el compilador | Mínima | **Alta** | Baja | Baja |
+| Riesgo | El paralelismo no tiene salida | Complejidad y semántica de Wait | Dependencia de JSPI en Electron y Node | Los de C y los de A |
+
+El «modelo de flujo de datos» (que dos bucles sin cable entre ellos corran a la
+vez) sólo se resuelve de verdad en B y C: A necesita hilos, y los hilos no se
+llevan con los tipos de WasmGC de M3 y M6. Ninguna de las cuatro da paralelismo
+preventivo: un bucle cuya vuelta es una sola operación larga bloquea a los otros;
+LabVIEW sí los reparte en hilos del sistema, y esa diferencia queda aceptada o
+se reabre con hilos más adelante.
+
+### Recomendación
+
+**C: JSPI en un worker, con una tarea por rama independiente, sin memoria
+compartida; D queda como mejora medible después.** Quien desarrolla decide.
+
+Razones. (1) Es la única opción que da a la vez el compilador sencillo de A y el
+paralelismo cooperativo de B: el cuerpo de un bucle se emite igual que hoy, y la
+diferencia está en un `call` al final de la vuelta. (2) Los dos puntos duros de
+M4 —Stop en marcha e indicadores vivos— se resuelven en ≤ 8 ms de latencia con
+mensajes, que es más fino de lo que el ojo ve en un panel. (3) La E/S de hardware
+del paso 4, bloqueante por naturaleza, ya tiene sitio: una promesa. (4) La
+verificación de hoy sale bien: JSPI está activa sin banderas en Electron 40, en la
+página y en el worker, y con coste de ≈ 2 µs. (5) No exige COOP/COEP, que cierra
+la puerta a otros orígenes. Abort queda doblemente cubierto: rechazo en la
+cesión y `terminate()`.
+
+Qué se acepta con C: depender de JSPI (se fija la versión de Electron, se prueba
+en CI que `typeof WebAssembly.Suspending` es `function`, y B queda como plan B, ya
+que sus piezas —tareas y planificador— están a medias hechas en el anfitrión),
+que la CLI en Node 24 necesite la bandera y que el reparto sea cooperativo.
+
+### Decisión (2026-10-01)
+
+**C, y el diagrama se ejecuta por clumps, como LabVIEW.** Medido en LabVIEW 2026
+Q3 con un While con Stop, un Wait de 500 ms, un túnel de salida y dos Wait de 1000
+y 2000 ms fuera del bucle (`capturas-labview/run/r1.png` a `r4.png`):
+
+| Comportamiento | LabVIEW |
+|----------------|---------|
+| Ramas sin dependencia de datos | Corren a la vez: el bucle cuenta mientras los dos Wait esperan; el de 1000 sale al segundo y el de 2000 a los dos |
+| Un indicador | Se pinta cuando le llega el dato, no al acabar el VI |
+| Un túnel de salida de un bucle | Da su valor sólo cuando el bucle acaba |
+| Stop (Latch When Released) | Se lee en la vuelta siguiente al clic y vuelve solo a FALSE |
+| Abort | Para en el acto, a mitad de un Wait; los indicadores se quedan con lo último escrito y lo que faltaba no se escribe |
+| Al empezar un Run | Los indicadores conservan el valor del Run anterior |
+| Modo Run | La flecha se rellena, Abort se enciende, desaparecen las herramientas de editar y la rejilla del panel |
+
+**El diseño.** El compilador parte el diagrama en clumps
+(`nucleo/compilador.mjs`, `partir`): cada nodo que tarda (Wait (ms), Wait Until
+Next ms Multiple; después, los bucles, los subVIs y la E/S) va solo en el suyo, y
+los instantáneos se agrupan por el conjunto de nodos que tardan de los que
+dependen. Un instantáneo corre así en cuanto acaba el último nodo largo del que
+depende, que es justo cuando le llegan los datos: lo observable (cuándo se escribe
+un indicador, cuándo se lee un control) es lo mismo que si cada nodo corriera por
+su cuenta, sin pagar una tarea por nodo. Cada clump es una función exportada
+(`c0`, `c1`…); los valores que cruzan de un clump a otro van por globales. El
+anfitrión (`nucleo/ejecutar.mjs`, `planificar`) lanza cada clump cuando han
+acabado aquellos de los que recibe algo; los largos, con `WebAssembly.promising`,
+y sus esperas son importaciones `Suspending`. Un VI sin nodos largos es un solo
+clump y corre de un tirón, sin JSPI.
+
+**Hecho:** Timing (Tick Count (ms), Wait (ms), Wait Until Next ms Multiple), el
+planificador, las escrituras en vivo (el worker las junta y las manda cuando el VI
+cede), Abort (con `terminate()` si en 500 ms no contesta), Latch When Released
+(la acción de fábrica de Stop, OK y Cancel, que ahora toman al ponerse), el modo
+Run en las dos ventanas y Ctrl+. Probado en `editor/test/ejecucion.test.mjs` y en
+el editor real, en Xvfb (`capturas-labview/run/telekino/`).
+
+**Para M4:** un bucle es un nodo largo; su cuerpo se emite en línea y llama a
+`ceder` al final de cada vuelta (con umbral de tiempo, para no suspender en cada
+una). Si su cuerpo tiene a su vez nodos largos independientes —dos Wait dentro
+del mismo While, que en LabVIEW se solapan—, el cuerpo se parte en clumps igual y
+la vuelta llama a una importación suspendible que los corre y espera a todos.
+Ctrl+M (alternar el modo Run sin ejecutar) queda sin hacer.
+
+### Consecuencias
+
+a. `nucleo/ejecutar.mjs` deja de ser «instanciar y llamar a `run` una vez»: pasa
+   a un anfitrión asíncrono con envoltorios `Suspending`/`promising`, un
+   planificador de tareas y un canal de mensajes con el panel (valores de
+   controles, valores de indicadores, reinicios de Latch, Abort).
+b. El compilador emite, por rama independiente, una función exportada, la llamada
+   a `ceder` en la vuelta de cada bucle (con umbral de tiempo) y `esperar` en Wait.
+   Los valores que cruzan entre ramas pasan por globales exportadas.
+c. El panel gana el **modo Run** y el comportamiento de los controles (acción
+   mecánica, Latch). El worker del editor se mantiene vivo entre Runs y se
+   reinicia sólo si Abort no consigue pararlo.
+d. Esta decisión no toca `.qvi`, el esquema, ni el formato: es sólo de ejecución.
+e. `nucleo/cli.mjs` y `npm test` lanzan Node con `--experimental-wasm-jspi`
+   mientras Node no la traiga estable. Un VI sin esperas corre también sin ella.
+
+### Spike que valida C antes de construir M4
+
+Un script de una tarde, sin tocar el compilador (módulos escritos a mano con el
+codificador de `nucleo/`):
+
+1. Un módulo con un While que cuenta, escribe el contador en un indicador cada
+   vuelta, llama a `ceder` y termina cuando `leer_bool(stop)` da verdadero.
+   Ejecutarlo en el worker del editor con `promising`, con la página pintando el
+   contador y un botón Stop que envía un mensaje. **Criterio:** el contador sube a
+   la vista a ≥ 30 Hz y Stop lo para en < 50 ms.
+2. Dos bucles independientes en dos funciones exportadas (uno con `esperar(100)`,
+   otro con `esperar(30)`), lanzadas con `Promise.all`: cada uno mantiene su
+   ritmo. **Criterio:** los periodos medidos están a ±15 % de los pedidos.
+3. Abort con el bucle sin ceder (`loop` vacío): `terminate()` lo corta y el
+   siguiente Run funciona. Y Abort sobre el que sí cede: la promesa se rechaza y
+   no queda estado sucio.
+4. Un Latch When Pressed simulado: dos clics entre cesiones cuentan como uno; un
+   clic entre cesiones no se pierde.
+5. Coste: 1 000 000 vueltas con `ceder` condicionado por tiempo frente a sin él.
+   **Criterio:** sobrecoste < 10 %.
+6. Con el módulo y un `esperar` que devuelva un `fetch` o un IPC al proceso
+   principal, comprobar que JSPI aguanta una espera real de hardware simulado.
+
+Si 1 y 2 salen, se acepta C. Si 5 sale mal o JSPI falla en el Electron fijado, se
+pasa a B reducido (ceder entre vueltas del bucle más externo de cada tarea).
+
+### Verificación
+
+| Qué | Mecanismo | Estado |
+|-----|-----------|--------|
+| JSPI disponible en el Electron del proyecto, página y worker | Experimento del 2026-10-01 (`Suspending`/`promising`, 42 devuelto, ≈ 2 µs por cesión) | **Verificado**; falta test en CI |
+| `SharedArrayBuffer` sólo con COOP/COEP | Mismo experimento | **Verificado** |
+| Ramas en paralelo, indicadores en vivo, esperas en cadena (spike, 2) | `ejecucion.test.mjs`, y en el editor en Xvfb: Wait 1000 y 2000 acaban a los 2 s | **Verificado** |
+| Abort sobre un VI que espera (spike, 3) | `ejecucion.test.mjs`: para a los 30 ms de un Wait de 2000 | **Verificado** |
+| Latch When Released | `ejecucion.test.mjs` y el Stop en el editor real | **Verificado** |
+| Un bucle que cede, su coste y Stop en marcha (spike, 1, 4 y 5) | Con los bucles, en M4 | **Pendiente** |

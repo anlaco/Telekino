@@ -238,15 +238,24 @@ Front Panel y Block Diagram son dos vistas del **mismo** VI, no dos documentos.
 > (capturado en LabVIEW 2026 Q3, 2026-10-01). Un indicador no tiene acción
 > mecánica: su fila sale desactivada.
 
-> **Provisional (2026-10-01).** En LabVIEW, en modo edición, pulsar un booleano
-> sólo lo selecciona; se cambia en modo Run (Ctrl+M) o con la herramienta de
-> operar. El editor aún no tiene modo Run, así que un clic sin arrastre sobre un
-> control booleano **cambia su valor** (el valor por defecto que se guarda) y
-> lo selecciona. De las seis acciones mecánicas sólo Switch When Pressed está
-> hecha; las demás se ven en gris. Lo que falta depende de decisiones que no
-> están escritas: el modo Run del panel, y cómo se ejecuta un VI mientras corre
-> (los Latch se reponen al leerse el control; los indicadores se actualizan en
-> vivo). Mientras tanto, OK, Cancel y Stop se comportan como un interruptor.
+> **Regla 40c — el clic en un booleano parado.** En modo edición, la
+> herramienta automática de LabVIEW **acciona** un booleano si se pulsa en su
+> cuerpo (un Push Button cambia a cada clic), **edita su texto** si se pulsa
+> sobre él (el «STOP» del Stop Button) y **lo selecciona** si se pulsa en su
+> borde. Comprobado en LabVIEW 2026 Q3 (`capturas-labview/run/e-stop.png`,
+> `e2-stop.png`, `e4.png`). El editor acciona con un clic sin arrastre y
+> selecciona; editar el texto del botón aún no está hecho.
+
+> **Regla 40d — modo Run.** Mientras el VI corre, las dos ventanas están en modo
+> Run: la flecha de Run va rellena, Abort se enciende, desaparecen las
+> herramientas de editar (fuente, alinear, distribuir, tamaño, orden) y el panel
+> pierde la rejilla. En el panel, un clic **acciona** los controles según su
+> acción mecánica y nada se mueve, se selecciona ni se borra; el diagrama no se
+> edita. Ctrl+R no hace nada mientras corre y Ctrl+. es Abort. Al acabar, vuelve
+> el modo edición. Comprobado en LabVIEW 2026 Q3 (`capturas-labview/run/r1.png`,
+> `r2.png`). Hechas Switch When Pressed y Latch When Released; las otras cuatro
+> acciones, en gris. Ctrl+M (modo Run sin ejecutar) y el menú de clic derecho en
+> modo Run, sin hacer.
 
 *(El acoplamiento entre los dos lienzos es del dominio, no deuda técnica: son una
 unidad 1:1. Lo que sí es deuda es cómo se implementaba —un modelo global mutado

@@ -36,19 +36,22 @@ Cuando quien desarrolla diga «sigue»:
 ## 2. Dónde estamos (2026-10-01)
 
 **El circuito completo funciona:** se construye un VI, se guarda en `.qvi`, se
-abre igual y Run lo compila a WebAssembly y enseña el resultado en el panel.
-152 tests en verde.
+abre igual y Run lo compila a WebAssembly y lo ejecuta **por flujo de datos, como
+LabVIEW** (DT-040): las ramas independientes corren a la vez, cada indicador se
+pinta cuando le llega el dato, Abort para en el acto y el panel pasa a modo Run.
+162 tests en verde.
 
 | Pieza | Estado |
 |-------|--------|
-| Ventanas del VI (Front Panel, Block Diagram) | Calcadas; menús: sólo File tiene contenido (Open, Save, Save As, Exit hechos). Barra: Run y Enter Text hechos |
-| Paleta Functions ▸ Programming | Numeric: 32 funciones puestas y cableables, más Conversion (13), Data Manipulation (9) y Math & Scientific Constants (17). Boolean: 16. Comparison: 16 de 29 (las doce comparaciones, Select, Max & Min, In Range and Coerce y Not A Number?), con sus menús; el resto, en gris. Las demás categorías, huecos |
+| Ventanas del VI (Front Panel, Block Diagram) | Calcadas; menús: sólo File tiene contenido (Open, Save, Save As, Exit hechos). Barra: Run, Abort y Enter Text hechos; en modo Run, la barra de LabVIEW (flecha rellena, sin herramientas de editar) |
+| Paleta Functions ▸ Programming | Numeric: 32 funciones puestas y cableables, más Conversion (13), Data Manipulation (9) y Math & Scientific Constants (17). Boolean: 16. Comparison: 16 de 29 (las doce comparaciones, Select, Max & Min, In Range and Coerce y Not A Number?), con sus menús; el resto, en gris. Timing: 3 de 15 (Tick Count (ms), Wait (ms), Wait Until Next ms Multiple). Las demás categorías, huecos |
 | Paleta Controls ▸ Modern | Numeric Control y Numeric Indicator hechos, y Boolean: 10 de sus 13 controles (Push Button, Round/Square LED, interruptores, deslizadores, OK, Cancel, Stop); Rocker, Vert Rocker y Radio Buttons, huecos. 19 controles de Numeric y 10 carpetas, huecos |
 | Edición del diagrama | Colocar, mover, cablear (también en rama desde otro cable), codos, selección, borrar, deshacer, constantes editables, Compound Arithmetic completo, View As Icon, etiquetas |
-| Edición del panel | Colocar controles, etiquetas en los dos lienzos, valor escrito y con las flechas, borrar sincronizado con el diagrama. Un clic cambia un booleano (provisional, ver M2); clic derecho sobre un booleano abre su menú, con Mechanical Action |
+| Edición del panel | Colocar controles, etiquetas en los dos lienzos, valor escrito y con las flechas, borrar sincronizado con el diagrama. Un clic en el cuerpo de un booleano lo acciona, como en LabVIEW (spec/05 regla 40c); clic derecho sobre un booleano abre su menú, con Mechanical Action. En modo Run sólo se accionan los controles |
 | Tipos | DBL, SGL, enteros de 8 a 64 bits con y sin signo, booleano (también en el panel: controles e indicadores), con coerción (DT-038) y el tipo lógico de Boolean; constantes, controles e indicadores cambian de representación con el menú Representation. Sin cadenas, arrays ni clusters en el compilador |
 | `.qvi` | Lectura y escritura con round-trip exacto (`nucleo/qvi.mjs`) |
-| Compilador | Numeric (con Conversion, Data Manipulation, constantes, Enum, Ring, Range Limits y Expression Node), Boolean y Comparison sobre escalares, controles e indicadores numéricos y booleanos (`nucleo/compilador.mjs`). `nucleo/cli.mjs run|wat|check` |
+| Compilador | Numeric (con Conversion, Data Manipulation, constantes, Enum, Ring, Range Limits y Expression Node), Boolean, Comparison y Timing sobre escalares, controles e indicadores numéricos y booleanos (`nucleo/compilador.mjs`). El diagrama se parte en clumps y corre por flujo de datos con JSPI (`nucleo/ejecutar.mjs`, DT-040). `nucleo/cli.mjs run|wat|check` |
+| Ejecución | Indicadores en vivo, ramas en paralelo, Abort (botón y Ctrl+.), Latch When Released (Stop, OK y Cancel) y modo Run en las dos ventanas. Sin bucles todavía: llegan en M4 |
 
 **Bloques del catálogo que el compilador aún no emite:** cadenas (`str-*`,
 `concat`, `str-length`, `to-string`), arrays (`arr-*`, `build-array`,
@@ -92,8 +95,8 @@ Orden de trabajo, que sustituye al de los módulos mientras dure:
    terminales en el diagrama, con la acción mecánica (M2).
 3. **Comparison** sobre números y booleanos (M5, sin cadenas todavía). *Hecho el 2026-10-01.*
 4. **Estructuras**: While Loop y For Loop con shift registers, y Case
-   Structure (M4). Pide antes la decisión escrita de cómo se ejecuta mientras
-   corre (indicadores vivos y Abort); la propone Opus.
+   Structure (M4). La decisión de cómo se ejecuta mientras corre ya está
+   tomada y hecha para lo que no son bucles (DT-040, 2026-10-01).
 5. **String y Array/Cluster** (M3 y M6), con la decisión técnica de WasmGC
    delante (Opus).
 
@@ -215,11 +218,12 @@ menús de clic derecho del panel y los 19 controles que faltan de Numeric.
   con «TF» (icono y compacto), cableable a las funciones de Boolean; `.qvi` con
   `style` y `mechanical-action`; el booleano viaja como i32 0/1 y Run enseña el
   LED encendido o apagado.
-- [ ] **Pendiente de decisión (no tomada):** el modo Run del panel (Ctrl+M: en
-  LabVIEW, en modo edición un clic sólo selecciona) y la semántica de los Latch
-  y de los indicadores vivos dependen de cómo se ejecuta un VI mientras corre
-  (M4). Mientras tanto, un clic sin arrastre cambia el valor de un booleano
-  (spec/05 regla 40b) y OK, Cancel y Stop se comportan como un interruptor.
+- [x] Modo Run del panel y Latch *(2026-10-01, DT-040)*. Comprobado en LabVIEW
+  que en modo edición un clic en el cuerpo de un booleano **sí** lo acciona (sobre
+  su texto lo edita y en su borde lo selecciona; spec/05 regla 40c), al
+  contrario de lo que se había apuntado. Latch When Released hecho: Stop, OK y
+  Cancel nacen con ella y vuelven solos a FALSE al leerse. Modo Run en las dos
+  ventanas (regla 40d). Sin hacer: Ctrl+M y las otras cuatro acciones.
 - [ ] Capturar el menú de Stop/OK/Cancel (lleva además *Release Text*), la
   etiqueta oculta de los Rocker y el menú del terminal de un indicador.
 - [x] Medida de los terminales del panel *(2026-10-01)*: a 1:1 el de icono
@@ -251,10 +255,13 @@ menús de clic derecho del panel y los 19 controles que faltan de Numeric.
   túneles y **shift registers**. Compilación con `block`/`loop`/`br_if`.
 - [ ] **Case Structure**: selector booleano, numérico y de cadena, marcos,
   túneles de salida.
-- [ ] **Ejecutar mientras corre**: indicadores que se actualizan dentro de un
-  bucle y el botón **Abort**. Pide una decisión escrita (cómo informa el worker
-  al panel sin congelarse, DT-027 era ficción). Se decide antes de los bucles
-  largos.
+- [~] **Ejecutar mientras corre**: indicadores que se actualizan dentro de un
+  bucle y el botón **Abort**. *(2026-10-01.)* Decidido y hecho fuera de los
+  bucles (DT-040): clumps por flujo de datos con JSPI, indicadores en vivo, ramas
+  en paralelo, Abort, Latch When Released y modo Run, medidos en LabVIEW
+  (`capturas-labview/run/`). **Falta**, con los bucles: que cada vuelta ceda
+  (con umbral de tiempo), que un túnel de salida dé su valor al acabar el bucle
+  y que dos esperas en el mismo cuerpo se solapen; Ctrl+M.
 - Event Structure, más tarde (con Dialog & User Interface).
 
 ### M5 — Comparison
@@ -292,8 +299,12 @@ menús de clic derecho del panel y los 19 controles que faltan de Numeric.
 
 ### M7 — Timing
 
-- [ ] Wait (ms), Wait Until Next ms Multiple, Tick Count, Get Date/Time. Esperar
+- [~] Wait (ms), Wait Until Next ms Multiple, Tick Count, Get Date/Time. Esperar
   sin congelar el worker: decisión escrita (Atomics.wait o JSPI, DT-039 d).
+  *(2026-10-01.)* Subpaleta capturada (15 elementos, 4 columnas) y hechos Tick
+  Count (ms), Wait (ms) y Wait Until Next ms Multiple, con JSPI (DT-040). El
+  resto espera al time stamp (`tipo-timestamp`), a las cadenas, a los clusters,
+  a los subVIs o a los Express VIs.
 
 ### M8 — Waveform y gráficas
 
@@ -329,3 +340,4 @@ de errores, las sondas y el resaltado de ejecución.
 - 2026-10-01 — M2, primer paso: Controls ▸ Modern ▸ Boolean capturada (13 elementos, 3 columnas, menús y las 6 acciones mecánicas), 10 controles hechos con su terminal «TF» verde, `bool-control` y `bool-indicator` compilados (i32 0/1) y `.qvi` con clase y acción mecánica. Sólo Switch When Pressed es elegible; modo Run del panel y Latch, pendientes de la decisión de ejecución (M4).
 - 2026-10-01 — M2: dibujos de los diez controles booleanos comparados con LabVIEW a 1:1 (apagados y encendidos) y corregidos; terminales del panel a 38 × 38 (icono) y 32 × 16 (compacto), con la etiqueta de un booleano a 4 px del dibujo. Sin resolver: la caja exacta de los toggles y la posición de sus etiquetas.
 - 2026-10-01 — M5: Functions ▸ Comparison capturada (29 elementos, ayuda contextual y cinco menús) y hecha sobre números y booleanos: 16 funciones puestas, cableables y compiladas, con el comportamiento medido en LabVIEW (NaN, coerción, FALSE < TRUE, Select, Max & Min, In Range and Coerce); el resto, en gris hasta las cadenas (M3), los arrays (M6) y los VIs maleables. Siguiente: M4, estructuras.
+- 2026-10-01 — Run como en LabVIEW (DT-040, decidida): circuitos construidos en LabVIEW (While con Stop y Wait, túnel de salida, dos Wait en paralelo; Abort; el clic en un booleano parado) y calcados. El compilador parte el diagrama en clumps y el anfitrión los corre por flujo de datos con JSPI: ramas en paralelo, indicadores en vivo, Abort en el acto, Latch When Released (y Stop, OK y Cancel nacen Latch), modo Run en las dos ventanas. Timing: Tick Count, Wait y Wait Until Next ms Multiple. Probado en el editor real en Xvfb. Siguiente: M4, con los bucles sobre este planificador.

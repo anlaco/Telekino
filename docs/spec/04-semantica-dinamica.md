@@ -16,6 +16,18 @@ si el catálogo le declara un valor por defecto y no tiene wire.
 
 De ahí sale todo lo demás: no hay orden de sentencias, sólo dependencias.
 
+Comprobado en LabVIEW 2026 Q3 (`capturas-labview/run/`, DT-040):
+
+> **Regla 11b.** Un indicador se escribe **cuando su terminal se ejecuta**, y el
+> panel lo enseña en ese momento, con el VI todavía corriendo; no al acabar.
+
+> **Regla 11c.** Un control se lee **cuando su terminal se ejecuta**. Uno sin
+> nada antes —fuera de un bucle— se lee al empezar el VI: cambiarlo después no
+> cuenta. Dentro de un bucle, se lee en cada vuelta.
+
+> **Regla 11d.** Un Run no borra los indicadores: conservan el valor del Run
+> anterior hasta que se les escribe otro.
+
 ## 2. El catálogo de bloques
 
 La autoridad es [`../schema/blocks.json`](../schema/blocks.json): 42 bloques
@@ -71,7 +83,12 @@ marcados como completados. Ver [`../whitelist.md`](../whitelist.md) §9.
 > ellos** no está especificado. Una implementación **PUEDE** ejecutarlos en
 > cualquier orden, y **PUEDE** cambiarlo entre ejecuciones o entre versiones.
 
-Es lo que hace LabVIEW, y es lo que permite optimizar y, en el futuro, paralelizar.
+Es lo que hace LabVIEW, y es lo que permite optimizar y paralelizar.
+
+> **Regla 12b.** Dos nodos sin dependencia de datos entre ellos **corren a la
+> vez** cuando alguno tarda: un Wait de 1000 ms y otro de 2000 ms en ramas
+> distintas acaban a 1 s y a 2 s, y el VI a los 2 s; un bucle sigue girando
+> mientras tanto. Lo que no depende de nada que tarde corre al empezar.
 
 > **Consecuencia verificable.** Como el orden no depende de la posición en el
 > lienzo, **mover un nodo no puede cambiar el resultado**. Junto con el invariante
@@ -85,8 +102,9 @@ marca `side-effect`: dos `display`, o dos escrituras a un instrumento, producen
 resultados distintos según el orden.
 
 > **Regla 13.** Para forzar un orden entre nodos con efecto lateral **DEBE**
-> usarse una dependencia de datos explícita. Telekino **NO** tiene estructura de
-> secuencia.
+> usarse una dependencia de datos explícita o, como en LabVIEW, una estructura
+> de secuencia (Flat o Stacked Sequence, M4). *(Enmendada el 2026-10-01: decía
+> que Telekino no tendría secuencias; LabVIEW las tiene y se calcan.)*
 
 Los bloques de hardware ya están diseñados para eso: `tcp-write` recibe
 `connection-in` y devuelve `connection-out` precisamente para poder encadenarse.
@@ -256,13 +274,18 @@ que no responde y mide la duración del peor frame de un bucle a 60 fps.
 ejecutada, y su solución propuesta se apoyaba en DT-027, que resultó ser
 ficción.)*
 
-> **Consecuencia que queda abierta.** Si un VI tiene dos While Loops y uno se
-> queda esperando en una lectura, el otro no progresa mientras tanto, porque
-> ambos se turnan en el mismo hilo trabajador. Es la misma limitación que tendría
-> LabVIEW con un solo hilo. Resolverlo exige o bien un hilo por bucle —con un
-> `Store` por hilo— o bien que los imports bloqueantes devuelvan el control en
-> vez de esperar. **Es diseño, va en `design/02-ejecucion.md`**, y ya no bloquea
-> la especificación.
+> **Resuelto por DT-040.** Si un VI tiene dos ramas y una se queda esperando,
+> la otra sigue: la espera es una importación que **suspende** su clump (JSPI) y
+> devuelve el control al anfitrión, que corre los demás. Es lo que pide la regla
+> 12b y lo que hace LabVIEW.
+
+> **Regla 20d.** Abort **DEBE** parar el VI en el acto, también a mitad de una
+> espera. Lo que ya se escribió en los indicadores se queda; lo que faltaba no se
+> escribe. Comprobado en LabVIEW 2026 Q3 (`capturas-labview/run/r3.png`).
+
+> **Regla 20e.** Un control con acción mecánica **Latch** vuelve solo a su valor
+> por defecto cuando el diagrama lo lee a TRUE. Stop, OK y Cancel nacen con Latch
+> When Released (`capturas-labview/run/r2.png`).
 
 ## 8. Errores
 
