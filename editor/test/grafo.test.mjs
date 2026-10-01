@@ -199,6 +199,30 @@ test("cada función de comparison se pone en el diagrama con sus terminales", ()
   assert.deepEqual([(ir[2] - ir[0]) / 1.5, (ir[3] - ir[1]) / 1.5], [30, 22]);
 });
 
+// Timing, capturada en LabVIEW 2026 Q3 (run/timing-nombres.png): los terminales
+// con los nombres de la ayuda contextual, y el nodo de 32 × 32 px (run/s15.png).
+test("cada función de timing se pone en el diagrama con sus terminales", () => {
+  const TIMING = "palette.functions.programming.timing";
+  const hechas = INV.hijos(TIMING).filter((e) => !esHueco(e) && e.bloque);
+  assert.deepEqual(hechas.map((e) => e.bloque), ["tick-count-ms", "wait-ms", "wait-until-next-ms-multiple"]);
+  for (const e of hechas) {
+    const { g, ids } = con(e.bloque);
+    const ts = terminales(g.nodos.find((n) => n.id === ids[0]), CTX);
+    const { in: ins, out: outs } = CAT.puertos(g.nodos[0]);
+    assert.deepEqual(ts.map((t) => t.puerto), [...ins, ...outs].map((p) => p.name), e.id);
+  }
+  for (const e of INV.hijos(TIMING).filter((x) => !x.id.endsWith(".thumbtack"))) assert.ok(G.FUNCIONES[ultimo(e.id)] && G.CAJAS[ultimo(e.id)], `${e.id}: sin glifo`);
+  const etiquetas = (b) => {
+    const p = CAT.puertos({ tipo: b });
+    return [...p.in, ...p.out].map((q) => q.label);
+  };
+  assert.deepEqual(etiquetas("tick-count-ms"), ["millisecond timer value"]);
+  assert.deepEqual(etiquetas("wait-ms"), ["milliseconds to wait", "millisecond timer value"]);
+  assert.deepEqual(etiquetas("wait-until-next-ms-multiple"), ["millisecond multiple", "millisecond timer value"]);
+  const k = G.CAJAS["wait-ms"];
+  assert.deepEqual([(k[2] - k[0]) / 1.5, (k[3] - k[1]) / 1.5], [32, 32]);
+});
+
 // Comparison sin cablear es DBL (terminales naranja); con un número, el tipo común
 // y la coerción; con booleanos, booleanos; booleano y número no se mezclan. Select
 // toma el tipo común de t y f (medido: U8 e I8 dan U8).

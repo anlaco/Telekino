@@ -104,6 +104,8 @@ svg { display: block; overflow: visible; }
     linear-gradient(90deg, #dadada 1px, transparent 1px);
   background-size: 12px 12px;
 }
+/* En modo Run el panel pierde la rejilla: gris liso (capturas-labview/run/r1.png). */
+.ejecutando .lienzo-front-panel { background-image: none; }
 .canalon { position: absolute; right: 0; background: var(--cromo); border-left: 1px solid #fcfcfc; }
 
 /* Barra de estado */

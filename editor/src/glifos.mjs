@@ -73,15 +73,6 @@ const flechaRun = poligono(
   1.4,
 );
 
-const octogono = (() => {
-  const puntos = [];
-  for (let i = 0; i < 8; i++) {
-    const a = (Math.PI * 2 * (i + 0.5)) / 8;
-    puntos.push([8 + 6.8 * Math.cos(a), 8 + 6.8 * Math.sin(a)]);
-  }
-  return puntos;
-})();
-
 const cajaPaso = (x0, y0, x1, y1) => caja(x0, y0, x1, y1, "#fff", 1.4);
 
 /** Glifos de la barra de un VI, por el último segmento de su id. */
@@ -92,8 +83,12 @@ export const BARRA = {
       arco(8, 8, 6.3, Math.PI * 0.08, Math.PI * 0.82, 1.7) +
       `<g transform="translate(4 4) scale(0.5)">${flechaRun}</g>`,
   ),
+  // Un semáforo rojo: anillo negro, anillo blanco y un rojo que oscurece hacia
+  // abajo, medido a 1:1 en capturas-labview/run/barra-run.png. Parado, se ve
+  // apagado (clase `desactivado`).
   "abort-execution": svg(
-    poligono(octogono, "#cd4640", "#781e1c", 1) + lleno(4.5, 7.1, 11.5, 8.9, "#fff"),
+    `<defs><linearGradient id="rojo-abort" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e08585"/><stop offset="0.5" stop-color="#b33636"/><stop offset="1" stop-color="#912a29"/></linearGradient></defs>` +
+      `<circle cx="8" cy="8" r="7" fill="#fff" stroke="${TINTA}" stroke-width="1"/><circle cx="8" cy="8" r="5.5" fill="url(#rojo-abort)"/>`,
   ),
   pause: svg(lleno(4, 3, 6.8, 13, TINTA, 0.5) + lleno(9.5, 3, 12.3, 13, TINTA, 0.5)),
   "highlight-execution": svg(
@@ -494,6 +489,15 @@ BARRA["run-roto"] = svg(
     poligono([[9, 2.2], [15, 8], [9, 13.8], [9.6, 10.6], [7.8, 8.3], [9.6, 5.8]], "#5a5a5a", TINTA, 1.1),
 );
 
+/**
+ * La flecha de Run mientras el VI corre: rellena de negro y con rayas detrás,
+ * medida a 1:1 en capturas-labview/run/barra-run.png. El dibujo es propio.
+ */
+BARRA["run-en-marcha"] = svg(
+  poligono([[5, 6], [9, 6], [9, 2], [15.5, 8.5], [9, 15], [9, 11], [5, 11]], TINTA, TINTA, 1) +
+    linea(1.5, 6, 1.5, 11, 1) + linea(3.5, 6, 3.5, 11, 1) + linea(5.5, 2, 5.5, 5, 1) + linea(7.5, 2, 7.5, 5, 1) + linea(5.5, 12, 5.5, 15, 1) + linea(7.5, 12, 7.5, 15, 1),
+);
+
 /** Enter Text: la marca que confirma lo que se escribe en el diagrama. */
 BARRA["enter-text"] = svg(`<polyline points="3,8.6 6.3,12.4 13.2,3.6" fill="none" stroke="${TINTA}" stroke-width="2.1" stroke-linejoin="miter"/>`);
 
@@ -858,6 +862,38 @@ Object.assign(FUNCIONES, {
   "is-value-changed": comparacion(texto48(19, 24.6, "Δ?", 11)),
 });
 Object.assign(CAJAS, { "comparison-express-vi": [4.5, 4.5, 43.5, 43.5], "assert-type": [4.5, 4.5, 43.5, 43.5], "is-value-changed": COMPARACION });
+
+// ——— La subpaleta Timing ———
+//
+// Medidas de capturas-labview/run/s15.png, en LabVIEW 2026 Q3 a escala 1:1: un
+// nodo de Timing es un cuadrado de 32 × 32 px (la rejilla entera de 48 × 48),
+// relleno #ffffcc con borde #4c4c3d. Los dibujos de dentro son propios: un
+// reloj, un reloj de pulsera y un metrónomo.
+
+const AMARILLO_TIEMPO = "#ffffcc";
+const BORDE_TIEMPO = "#4c4c3d";
+const TIEMPO = [0, 0, 48, 48];
+const cajaTiempo = (dentro) => svg48(caja(0.75, 0.75, 47.25, 47.25, AMARILLO_TIEMPO, 1.5, BORDE_TIEMPO) + dentro);
+const esfera = (cx, cy, r) =>
+  `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#fff" stroke="${TINTA}" stroke-width="2"/>` + linea(cx, cy, cx, cy - r * 0.7, 2) + linea(cx, cy, cx + r * 0.5, cy + r * 0.2, 2);
+
+Object.assign(FUNCIONES, {
+  "tick-count-ms": cajaTiempo(esfera(24, 24, 15)),
+  "wait-ms": cajaTiempo(lleno(18, 5, 30, 43, "#555", 2) + esfera(24, 24, 10)),
+  "wait-until-next-ms-multiple": cajaTiempo(
+    poligono([[14, 41], [34, 41], [28.5, 7], [19.5, 7]], "#fff", TINTA, 2) + linea(24, 36, 31, 12, 2) + lleno(27.5, 17, 33.5, 21, TINTA),
+  ),
+});
+// Lo que pide time stamps, cadenas, clusters, subVIs, VIs maleables o Express
+// VIs: en su sitio, en gris, con un rótulo corto.
+for (const [id, rotulo] of Object.entries({
+  "high-resolution-relative-seconds": "s.μs", "stall-data-flow": "stall", "get-date-time-string": "→abc", "get-date-time-in-seconds": "now",
+  "date-time-to-seconds": "→ts", "seconds-to-date-time": "ts→", "to-time-stamp": "#→ts", "time-delay": "delay", "elapsed-time": "Δt",
+  "notification-polling-wait": "poll", "format-date-time-string": "fmt", "time-stamp-constant": "12:00",
+})) FUNCIONES[id] = cajaTiempo(texto48(24, 24.5, rotulo, rotulo.length > 3 ? 10 : 13));
+for (const id of ["tick-count-ms", "wait-ms", "wait-until-next-ms-multiple", "high-resolution-relative-seconds", "stall-data-flow", "get-date-time-string",
+  "get-date-time-in-seconds", "date-time-to-seconds", "seconds-to-date-time", "to-time-stamp", "time-delay", "elapsed-time",
+  "notification-polling-wait", "format-date-time-string", "time-stamp-constant"]) CAJAS[id] = TIEMPO;
 
 // ——— Representation ———
 //

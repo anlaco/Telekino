@@ -100,11 +100,18 @@ const REJILLAS = {
   "palette.functions.programming.numeric.data-manipulation": { columnas: 4, celdas: {} },
   "palette.functions.programming.boolean": { columnas: 5, celdas: { "and-array-elements": [2, 0] } },
   "palette.functions.programming.comparison": { columnas: 3, celdas: {} },
+  "palette.functions.programming.timing": { columnas: 4, celdas: {} },
 };
 const REJILLA_POR_DEFECTO = { columnas: 6, celdas: {} };
 
 /** Elementos de la barra que LabVIEW alinea a la derecha. Es disposición. */
 const A_LA_DERECHA = ["save-version", "search", "nigel", "show-context-help-window"];
+/**
+ * Elementos de la barra que desaparecen mientras el VI corre: los de editar.
+ * Comprobado en LabVIEW 2026 Q3 (capturas-labview/run/r1.png): quedan Run, Run
+ * Continuously, Abort y Pause.
+ */
+const AL_EDITAR = ["text-settings", "align-objects", "distribute-objects", "resize-objects", "reorder", "clean-up-diagram"];
 /** Elementos de la barra que sólo aparecen mientras se escribe, a la izquierda de Run. */
 const AL_ESCRIBIR = ["enter-text"];
 /** De la paleta: lo que va en su barra de título o en su pie. */
@@ -168,6 +175,7 @@ export function disposicionBarra(inv, ventana) {
 function elementoBarra(inv, e, sitio, extra) {
   const n = ultimo(e.id);
   if (sitio.alEscribir && !extra.editandoTexto) sitio = { ...sitio, oculto: true };
+  if (extra.ejecutando && AL_EDITAR.includes(n)) sitio = { ...sitio, oculto: true };
   const pos = sitio.left !== undefined ? `left:${px(sitio.left)}` : `right:${px(sitio.right)}`;
   const ancho = sitio.ancho !== null ? `;width:${px(sitio.ancho)}` : "";
   const estilo = `style="${pos}${ancho}${sitio.oculto ? ";visibility:hidden" : ""}"`;
@@ -178,9 +186,11 @@ function elementoBarra(inv, e, sitio, extra) {
     return `<div class="${clases(inv, e.id, "caja-busqueda")}" ${id} ${estilo}><span class="selector">${G.SELECTOR}</span><span class="valor">${esc(rotulo(e))}</span><span class="lupa">${G.LUPA}</span></div>`;
   if (n === "save-version") return `<div class="${clases(inv, e.id, "texto-barra")}" ${id} ${estilo}>${esc(rotulo(e))}</div>`;
   if (G.BARRA[n]) {
-    const glifo = n === "run" && extra.runRoto ? G.BARRA["run-roto"] : G.BARRA[n];
+    const glifo = n === "run" && extra.ejecutando ? G.BARRA["run-en-marcha"] : n === "run" && extra.runRoto ? G.BARRA["run-roto"] : G.BARRA[n];
     const triangulo = G.CON_DESPLEGABLE.has(n) ? `<span class="triangulo">${G.TRIANGULO}</span>` : "";
-    return `<div class="${clases(inv, e.id, `boton${triangulo ? " con-desplegable" : ""}`)}" ${id} ${estilo}><span class="glifo">${glifo}</span>${triangulo}</div>`;
+    // Abort sólo se enciende mientras el VI corre (run/barra-run.png).
+    const apagado = n === "abort-execution" && !extra.ejecutando ? " desactivado" : "";
+    return `<div class="${clases(inv, e.id, `boton${triangulo ? " con-desplegable" : ""}${apagado}`)}" ${id} ${estilo}><span class="glifo">${glifo}</span>${triangulo}</div>`;
   }
   // Algo que el editor aún no sabe dibujar: su etiqueta, para que aparezca igual.
   return `<div class="${clases(inv, e.id, "texto-barra")}" ${id} ${estilo}>${esc(rotulo(e))}</div>`;
@@ -189,7 +199,8 @@ function elementoBarra(inv, e, sitio, extra) {
 /**
  * Pinta una ventana entera. `extra`: `lienzo`, lo que va dentro del lienzo (el
  * diagrama); `encima`, lo que va sobre todo (un menú de clic derecho);
- * `runRoto`, si el VI no se puede ejecutar, y `editandoTexto`.
+ * `runRoto`, si el VI no se puede ejecutar; `ejecutando`, si corre (modo Run), y
+ * `editandoTexto`.
  */
 export function ventana(inv, nombre, estado, extra = {}) {
   const { lienzo = "", encima = "" } = extra;
@@ -220,7 +231,7 @@ export function ventana(inv, nombre, estado, extra = {}) {
     ? `<div class="${clases(inv, instancia.id, "instancia")}" data-id="${esc(instancia.id)}" style="width:${px(M.anchoInstancia)}">${esc(rotulo(instancia))}</div>`
     : "";
 
-  return `<div class="ventana ventana-${nombre}" data-id="${pre}">
+  return `<div class="ventana ventana-${nombre}${extra.ejecutando ? " ejecutando" : ""}" data-id="${pre}">
   <div class="cabecera" style="height:${px(M.altoCabecera)}">
     <div class="menus" style="height:${px(M.altoMenus)};right:${px(zona)}">${menus}</div>
     <div class="surco" style="top:${px(M.altoMenus)};height:${px(M.altoSurco)};right:${px(zona)}"></div>

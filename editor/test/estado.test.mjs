@@ -174,6 +174,24 @@ test("la carpeta comparison abre su subpaleta", () => {
   assert.equal(huecos.length, 13, "lo que pide tipos que Telekino aún no tiene");
 });
 
+// run/timing-paleta.png, capturada en LabVIEW 2026 Q3: cuatro columnas y 15
+// elementos. Hechos los tres que miden el tiempo con el reloj de milisegundos.
+test("la carpeta timing abre su subpaleta", () => {
+  const id = "palette.functions.programming.timing";
+  const abierta = clic(conPaleta(), INV, id, AQUI);
+  assert.equal(abierta.abierta, null, "la carpeta está hecha: se abre, no se explica");
+  const { columnas, sitios } = celdasSubpaleta(INV, id);
+  assert.equal(columnas, 4);
+  assert.equal(sitios.length, 15);
+  const donde = Object.fromEntries(sitios.map((s) => [s.e.id.slice(id.length + 1), [s.fila, s.columna]]));
+  assert.deepEqual(donde["tick-count-ms"], [0, 0]);
+  assert.deepEqual(donde["wait-ms"], [0, 2]);
+  assert.deepEqual(donde["wait-until-next-ms-multiple"], [0, 3]);
+  assert.deepEqual(donde["time-stamp-constant"], [3, 2]);
+  const hechos = INV.hijos(id).filter((e) => !esHueco(e)).map((e) => e.id.slice(id.length + 1));
+  assert.deepEqual(hechos, ["tick-count-ms", "wait-ms", "wait-until-next-ms-multiple"]);
+});
+
 // front-panel/menu-file.png: el menú se abre bajo su título, que se resalta; sus
 // filas llevan el atajo en una segunda columna, y los huecos se explican.
 test("el menú file se abre bajo su título con sus atajos", async () => {

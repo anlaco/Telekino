@@ -127,10 +127,6 @@
       "desc": "Compilar un VI a WebAssembly y ejecutarlo desde el editor",
       "ref": "design/00-plan-provisional.md §7, fases R0 y R3"
     },
-    "detener-vi": {
-      "desc": "Detener un VI en ejecución, también dentro de una operación bloqueante",
-      "ref": "spec/04-semantica-dinamica.md, reglas 20 y 20b"
-    },
     "detener-entre-nodos": {
       "desc": "Detener la ejecución entre dos nodos, mostrar dónde se ha detenido y reanudarla"
     },
@@ -242,6 +238,10 @@
     "vis-maleables": {
       "desc": "Los VIs maleables (.vim) y la estructura Type Specialization, que adaptan el código al tipo cableado",
       "ref": "sin decidir: no hay plan"
+    },
+    "tipo-timestamp": {
+      "desc": "El tipo time stamp de LabVIEW (128 bits: segundos desde 1904 y fracción), con sus controles, constantes y conversiones",
+      "ref": "design/plan-labview.md, M7"
     }
   },
 
@@ -833,10 +833,9 @@
     {
       "id": "window.front-panel.toolbar.abort-execution",
       "etiqueta": "Abort Execution",
-      "estado": "todo",
-      "labview": "Detiene en el acto el VI de nivel superior, sin terminar la iteración en curso.",
-      "necesita": "detener-vi",
-      "captura": "front-panel/vi-nuevo.png"
+      "estado": "built",
+      "prueba": "editor/test/vista.test.mjs::en_modo_run_la_barra_enciende_abort_y_esconde_las_herramientas_de_editar",
+      "captura": "run/barra-run.png"
     },
     {
       "id": "window.front-panel.toolbar.pause",
@@ -1228,10 +1227,9 @@
     {
       "id": "window.block-diagram.toolbar.abort-execution",
       "etiqueta": "Abort Execution",
-      "estado": "todo",
-      "labview": "Detiene en el acto el VI de nivel superior, sin terminar la iteración en curso.",
-      "necesita": "detener-vi",
-      "captura": "block-diagram/vi-nuevo.png"
+      "estado": "built",
+      "prueba": "editor/test/vista.test.mjs::en_modo_run_la_barra_enciende_abort_y_esconde_las_herramientas_de_editar",
+      "captura": "run/barra-run.png"
     },
     {
       "id": "window.block-diagram.toolbar.pause",
@@ -2644,10 +2642,137 @@
     {
       "id": "palette.functions.programming.timing",
       "etiqueta": "Timing",
+      "estado": "built",
+      "prueba": "editor/test/estado.test.mjs::la_carpeta_timing_abre_su_subpaleta",
+      "captura": "run/timing-paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.timing.thumbtack",
+      "etiqueta": "Thumbtack",
       "estado": "todo",
-      "labview": "Controlar la velocidad de ejecución y leer la fecha y la hora.",
-      "necesita": "bloques",
-      "captura": "paletas/functions-programming.png"
+      "labview": "Fija la subpaleta: deja de ser temporal y pasa a ser una ventana que recuerda su posición y su tamaño.",
+      "necesita": "paletas-fijas",
+      "captura": "run/timing-paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.timing.tick-count-ms",
+      "etiqueta": "Tick Count (ms)",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada_función_de_timing_se_pone_en_el_diagrama_con_sus_terminales",
+      "bloque": "tick-count-ms",
+      "captura": "run/timing-paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.timing.high-resolution-relative-seconds",
+      "etiqueta": "High Resolution Relative Seconds.vi",
+      "estado": "todo",
+      "labview": "Segundos relativos con la mayor resolución del reloj del sistema. Es un VI.",
+      "necesita": "sub-vis",
+      "captura": "run/timing-paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.timing.wait-ms",
+      "etiqueta": "Wait (ms)",
+      "estado": "built",
+      "prueba": "editor/test/ejecucion.test.mjs::las_ramas_independientes_corren_a_la_vez_y_cada_indicador_se_escribe_cuando_le_llega_el_dato",
+      "bloque": "wait-ms",
+      "captura": "run/timing-paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.timing.wait-until-next-ms-multiple",
+      "etiqueta": "Wait Until Next ms Multiple",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada_función_de_timing_se_pone_en_el_diagrama_con_sus_terminales",
+      "bloque": "wait-until-next-ms-multiple",
+      "captura": "run/timing-paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.timing.stall-data-flow",
+      "etiqueta": "Stall Data Flow.vim",
+      "estado": "todo",
+      "labview": "Retiene un dato el tiempo pedido antes de dejarlo pasar. Es un VI maleable.",
+      "necesita": "vis-maleables",
+      "captura": "run/timing-paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.timing.get-date-time-string",
+      "etiqueta": "Get Date/Time String",
+      "estado": "todo",
+      "labview": "La fecha y la hora de un time stamp como cadenas.",
+      "necesita": "tipo-cadena",
+      "captura": "run/timing-paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.timing.get-date-time-in-seconds",
+      "etiqueta": "Get Date/Time In Seconds",
+      "estado": "todo",
+      "labview": "La hora actual como time stamp.",
+      "necesita": "tipo-timestamp",
+      "captura": "run/timing-paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.timing.date-time-to-seconds",
+      "etiqueta": "Date/Time To Seconds",
+      "estado": "todo",
+      "labview": "Un cluster de fecha y hora a time stamp.",
+      "necesita": "tipo-cluster",
+      "captura": "run/timing-paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.timing.seconds-to-date-time",
+      "etiqueta": "Seconds To Date/Time",
+      "estado": "todo",
+      "labview": "Un time stamp a un cluster de fecha y hora.",
+      "necesita": "tipo-cluster",
+      "captura": "run/timing-paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.timing.to-time-stamp",
+      "etiqueta": "To Time Stamp",
+      "estado": "todo",
+      "labview": "Un número de segundos a time stamp.",
+      "necesita": "tipo-timestamp",
+      "captura": "run/timing-paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.timing.time-delay",
+      "etiqueta": "Time Delay",
+      "estado": "todo",
+      "labview": "Espera los segundos pedidos. Es un Express VI.",
+      "necesita": "express-vis",
+      "captura": "run/timing-paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.timing.elapsed-time",
+      "etiqueta": "Elapsed Time",
+      "estado": "todo",
+      "labview": "El tiempo pasado desde una hora de inicio. Es un Express VI.",
+      "necesita": "express-vis",
+      "captura": "run/timing-paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.timing.notification-polling-wait",
+      "etiqueta": "Notification Polling Wait.vi",
+      "estado": "todo",
+      "labview": "Espera sondeando notificaciones. Es un VI.",
+      "necesita": "sub-vis",
+      "captura": "run/timing-paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.timing.format-date-time-string",
+      "etiqueta": "Format Date/Time String",
+      "estado": "todo",
+      "labview": "Un time stamp como cadena, con un formato.",
+      "necesita": "tipo-cadena",
+      "captura": "run/timing-paleta.png"
+    },
+    {
+      "id": "palette.functions.programming.timing.time-stamp-constant",
+      "etiqueta": "Time Stamp Constant",
+      "estado": "todo",
+      "labview": "Una constante de tipo time stamp.",
+      "necesita": "tipo-timestamp",
+      "captura": "run/timing-paleta.png"
     },
     {
       "id": "palette.functions.programming.dialog-and-user-interface",
@@ -5049,9 +5174,8 @@
     {
       "id": "context.boolean-control.mechanical-action.latch-when-released",
       "etiqueta": "Latch When Released",
-      "estado": "todo",
-      "labview": "El valor cambia al soltar y se queda hasta que el VI lo lee; entonces vuelve solo.",
-      "necesita": "acciones-mecanicas",
+      "estado": "built",
+      "prueba": "editor/test/ejecucion.test.mjs::un_control_latch_vuelve_a_false_cuando_el_diagrama_lo_lee_y_uno_switch_no",
       "captura": "front-panel/boolean-menu-control.png"
     },
     {

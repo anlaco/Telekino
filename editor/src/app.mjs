@@ -140,33 +140,116 @@ async function abrirVI() {
 // ——— Run ———
 //
 // Run compila el VI a WebAssembly (nucleo/compilador.mjs) y lo ejecuta en un
-// worker (ejecutor.mjs) con el valor de los controles; lo que escribe en los
-// indicadores se enseña en el panel. Con la flecha rota, dice por qué, como la
-// lista de errores de LabVIEW.
+// worker (ejecutor.mjs) por flujo de datos (DT-040). Mientras corre, las dos
+// ventanas están en modo Run, como en LabVIEW (capturas-labview/run/): la
+// flecha va rellena, Abort se enciende, las herramientas de editar
+// desaparecen, el panel pierde la rejilla y el diagrama no se edita. Los
+// indicadores se pintan según les llega el dato; los controles se pueden
+// accionar y el worker lee su valor nuevo; un Latch leído vuelve solo a FALSE.
+// Con la flecha rota, Run dice por qué, como la lista de errores de LabVIEW.
 
 let trabajador = null;
+/** El VI corre (en cualquiera de las dos ventanas): las dos están en modo Run. */
+let ejecutando = false;
+/** Esta ventana lanzó el Run: el worker es suyo. */
+let lanzado = false;
+/** El valor de cada control que ya sabe el worker, para mandarle sólo lo que cambie. */
+let vistos = {};
+let plazoAbort = null;
 
-/** Lo que llega a los indicadores tras un Run: se enseña en el panel, no cambia el VI. */
+/** Lo que llega a los indicadores: se enseña en el panel, no cambia el VI. */
 function mostrarValores(valores) {
   pan = { ...pan, valores: { ...(pan.valores ?? {}), ...valores } };
   pintar();
 }
 
+const esControl = (n) => n.tipo === "control" || n.tipo === "bool-control";
+const valoresDeControles = (g) => Object.fromEntries(g.nodos.filter(esControl).map((n) => [n.id, n.config?.value ?? 0]));
+
+/** Las dos ventanas entran en modo Run o salen de él. */
+function modoRun(si) {
+  ejecutando = si;
+  vistos = si ? valoresDeControles(grafo()) : {};
+  if (si) {
+    // Lo que estuviera a medias se deja: en modo Run no se edita.
+    estado = { ...estado, paleta: null, abierta: null, menuBarra: null };
+    dia = { ...dia, accion: null, menu: null, edicion: null, seleccion: [] };
+    pan = { ...pan, accion: null, menu: null, seleccion: [] };
+  }
+  pintar();
+}
+
+/** Un control cambiado mientras corre: el worker lo lee en la siguiente lectura. */
+function mandarControles(g) {
+  if (!ejecutando) return;
+  for (const [nodo, valor] of Object.entries(valoresDeControles(g))) {
+    if (vistos[nodo] === valor) continue;
+    vistos[nodo] = valor;
+    if (lanzado) trabajador.postMessage({ orden: "control", nodo, valor });
+    else canal.postMessage({ control: { nodo, valor } });
+  }
+}
+
+/** Un Latch leído vuelve a FALSE en las dos ventanas, sin que cuente como edición. */
+function soltarLatch(nodo) {
+  vistos[nodo] = false;
+  if (conDiagrama) dia = { ...dia, g: Gr.fijarValor(dia.g, nodo, false) };
+  else pan = { ...pan, g: Gr.fijarValor(pan.g, nodo, false) };
+  pintar();
+}
+
+function alMensaje(data) {
+  if (data.escritos) {
+    mostrarValores(data.escritos);
+    canal.postMessage({ valores: data.escritos });
+  }
+  if (data.soltar) {
+    soltarLatch(data.soltar);
+    canal.postMessage({ soltar: data.soltar });
+  }
+  if (data.fin) acabar(data);
+}
+
+/** El VI ha acabado, solo, con un error o abortado: las dos ventanas vuelven a editar. */
+function acabar(data) {
+  clearTimeout(plazoAbort);
+  lanzado = false;
+  canal.postMessage({ ejecutando: false });
+  modoRun(false);
+  if (data.error) window.telekino?.avisar("El VI se detuvo con un error.", data.error);
+}
+
 async function ejecutarVI() {
+  // Run con el VI corriendo no hace nada, como en LabVIEW.
+  if (ejecutando) return;
   confirmarEscritura();
   const g = grafo();
   const c = compilar(g, cat);
   if (c.errores) return window.telekino?.avisar("El VI no se puede ejecutar.", c.errores.map((e) => e.motivo).join("\n"));
-  const porId = new Map(g.nodos.map((n) => [n.id, n]));
-  const valores = Object.fromEntries(c.controles.map((k) => [k.nodo, porId.get(k.nodo).config?.value ?? 0]));
-  trabajador ??= new Worker(new URL("./ejecutor.mjs", import.meta.url), { type: "module" });
-  const r = await new Promise((listo) => {
-    trabajador.onmessage = ({ data }) => listo(data);
-    trabajador.postMessage({ compilado: { bytes: c.bytes, controles: c.controles, indicadores: c.indicadores }, valores });
-  });
-  if (r.error) return window.telekino?.avisar("El VI se detuvo con un error.", r.error);
-  mostrarValores(r.escritos);
-  canal.postMessage({ valores: r.escritos });
+  if (!trabajador) {
+    trabajador = new Worker(new URL("./ejecutor.mjs", import.meta.url), { type: "module" });
+    trabajador.onmessage = ({ data }) => alMensaje(data);
+  }
+  lanzado = true;
+  canal.postMessage({ ejecutando: true });
+  modoRun(true);
+  trabajador.postMessage({ orden: "run", compilado: { bytes: c.bytes, controles: c.controles, indicadores: c.indicadores, clumps: c.clumps }, valores: valoresDeControles(g) });
+}
+
+/**
+ * Abort: el VI para en el acto, aunque esté esperando. Si en medio segundo el
+ * worker no contesta —un cálculo que no cede—, se termina el worker entero.
+ */
+function abortar() {
+  if (!ejecutando) return;
+  if (!lanzado) return canal.postMessage({ abortar: true });
+  trabajador.postMessage({ orden: "abort" });
+  clearTimeout(plazoAbort);
+  plazoAbort = setTimeout(() => {
+    trabajador.terminate();
+    trabajador = null;
+    acabar({ abortado: true });
+  }, 500);
 }
 
 /** Las órdenes hechas del menú File, por el último segmento de su id. */
@@ -177,6 +260,14 @@ canal.onmessage = ({ data }) => {
   if (data.pide) return canal.postMessage({ g: grafo() });
   // Lo que ya se tiene no es un paso nuevo: la respuesta a una ventana recién abierta, por ejemplo.
   if (data.valores) return mostrarValores(data.valores);
+  if ("ejecutando" in data) return modoRun(data.ejecutando);
+  if (data.soltar) return soltarLatch(data.soltar);
+  if (data.control) {
+    if (lanzado) trabajador.postMessage({ orden: "control", ...data.control });
+    vistos[data.control.nodo] = data.control.valor;
+    return;
+  }
+  if (data.abortar) return abortar();
   if (data.nuevo) return cargar(data.g);
   if (!data.g || JSON.stringify(data.g) === JSON.stringify(grafo())) return;
   publicado = data.g;
@@ -205,7 +296,7 @@ function dentro(el, max) {
 
 function pintar() {
   const resueltos = Gr.tipos(grafo(), cat);
-  const extra = { runRoto: !Gr.ejecutable(grafo(), cat, resueltos) };
+  const extra = { runRoto: !Gr.ejecutable(grafo(), cat, resueltos), ejecutando };
   if (conDiagrama) {
     extra.lienzo = D.contenido(dia, ctx, resueltos);
     extra.encima = dia.menu ? D.menuContextual(inv, dia.menu, ED.marcados(dia), medirMenu) : "";
@@ -250,6 +341,7 @@ function cambiarPanel(nuevo) {
   if (nuevo === pan) return;
   pan = nuevo;
   if (!pan.accion && !pan.edicion) quieto(pan.g);
+  mandarControles(pan.g);
   pintar();
 }
 
@@ -321,6 +413,7 @@ addEventListener("mousedown", (ev) => {
   // Con un menú de la barra abierto, pulsar fuera de él y de los títulos lo cierra.
   if (estado.menuBarra && !ev.target.closest(".menu-contextual, .menu")) return cambiar({ ...estado, menuBarra: null });
   if (estado.menuBarra) return;
+  if (ejecutando) return pulsarEnRun(ev);
   if (dia.menu) {
     if (ev.target.closest(".menu-contextual")) return;
     return cambiarDiagrama({ ...dia, menu: null });
@@ -367,6 +460,50 @@ addEventListener("mousedown", (ev) => {
   if (id && (D.CONSTANTES[dia.g.nodos.find((n) => n.id === id)?.tipo]?.editable || dia.g.nodos.find((n) => n.id === id)?.tipo === "expression-node")) return cambiarDiagrama(ED.editar(dia, ctx, id));
   cambiarDiagrama(ED.pulsar(dia, ctx, sobreDiagrama, punto(ev), ev.shiftKey));
 });
+
+// ——— Accionar el panel en modo Run ———
+//
+// Mientras el VI corre, un clic acciona el control: nada se mueve, se
+// selecciona ni se borra, y el diagrama no se edita. Un booleano cambia según
+// su acción mecánica: los «When Pressed» al pulsar, los «When Released» al
+// soltar; un Switch alterna y un Latch pasa a TRUE hasta que el diagrama lo lee.
+// Un numérico se escribe en su casilla o con sus flechas, como parado.
+
+/** El booleano pulsado, para cambiarlo al soltar si su acción es «When Released». */
+let pulsado = null;
+
+function pulsarEnRun(ev) {
+  if (!conPanel) return;
+  const sobre = objetivoPanel(ev.target);
+  if (!sobre) {
+    if (pan.edicion) cambiarPanel(P.confirmar(pan));
+    return;
+  }
+  ev.preventDefault();
+  const n = pan.g.nodos.find((k) => k.id === sobre.id);
+  if ((sobre.tipo === "casilla" || sobre.tipo === "paso") && n?.tipo === "control") return cambiarPanel(P.pulsar(pan, ctx, sobre, punto(ev), false));
+  if (sobre.tipo !== "objeto" || n?.tipo !== "bool-control") return;
+  pulsado = { id: n.id, antes: !!n.config?.value };
+  accionar(n, "pulsar");
+}
+
+function soltarEnRun() {
+  const p = pulsado;
+  pulsado = null;
+  const n = p && pan.g.nodos.find((k) => k.id === p.id);
+  if (n) accionar(n, "soltar", p.antes);
+}
+
+function accionar(n, cuando, antes) {
+  const accion = n.config?.mechanical ?? P.estiloDe(n.tipo, n.config)?.mecanica ?? "switch-when-pressed";
+  const [modo, , momento] = accion.split("-"); // switch|latch, when|until, pressed|released
+  const v = !!n.config?.value;
+  let nuevo = v;
+  if (momento === "pressed" && cuando === "pulsar") nuevo = modo === "latch" ? true : !v;
+  else if (accion.includes("when-released") && cuando === "soltar") nuevo = modo === "latch" ? true : !v;
+  else if (accion.includes("until-released")) nuevo = cuando === "pulsar" ? !v : antes;
+  if (nuevo !== v) cambiarPanel({ ...pan, g: Gr.fijarValor(pan.g, n.id, nuevo) });
+}
 
 /** Pulsar en el panel: como en el diagrama, un doble clic en una etiqueta escribe en ella. */
 function pulsarPanel(ev) {
@@ -415,6 +552,7 @@ addEventListener("mousemove", (ev) => {
 
 addEventListener("mouseup", (ev) => {
   if (ev.button !== 0) return;
+  if (pulsado) return soltarEnRun();
   if (conPanel && pan.accion) return cambiarPanel(P.soltar(pan, ctx, objetivoPanel(document.elementFromPoint(ev.clientX, ev.clientY)), punto(ev)));
   if (!conDiagrama || !dia.accion) return;
   cambiarDiagrama(ED.soltar(dia, ctx, objetivo(document.elementFromPoint(ev.clientX, ev.clientY)), punto(ev)));
@@ -453,12 +591,15 @@ addEventListener("click", (ev) => {
   if (!el || inerte(el)) return;
   // La flecha de Run, hecha: ejecuta el VI; rota, dice por qué no se puede.
   if (el.dataset.id === `${prefijo}.toolbar.run` && !esHueco(inv.resolver(el.dataset.id))) return ejecutarVI();
+  if (el.dataset.id === `${prefijo}.toolbar.abort-execution`) return abortar();
   const donde = abreSubpaleta(el) ? V.anclaSubpaleta(el.getBoundingClientRect()) : el.classList.contains("menu") ? anclaMenu(el) : ancla(el);
   cambiar(E.clic(estado, inv, el.dataset.id, donde, nivelDe(el)));
 });
 
 addEventListener("contextmenu", (ev) => {
   ev.preventDefault();
+  // En modo Run, LabVIEW da otro menú (el de ejecución), sin capturar todavía.
+  if (ejecutando) return;
   if (!ev.target.closest(".lienzo")) return;
   // En el panel, la paleta sale sobre el fondo y, sobre un control booleano,
   // su menú. El de los numéricos aún no está capturado: sobre ellos, el clic
@@ -500,10 +641,14 @@ addEventListener("keydown", (ev) => {
       ev.preventDefault();
       return ORDENES_MENU[orden]();
     }
-    // Ctrl+R: Run, el atajo de LabVIEW.
+    // Ctrl+R: Run, y Ctrl+.: Abort, los atajos de LabVIEW.
     if (ev.key.toLowerCase() === "r") {
       ev.preventDefault();
       return ejecutarVI();
+    }
+    if (ev.key === ".") {
+      ev.preventDefault();
+      return abortar();
     }
   }
   if (conDiagrama && dia.edicion && !ctrl) {
@@ -519,6 +664,8 @@ addEventListener("keydown", (ev) => {
     if (ev.key === "Escape") return cambiarPanel(P.escape(pan));
     return cambiarPanel(P.teclear(pan, ev.key));
   }
+  // En modo Run no se edita: ni borrar, ni mover con las flechas, ni deshacer.
+  if (ejecutando) return;
   if (ev.key === "Escape") {
     if (estado.paleta || estado.abierta || estado.menuBarra) return cambiar(E.escape(estado));
     return conDiagrama ? cambiarDiagrama(ED.escape(dia)) : cambiarPanel(P.escape(pan));

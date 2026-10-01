@@ -321,8 +321,9 @@ test("el menú de un control booleano cambia su acción mecánica", () => {
   assert.match(rejilla, /menu-contextual rejilla" data-menu="context\.boolean-control\.mechanical-action"/);
   const celdas = [...rejilla.matchAll(/class="item-menu celda-rep([^"]*)" data-id="context\.boolean-control\.mechanical-action\.([\w-]+)"/g)];
   assert.deepEqual(celdas.map((c) => c[2]), ["switch-when-pressed", "switch-when-released", "switch-until-released", "latch-when-pressed", "latch-when-released", "latch-until-released"], "el orden de LabVIEW");
-  assert.deepEqual(celdas.filter((c) => c[1].includes("hueco")).map((c) => c[2]), celdas.slice(1).map((c) => c[2]), "las otras cinco, en gris");
-  assert.deepEqual(celdas.filter((c) => c[1].includes("marcado")).map((c) => c[2]), ["latch-when-released"], "la actual lleva el marco, aunque aún no se pueda elegir");
+  // Hechas: Switch When Pressed y Latch When Released, la del Stop (DT-040).
+  assert.deepEqual(celdas.filter((c) => c[1].includes("hueco")).map((c) => c[2]), ["switch-when-released", "switch-until-released", "latch-when-pressed", "latch-until-released"], "las otras cuatro, en gris");
+  assert.deepEqual(celdas.filter((c) => c[1].includes("marcado")).map((c) => c[2]), ["latch-when-released"], "la actual lleva el marco");
   assert.equal(rejilla.slice(rejilla.indexOf("menu-contextual rejilla")).match(/<svg/g).length, 6, "un icono por celda");
 
   // Elegir la hecha cambia la acción mecánica del control.

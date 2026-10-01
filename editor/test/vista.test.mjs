@@ -145,3 +145,18 @@ test("al pasar por un icono de la subpaleta sale su nombre", () => {
   assert.match(html, /data-id="palette\.functions\.programming\.numeric\.compound-arithmetic"[^>]*><div class="marco marco-funcion">/);
   assert.doesNotMatch(subpaletas(INV, conNumeric()), /nombre-sobre/);
 });
+
+// capturas-labview/run/r1.png y barra-run.png: mientras el VI corre, la flecha
+// de Run va rellena, Abort se enciende, desaparecen las herramientas de editar
+// y el panel pierde la rejilla. Parado, Abort está apagado.
+test("en modo run la barra enciende abort y esconde las herramientas de editar", () => {
+  const boton = (html, n) => html.match(new RegExp(`<div class="([^"]*)" data-id="window\\.front-panel\\.toolbar\\.${n}" style="([^"]*)"`));
+  const parado = ventana(INV, "front-panel", inicial());
+  const corriendo = ventana(INV, "front-panel", inicial(), { ejecutando: true });
+  assert.match(boton(parado, "abort-execution")[1], /desactivado/);
+  assert.doesNotMatch(boton(corriendo, "abort-execution")[1], /desactivado|hueco/);
+  assert.doesNotMatch(boton(parado, "text-settings")[2], /hidden/);
+  for (const n of ["text-settings", "align-objects", "distribute-objects", "resize-objects", "reorder"]) assert.match(boton(corriendo, n)[2], /visibility:hidden/, n);
+  for (const n of ["run", "run-continuously", "pause"]) assert.doesNotMatch(boton(corriendo, n)[2], /hidden/, n);
+  assert.match(corriendo, /class="ventana ventana-front-panel ejecutando"/);
+});
