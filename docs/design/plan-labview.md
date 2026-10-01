@@ -39,27 +39,28 @@ Cuando quien desarrolla diga «sigue»:
 abre igual y Run lo compila a WebAssembly y lo ejecuta **por flujo de datos, como
 LabVIEW** (DT-040): las ramas independientes corren a la vez, cada indicador se
 pinta cuando le llega el dato, Abort para en el acto y el panel pasa a modo Run.
-162 tests en verde.
+Desde el 2026-10-01 también **con bucles**: el While y el For se colocan, se
+estiran y se cablean en el diagrama, y el compilador los corre (DT-041).
+188 tests en verde.
 
 | Pieza | Estado |
 |-------|--------|
 | Ventanas del VI (Front Panel, Block Diagram) | Calcadas; menús: sólo File tiene contenido (Open, Save, Save As, Exit hechos). Barra: Run, Abort y Enter Text hechos; en modo Run, la barra de LabVIEW (flecha rellena, sin herramientas de editar) |
-| Paleta Functions ▸ Programming | Numeric: 32 funciones puestas y cableables, más Conversion (13), Data Manipulation (9) y Math & Scientific Constants (17). Boolean: 16. Comparison: 16 de 29 (las doce comparaciones, Select, Max & Min, In Range and Coerce y Not A Number?), con sus menús; el resto, en gris. Timing: 3 de 15 (Tick Count (ms), Wait (ms), Wait Until Next ms Multiple). Las demás categorías, huecos |
+| Paleta Functions ▸ Programming | Numeric: 32 funciones puestas y cableables, más Conversion (13), Data Manipulation (9) y Math & Scientific Constants (17). Boolean: 16. Comparison: 16 de 29 (las doce comparaciones, Select, Max & Min, In Range and Coerce y Not A Number?), con sus menús; el resto, en gris. Timing: 3 de 15 (Tick Count (ms), Wait (ms), Wait Until Next ms Multiple). Structures: 2 de 16 (For Loop y While Loop), con sus 14 huecos en su sitio. Las demás categorías, huecos |
 | Paleta Controls ▸ Modern | Numeric Control y Numeric Indicator hechos, y Boolean: 10 de sus 13 controles (Push Button, Round/Square LED, interruptores, deslizadores, OK, Cancel, Stop); Rocker, Vert Rocker y Radio Buttons, huecos. 19 controles de Numeric y 10 carpetas, huecos |
-| Edición del diagrama | Colocar, mover, cablear (también en rama desde otro cable), codos, selección, borrar, deshacer, constantes editables, Compound Arithmetic completo, View As Icon, etiquetas |
+| Edición del diagrama | Colocar, mover, cablear (también en rama desde otro cable), codos, selección, borrar, deshacer, constantes editables, Compound Arithmetic completo, View As Icon, etiquetas. **Estructuras** (M4, spec/05 regla 40e): While Loop y For Loop colocados con dos clics o arrastrando un rectángulo, dibujados a 1:1 con sus terminales «i», condición y «N», túneles y shift registers pegados al borde; se mueven con lo de dentro, se estiran por sus ocho asas, un nodo soltado dentro o fuera entra o sale, un cable de un ámbito a otro crea sus túneles, y sus menús (Add Shift Register, Stop if True y Continue if True) |
 | Edición del panel | Colocar controles, etiquetas en los dos lienzos, valor escrito y con las flechas, borrar sincronizado con el diagrama. Un clic en el cuerpo de un booleano lo acciona, como en LabVIEW (spec/05 regla 40c); clic derecho sobre un booleano abre su menú, con Mechanical Action. En modo Run sólo se accionan los controles |
 | Tipos | DBL, SGL, enteros de 8 a 64 bits con y sin signo, booleano (también en el panel: controles e indicadores), con coerción (DT-038) y el tipo lógico de Boolean; constantes, controles e indicadores cambian de representación con el menú Representation. Sin cadenas, arrays ni clusters en el compilador |
 | `.qvi` | Lectura y escritura con round-trip exacto (`nucleo/qvi.mjs`) |
 | Compilador | Numeric (con Conversion, Data Manipulation, constantes, Enum, Ring, Range Limits y Expression Node), Boolean, Comparison y Timing sobre escalares, controles e indicadores numéricos y booleanos (`nucleo/compilador.mjs`). El diagrama se parte en clumps y corre por flujo de datos con JSPI (`nucleo/ejecutar.mjs`, DT-040). `nucleo/cli.mjs run|wat|check` |
-| Ejecución | Indicadores en vivo, ramas en paralelo, Abort (botón y Ctrl+.), Latch When Released (Stop, OK y Cancel) y modo Run en las dos ventanas. Sin bucles todavía: llegan en M4 |
+| Ejecución | Indicadores en vivo, ramas en paralelo, Abort (botón y Ctrl+.), Latch When Released (Stop, OK y Cancel) y modo Run en las dos ventanas; While y For con shift registers y túneles (Last Value), sobre los clumps. Falta que cada vuelta ceda y que dos esperas del mismo cuerpo se solapen |
 
 **Bloques del catálogo que el compilador aún no emite:** cadenas (`str-*`,
 `concat`, `str-length`, `to-string`), arrays (`arr-*`, `build-array`,
 `index-array`, `array-size`, `array-subset`, `add/multiply-array-elements`,
 `and/or-array-elements`, `number-to-boolean-array`, `boolean-array-to-number`),
 clusters (`bundle`, `unbundle`, `cluster-*`),
-estructuras (`while-loop`,
-`for-loop`, `case-structure`), `subvi` y TCP.
+estructuras (`case-structure`), `subvi` y TCP.
 
 ## 3. Cuándo está terminado un módulo
 
@@ -96,7 +97,8 @@ Orden de trabajo, que sustituye al de los módulos mientras dure:
 3. **Comparison** sobre números y booleanos (M5, sin cadenas todavía). *Hecho el 2026-10-01.*
 4. **Estructuras**: While Loop y For Loop con shift registers, y Case
    Structure (M4). La decisión de cómo se ejecuta mientras corre ya está
-   tomada y hecha para lo que no son bucles (DT-040, 2026-10-01).
+   tomada (DT-040, 2026-10-01). *While y For hechos en el editor el 2026-10-01;
+   falta el Case.*
 5. **String y Array/Cluster** (M3 y M6), con la decisión técnica de WasmGC
    delante (Opus).
 
@@ -251,17 +253,38 @@ menús de clic derecho del panel y los 19 controles que faltan de Numeric.
 
 - [ ] **Flat Sequence** y **Stacked Sequence**: dibujarlas, estirarlas, marcos,
   y compilarlas (orden forzado).
-- [ ] **While Loop** y **For Loop**: terminal de iteración, condición, count,
+- [~] **While Loop** y **For Loop**: terminal de iteración, condición, count,
   túneles y **shift registers**. Compilación con `block`/`loop`/`br_if`.
+  *(2026-10-01.)* Capturados en LabVIEW (`capturas-labview/structures/`: la
+  subpaleta de 16 elementos, los dos bucles a 1:1 con su borde, terminales,
+  túneles, shift register, selección y los menús de cada nodo del borde) y hechos
+  en el editor, con las medidas cotejadas píxel a píxel (spec/05 regla 40e): se
+  colocan con dos clics, arrastrando o con un clic (48 × 48), se mueven y se
+  estiran, un nodo soltado dentro o fuera entra o sale, los cables crean túneles
+  al cruzar, y Add Shift Register, Stop if True y Continue if True funcionan; un
+  bucle hecho con el ratón se compila y se ejecuta. La subpaleta Structures
+  entera está en el inventario. El núcleo (DT-041): modelo plano con `dentro`,
+  tipos, compilación en línea dentro de su clump, cesión adaptativa y `.qvi`
+  anidado con round-trip exacto (`editor/test/estructuras.test.mjs`); el ejemplo
+  `while-loop-suma` da 45 en el editor y en la línea de órdenes. **Falta:** los modos Indexing, Concatenating y
+  Conditional del túnel (arrays, M6), los shift registers apilados, el terminal de
+  condición del For, Auto Grow y que LabVIEW aparta un bucle que se solapa con
+  otro; Remove, Replace y Remove and Rewire; Visible Items; túneles en el lado
+  contrario; y **sin comprobar en LabVIEW**: estirar un bucle sobre nodos (¿los
+  encierra?) y por qué al soltar un bucle alrededor de un nodo cableado por los
+  dos lados LabVIEW creó un shift register en vez de túneles.
 - [ ] **Case Structure**: selector booleano, numérico y de cadena, marcos,
   túneles de salida.
 - [~] **Ejecutar mientras corre**: indicadores que se actualizan dentro de un
   bucle y el botón **Abort**. *(2026-10-01.)* Decidido y hecho fuera de los
   bucles (DT-040): clumps por flujo de datos con JSPI, indicadores en vivo, ramas
   en paralelo, Abort, Latch When Released y modo Run, medidos en LabVIEW
-  (`capturas-labview/run/`). **Falta**, con los bucles: que cada vuelta ceda
-  (con umbral de tiempo), que un túnel de salida dé su valor al acabar el bucle
-  y que dos esperas en el mismo cuerpo se solapen; Ctrl+M.
+  (`capturas-labview/run/`). Con los bucles *(2026-10-01, DT-041)*: cada vuelta
+  cede con un presupuesto adaptativo (un millón de vueltas, ~10 ms), los
+  indicadores de dentro van en vivo, el Stop se lee en cada vuelta, el túnel de
+  salida da su valor al acabar y Abort para un bucle infinito. **Falta:** que dos
+  esperas en el mismo cuerpo se solapen; Ctrl+M; comprobar en LabVIEW el túnel de
+  un For con N = 0.
 - Event Structure, más tarde (con Dialog & User Interface).
 
 ### M5 — Comparison
@@ -341,3 +364,5 @@ de errores, las sondas y el resaltado de ejecución.
 - 2026-10-01 — M2: dibujos de los diez controles booleanos comparados con LabVIEW a 1:1 (apagados y encendidos) y corregidos; terminales del panel a 38 × 38 (icono) y 32 × 16 (compacto), con la etiqueta de un booleano a 4 px del dibujo. Sin resolver: la caja exacta de los toggles y la posición de sus etiquetas.
 - 2026-10-01 — M5: Functions ▸ Comparison capturada (29 elementos, ayuda contextual y cinco menús) y hecha sobre números y booleanos: 16 funciones puestas, cableables y compiladas, con el comportamiento medido en LabVIEW (NaN, coerción, FALSE < TRUE, Select, Max & Min, In Range and Coerce); el resto, en gris hasta las cadenas (M3), los arrays (M6) y los VIs maleables. Siguiente: M4, estructuras.
 - 2026-10-01 — Run como en LabVIEW (DT-040, decidida): circuitos construidos en LabVIEW (While con Stop y Wait, túnel de salida, dos Wait en paralelo; Abort; el clic en un booleano parado) y calcados. El compilador parte el diagrama en clumps y el anfitrión los corre por flujo de datos con JSPI: ramas en paralelo, indicadores en vivo, Abort en el acto, Latch When Released (y Stop, OK y Cancel nacen Latch), modo Run en las dos ventanas. Timing: Tick Count, Wait y Wait Until Next ms Multiple. Probado en el editor real en Xvfb. Siguiente: M4, con los bucles sobre este planificador.
+- 2026-10-01 — M4, While Loop y For Loop en el editor: Functions ▸ Programming ▸ Structures capturada (16 elementos, 4 columnas) y declarada entera en el inventario (While y For hechos; Case, secuencias, Event, Timed, Formula Node y demás, en gris con su motivo), junto a los menús del borde de cada bucle y de «i», la condición, «N», los túneles y los shift registers. Los dos bucles, dibujados a 1:1 (marco, terminales de 16 × 16, túneles de 9 × 9, shift registers de 16 × 12, asas de 6 × 6; cotejados píxel a píxel con LabVIEW) y editables: colocar con dos clics o un rectángulo (mínimo 48 × 48), mover con lo de dentro, estirar, meter y sacar nodos, túneles al cablear a través del borde, Add Shift Register y Stop/Continue if True. Se enmienda la regla 26 de spec/05 (arrastrar entre ámbitos reasigna, como en LabVIEW). Siguiente: Case Structure y las secuencias (M4), o los arrays (M6) para los túneles con Indexing.
+- 2026-10-01 — M4, el núcleo de los bucles (DT-041): estructuras en el modelo plano con `dentro`, túneles y shift registers como nodos del borde, compilación en línea dentro del clump del bucle con cesión adaptativa, y `.qvi` anidado (spec/02 enmendada: condición, N y valor inicial se cablean). 13 tests de comportamiento; el ejemplo de la suma da 45.

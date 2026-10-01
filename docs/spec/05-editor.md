@@ -70,14 +70,20 @@ más específica a más general:
 > **NO DEBE** alterar el programa compilado ([`02-sintaxis.md`](02-sintaxis.md) §2).
 
 > **Regla 26.** Arrastrar un nodo **hacia dentro o hacia fuera** de una estructura
-> **NO** cambia por sí solo a qué ámbito pertenece. La pertenencia es explícita en
-> el fichero, no geométrica.
+> **cambia a qué ámbito pertenece**, como en LabVIEW: al soltarlo, el nodo es de
+> la estructura más pequeña que contiene su centro, o del diagrama del VI si no
+> cae en ninguna. Lo mismo vale al colocar un nodo desde la paleta y al soltar
+> una estructura alrededor de nodos ya puestos, que entran en ella. La
+> pertenencia sigue siendo explícita en el fichero (`dentro`, DT-041): lo que
+> cambia es quién la decide.
 
-*(Es una decisión, y difiere de LabVIEW, que sí reasigna por geometría. El motivo
-es la regla 25: si la posición determinara el ámbito, mover un nodo cambiaría el
-programa, y se perdería el invariante de presentación —que es lo que hace
-verificable media especificación. El editor **DEBERÍA** ofrecer un comando
-explícito de "mover al ámbito".)*
+*(Enmendada el 2026-10-01. La versión anterior decía lo contrario, para no perder
+la regla 25 —si la posición decidiera el ámbito, mover un nodo cambiaría el
+programa—. Se comprobó en LabVIEW 2026 Q3 que reasigna por geometría
+(`capturas-labview/structures/`: un nodo arrastrado dentro de un bucle entra, y
+sacado, sale), y manda LabVIEW. Mover un nodo **dentro del mismo ámbito** sigue
+sin cambiar el programa. Al cambiar de ámbito, los cables que cruzan el borde
+pasan por túneles y los túneles que ya no hacen falta se quitan: regla 40e.)*
 
 ## 4. Nodos
 
@@ -257,6 +263,58 @@ Front Panel y Block Diagram son dos vistas del **mismo** VI, no dos documentos.
 > acciones, en gris. Ctrl+M (modo Run sin ejecutar) y el menú de clic derecho en
 > modo Run, sin hacer.
 
+> **Regla 40e — While Loop y For Loop en el diagrama.** Capturado en LabVIEW 2026
+> Q3 (`capturas-labview/structures/`), a 1:1, y hecho con las medidas de abajo
+> (tests en `editor/test/diagrama.test.mjs` y `edicion.test.mjs`):
+>
+> - **Colocar.** Se coge de Functions ▸ Programming ▸ Structures. El primer clic en
+>   el lienzo fija una esquina y el segundo, la opuesta (un rectángulo gris
+>   de 1 px sobre blanco sigue al cursor); pulsar, arrastrar y soltar también
+>   vale. Un clic sin mover deja el tamaño mínimo, **48 × 48**, centrado en el
+>   clic, y ninguna estructura baja de él. Recién puesta no queda seleccionada.
+>   Lo que el rectángulo rodea entra en el bucle.
+> - **Aspecto.** Un bucle mide lo que su caja: el While es un marco gris `#7f7f7f`
+>   de **6 px** con las esquinas redondeadas (escalón fila a fila) y, abajo a la
+>   derecha, la marca de estirar, que sobresale 1 px; el For son **tres hojas**
+>   de línea negra de 1 px desplazadas 2 px, con el doblez abajo a la derecha
+>   (la caja es la de las tres juntas: la hoja delantera mide 4 px menos). Dentro
+>   de él no hay relleno: un clic en su interior es un clic en el fondo, y se
+>   agarra por el borde.
+> - **Terminales del bucle**, de **16 × 16**: la «i» (borde azul de 2 px) a 10 px
+>   de la izquierda y a 26 del pie; en el While, la condición (borde verde de
+>   1 px; Stop if True, señal de stop; Continue if True, flecha circular) a 26 de
+>   la derecha y del pie; en el For, la «N» en la esquina superior izquierda. No
+>   se mueven ni se borran, y siguen a su esquina al estirar.
+> - **Túneles** de **9 × 9**, borde `#4c4c3d` de 1 px y relleno del color de su
+>   tipo, pegados al lado exterior del bucle (el de entrada, a la izquierda; el de
+>   salida, a la derecha), a la altura del terminal de dentro al que van. **Shift
+>   registers** de **16 × 12**, borde de 2 px negro (del color del tipo si está
+>   cableado) con una flecha ▼ a la izquierda y ▲ a la derecha, a la misma
+>   altura; Add Shift Register los pone a la altura del clic. Un túnel o un
+>   shift register resbala por su borde sin salirse de él, y se queda en su lado
+>   al mover o estirar el bucle.
+> - **Seleccionar** un bucle (clic en su borde) lo tiñe de `#f5f5fc`, le pone un
+>   contorno de trazos azules y ocho asas azules de 6 × 6, metidas en las esquinas y
+>   en el centro de los lados. Las asas estiran (mínimo 48 × 48); lo de dentro no se mueve al
+>   estirar. Mover el bucle por su borde se lleva todo lo que contiene.
+> - **Cablear a través del borde.** Un cable entre dos ámbitos pasa por un túnel
+>   en cada borde que cruza, a la altura del terminal de dentro; un túnel que
+>   deja de hacer falta (sus extremos ya están en el mismo ámbito) se quita y el
+>   cable queda directo. Un cable del propio ámbito no lleva túnel.
+> - **Menús** de clic derecho del borde del bucle, de «i», la condición, «N», los
+>   túneles y los shift registers: Add Shift Register, Stop if True y Continue if
+>   True hechos; Tunnel Mode muestra Last Value (el único modo) marcado; el resto,
+>   en gris. Borrar un bucle borra lo suyo; borrar un shift register, a su pareja.
+>
+> *Sin comprobar o sin hacer:* si estirar un bucle sobre nodos los encierra (en la
+> captura el nodo quedó fuera, pero no es concluyente); que LabVIEW **aparta** un
+> bucle que se solapa con otro al estirarlo (el For se corrió 20 px); que al
+> soltar un bucle alrededor de un nodo cableado por los dos lados LabVIEW creó
+> **un shift register** y no túneles (no se reproduce: se ponen túneles); túneles
+> en el lado contrario; modos Indexing, Concatenating y Conditional (esperan a los
+> arrays); los shift registers apilados; el terminal de condición del For; Auto
+> Grow; Remove, Replace, Remove and Rewire y Visible Items.
+
 *(El acoplamiento entre los dos lienzos es del dominio, no deuda técnica: son una
 unidad 1:1. Lo que sí es deuda es cómo se implementaba —un modelo global mutado
 a través de un campo genérico de la interfaz, sin ningún mecanismo de
@@ -340,9 +398,11 @@ habría exigido nombrar un test que no existía.)*
 |-------|-----------|--------|
 | 22, 23 selección | Tests de `editor/test/edicion.test.mjs`: el clic selecciona, `Shift` suma, el rectángulo selecciona lo que toca, se mueve todo lo seleccionado | **Verificado** en el diagrama, sin estructuras |
 | 24 orden de zonas estable | Test de hit-test con elementos superpuestos. El editor resuelve terminal, nodo, cable y fondo, en ese orden (`app.mjs`); falta el test | Pendiente |
-| 25, 26 arrastrar no cambia el programa | Compilar antes y después de mover: mismos bytes | Pendiente |
-| 28, 29 borrar arrastra los wires | Test: tras borrar no queda ningún wire huérfano | **Verificada la 28** («borrar un nodo borra sus cables»); la 29 espera a las estructuras |
-| 31 el rechazo explica el motivo | Test: cada causa de `can_connect` produce su mensaje | **Verificado** para dos salidas, dos entradas, tipos incompatibles y ciclo (`grafo.test.mjs`); faltan las de ámbito, que esperan a las estructuras |
+| 25 arrastrar no cambia el programa | Compilar antes y después de mover: mismos bytes | Pendiente |
+| 26 arrastrar entre ámbitos reasigna | Tests «soltar un nodo dentro de un bucle lo mete y fuera lo saca» y «cablear a través del borde crea el túnel» (`editor/test/edicion.test.mjs`) | **Verificada** (enmendada: gana LabVIEW) |
+| 40e While Loop y For Loop | Tests de `editor/test/diagrama.test.mjs` (medidas a 1:1, cotejadas píxel a píxel contra las capturas) y de `edicion.test.mjs` (colocar, mover, estirar, túneles, menús y un bucle hecho con el ratón que se ejecuta) | **Verificada**; lo sin comprobar, en la propia regla |
+| 28, 29 borrar arrastra los wires | Test: tras borrar no queda ningún wire huérfano | **Verificada la 28** («borrar un nodo borra sus cables»); la 29: un bucle se va con todo lo suyo, pero aún sin pedir confirmación |
+| 31 el rechazo explica el motivo | Test: cada causa de `can_connect` produce su mensaje | **Verificado** para dos salidas, dos entradas, tipos incompatibles y ciclo (`grafo.test.mjs`); la de ámbito ya no sale en el editor: un cable entre ámbitos crea el túnel (regla 40e); el rechazo sigue en `Gr.conectar` |
 | 32 sustituir en fan-in | Test «un cable a una entrada ocupada sustituye al anterior» | **Verificado** |
 | 36, 37 teclado | Test de interacción | **Verificada la 36** («la selección se mueve con las flechas…»); la 37, pendiente |
 | 38–40 sincronización | Test: crear, borrar y retipar desde cada lienzo | Pendiente |

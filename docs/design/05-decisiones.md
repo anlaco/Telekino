@@ -22,6 +22,7 @@ toda la historia del proyecto, sin tener que aclarar de qué etapa es.
 | [038](#dt-038) | Los tipos numéricos son las representaciones de LabVIEW, con su conversión | Aceptada · implementada en el editor |
 | [039](#dt-039) | El núcleo se escribe en JavaScript y el VI corre en el motor WASM de la página; Rust, sólo para el hardware | Aceptada · en implementación |
 | [040](#dt-040) | Cómo corre un VI mientras el panel sigue vivo: flujo de datos por clumps con JSPI, indicadores en vivo, Abort, Latch y Wait | Aceptada · en implementación |
+| [041](#dt-041) | Las estructuras en el modelo plano: nodos `dentro` de su estructura, túneles y shift registers como nodos del borde, y su compilación sobre los clumps | Aceptada · en implementación |
 
 ## Las 34 decisiones de Red
 
@@ -982,3 +983,77 @@ pasa a B reducido (ceder entre vueltas del bucle más externo de cada tarea).
 | Abort sobre un VI que espera (spike, 3) | `ejecucion.test.mjs`: para a los 30 ms de un Wait de 2000 | **Verificado** |
 | Latch When Released | `ejecucion.test.mjs` y el Stop en el editor real | **Verificado** |
 | Un bucle que cede, su coste y Stop en marcha (spike, 1, 4 y 5) | Con los bucles, en M4 | **Pendiente** |
+
+## DT-041
+
+**Las estructuras (While, For, Case, secuencias) en el modelo del editor y en el
+compilador.**
+
+- **Estado:** **Aceptada el 2026-10-01**, al empezar M4. La toma el arquitecto
+  del proyecto a petición de quien desarrolla, como DT-040. **Hecho** el núcleo
+  de While y For: modelo (`nucleo/grafo.mjs`), tipos, compilación, cesión
+  adaptativa y `.qvi` (`editor/test/estructuras.test.mjs`, 13 tests: suma con
+  shift register, Stop en vivo, For con N ≤ 0, anidados, paralelos, Abort de un
+  bucle infinito, un millón de vueltas en ~10 ms, guardar y abrir).
+- **Complementa:** [DT-040](#dt-040) (un bucle es un nodo largo de su ámbito) y
+  `spec/02` §ámbitos (el formato del fichero, anidado, no cambia de idea).
+
+### Contexto
+
+El grafo del editor (`nucleo/grafo.mjs`) es plano: `nodos` y `cables`, con un id
+por nodo. Sobre esa forma están hechas la selección, el arrastre, los cables con
+codos, deshacer, la sincronización de las dos ventanas y la resolución de tipos.
+El fichero `.qvi`, en cambio, anida: cada estructura tiene su `body` (o sus
+`frames`), con sus propios nodos y cables. En LabVIEW un bucle es un rectángulo
+que contiene nodos; los cables que cruzan su borde pasan por **túneles**, los
+**shift registers** van en pares en los bordes izquierdo y derecho, y los
+terminales de iteración (`i`), de condición y de cuenta (`N`) están dentro.
+
+### Decisión
+
+1. **Plano, con pertenencia.** Una estructura es un nodo más (`while-loop`,
+   `for-loop`…) con su tamaño (`tam: { ancho, alto }`). Cada nodo de su cuerpo
+   lleva `dentro: <id de la estructura>`; sin `dentro`, está en el diagrama del
+   VI. El *ámbito* de un nodo es su `dentro`.
+2. **Lo del borde también son nodos**, con `dentro` = la estructura y un sitio en
+   su borde (`borde: { lado, pos }`):
+   - `tunnel`: un puerto mira **fuera** y otro **dentro**. De entrada, el de fuera
+     es su entrada y el de dentro su salida; de salida, al revés.
+   - `shift-register-left` y `shift-register-right`, un par (`config.par`): el
+     izquierdo recibe el valor inicial desde fuera y da, dentro, el de la vuelta
+     anterior; el derecho recibe dentro el de esta vuelta y da fuera el último.
+   - `loop-iteration` (`i`, I32) y `loop-condition` (booleano; Stop if True o
+     Continue if True) dentro del While; `loop-count` (`N`) en el For, que se
+     cablea desde fuera.
+   Cada puerto declara en el catálogo su **lado** (`"lado": "fuera"` o
+   `"dentro"`): un cable sólo une puertos del mismo ámbito, contando el lado.
+   Cablear de un ámbito a otro crea los túneles que hagan falta, como LabVIEW.
+3. **Tipos y orden, sin cambiar de forma.** Un túnel o un shift register pasan su
+   tipo de un lado al otro; el par de un shift register comparte tipo. El orden
+   topológico sigue siendo el del grafo plano: lo de dentro depende de los
+   túneles de entrada, y los de salida de lo de dentro.
+4. **Compilación jerárquica sobre los clumps.** En su ámbito, una estructura con
+   todo lo suyo es **un solo nodo largo** (DT-040): un clump propio, que depende
+   de lo que entra por sus túneles y del que dependen los que leen sus salidas.
+   Su función emite el bucle de WebAssembly (`loop` / `br_if`) con el cuerpo en
+   línea, en orden topológico; los shift registers y los túneles son locales. Al
+   final de cada vuelta se gasta una unidad de un **presupuesto**; al agotarse,
+   `tiempo.ceder()` (suspendible) mide cuánto tardaron esas vueltas, da el
+   presupuesto siguiente para volver a llamarla cada ~1 ms y, cada ~8 ms, se
+   suspende para que corran los demás clumps, el panel y Abort. Llamarla en cada
+   vuelta costaba ~310 ns (medido); con presupuesto, un millón de vueltas tarda
+   ~10 ms. Los túneles de salida dan su valor cuando el bucle acaba.
+5. **El fichero no cambia de idea:** `nucleo/qvi.mjs` traduce de plano a anidado
+   al guardar y al revés al abrir.
+
+### Consecuencias
+
+a. El editor dibuja la estructura como un rectángulo que se estira, y lo de
+   dentro se mueve con ella; meter o sacar un nodo cambia su `dentro`.
+b. Dos nodos largos independientes **dentro del mismo cuerpo** (dos Wait) se
+   ejecutan en orden, no a la vez, en esta primera versión: LabVIEW los solapa.
+   Queda pendiente: partir el cuerpo en clumps y correrlos con una importación
+   suspendible que espere a todos.
+c. El `init` literal de los shift registers del esquema del `.qvi` no calca
+   LabVIEW (allí el valor inicial se cablea): se enmienda al guardar estructuras.
+

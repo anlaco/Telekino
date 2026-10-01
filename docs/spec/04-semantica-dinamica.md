@@ -153,8 +153,14 @@ Igual, salvo que `count` se evalúa **una vez antes de empezar** y determina el
 número de iteraciones.
 
 > **Regla 16.** Si `count` es cero o negativo, el cuerpo **NO DEBE** ejecutarse
-> ninguna vez. Los túneles de salida y los shift registers entregan entonces su
-> valor `init`.
+> ninguna vez. Los túneles de salida entregan entonces el valor por defecto de su
+> tipo y los shift registers, el inicial. *(De la ayuda de NI; sin comprobar aún
+> en la VM.)*
+
+> **Regla 16b.** Un bucle **cede** mientras gira: cada pocos milisegundos deja
+> correr a las demás ramas, al panel y a Abort, aunque su cuerpo no espere nada
+> (DT-041). Los indicadores de dentro se pintan en vivo; un control de dentro se
+> lee en cada vuelta. El terminal de iteración es un I32 que no pasa de 2³¹ − 1.
 
 ### 5.3 Case Structure
 

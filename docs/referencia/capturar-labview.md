@@ -61,6 +61,15 @@ Lo que se aprendió usándola:
 - **La paleta temporal sale donde se hace el clic derecho**: para que las
   coordenadas de sus carpetas valgan de una vez a otra, siempre en el mismo sitio
   del lienzo.
+- **Estirar un objeto por sus asas** exige que el ratón llegue a ellas y espere
+  (≈ 0,8 s) antes de pulsar: con `arrastrar`, que pulsa en seguida, LabVIEW mueve
+  el objeto entero. Un guion propio con `mover`, una pausa y `boton` lo resuelve.
+- **Quick Drop** (`Ctrl+Espacio`, el nombre exacto de la función con `texto` e
+  Intro) pone en el cursor cualquier función o constante sin recorrer las paletas;
+  un clic en el lienzo la suelta. Con una estructura de la paleta, el primer clic
+  fija una esquina y el segundo, la opuesta (o pulsar, arrastrar y soltar).
+- **Un VI nuevo** (`Ctrl+N`) y `Ctrl+E` dejan un diagrama limpio sin tocar lo que
+  hubiera abierto; no se guarda nada.
 - Quien desarrolla puede estar mirando la VM por spicy (`win11 ver`): si pide
   verla, se para.
 

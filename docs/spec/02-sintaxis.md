@@ -202,11 +202,17 @@ Una estructura contiene un subgrafo y controla su ejecución.
 {
   "name": "while_1",
   "kind": "while-loop",
-  "condition": "icond.result",
-  "shift-registers": [{ "name": "sr_acc", "type": "number", "init": 0.0 }],
+  "shift-registers": [{ "name": "sr_acc" }],
   "body": { "nodes": [...], "wires": [...] }
 }
 ```
+
+*(Enmendado el 2026-10-01, DT-041: la condición, la cuenta y el valor inicial de
+un shift register **se cablean**, como en LabVIEW; antes eran propiedades
+`condition`, `count` e `init`. Los tipos de túneles y shift registers se deducen
+de los cables y su campo `type` es opcional. Un While con Continue if True lleva
+`"condition-mode": "continue-if-true"`. Ejemplo completo:
+`schema/ejemplos/while-loop-suma.qvi.json`.)*
 
 ### 5.1 Terminales de una estructura
 
@@ -216,6 +222,9 @@ negativos del formato anterior:
 | Referencia | Dónde se usa | Qué es |
 |-----------|--------------|--------|
 | `while_1.i` | dentro del cuerpo | Contador de iteración |
+| `while_1.condition` | dentro del cuerpo, como destino | Terminal de condición del While |
+| `for_1.N` | **fuera**, como destino | Terminal de cuenta del For |
+| `while_1.sr_acc` como destino | **fuera** | Valor inicial del shift register |
 | `sr_acc.left` | dentro del cuerpo | Valor del shift register en la iteración anterior |
 | `sr_acc.right` | dentro del cuerpo | Valor que se pasa a la siguiente iteración |
 | `while_1.sr_acc` | **fuera** de la estructura | Valor final tras terminar el bucle |
