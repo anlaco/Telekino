@@ -51,3 +51,6 @@ target/
 
 # Dependencias de Node del editor (DT-037)
 node_modules/
+
+# Caché de Python de las herramientas
+__pycache__/
