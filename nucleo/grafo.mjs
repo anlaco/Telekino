@@ -91,8 +91,17 @@ export function crearEnPanel(g, cat, tipo, px, py, etiqueta, config) {
   if (!cat.bloque(tipo).panel) throw new Error(`«${tipo}» no es un control ni un indicador`);
   const r = crearNodo(g, cat, tipo, px, py);
   const texto = etiquetaLibre(g, etiqueta);
-  // `config`: con la que lo pone el elemento de la paleta (el Stop Button es un bool-control con otro estilo).
-  return { g: cambiarNodo(r.g, r.id, (n) => ({ ...n, config: config ? { ...n.config, ...config } : n.config, label: { text: texto }, panel: { x: px, y: py } })), id: r.id };
+  // `config`: con la que lo pone el elemento de la paleta (el Stop Button es un
+  // bool-control con otro estilo). Lo que depende del estilo —la acción mecánica
+  // de fábrica: Latch When Released en Stop, OK y Cancel— se toma del suyo.
+  const porEstilo = (c) => {
+    const r2 = { ...c };
+    for (const [clave, d] of Object.entries(cat.bloque(tipo).config ?? {})) {
+      if (d["by-style"] && !(config && clave in config)) r2[clave] = d["by-style"][c.style] ?? d.value;
+    }
+    return r2;
+  };
+  return { g: cambiarNodo(r.g, r.id, (n) => ({ ...n, config: config ? porEstilo({ ...n.config, ...config }) : n.config, label: { text: texto }, panel: { x: px, y: py } })), id: r.id };
 }
 
 /** Mueve objetos del panel: su terminal en el diagrama no se mueve. */

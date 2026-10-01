@@ -1,11 +1,12 @@
-#!/usr/bin/env node
+#!/usr/bin/env -S node --experimental-wasm-jspi
 // La línea de órdenes de Telekino, sin interfaz (plan provisional §3):
 //
-//   node nucleo/cli.mjs run  fichero.qvi   ejecuta el VI e imprime sus indicadores
-//   node nucleo/cli.mjs wat  fichero.qvi   imprime el módulo WebAssembly en texto
-//   node nucleo/cli.mjs check fichero.qvi  dice si se puede ejecutar y, si no, por qué
+//   nucleo/cli.mjs run  fichero.qvi   ejecuta el VI e imprime sus indicadores
+//   nucleo/cli.mjs wat  fichero.qvi   imprime el módulo WebAssembly en texto
+//   nucleo/cli.mjs check fichero.qvi  dice si se puede ejecutar y, si no, por qué
 //
-// Los controles valen su valor por defecto del panel.
+// Los controles valen su valor por defecto del panel. Con node a mano, hace falta
+// `--experimental-wasm-jspi` para los VIs que esperan (DT-040).
 
 import { readFileSync } from "node:fs";
 import path from "node:path";

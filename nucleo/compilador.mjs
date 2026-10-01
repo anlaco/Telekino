@@ -1,10 +1,18 @@
 // Compila el diagrama de un VI a un módulo WebAssembly (DT-039).
 //
-// El módulo exporta `run`, que ejecuta el diagrama una vez, en orden
-// topológico. Los controles se leen y los indicadores se escriben por
-// importaciones del panel (`panel.leer_f64(índice)`, `panel.escribir_f64(índice,
-// valor)`…), así que el módulo no toca nada que no se le dé: es el anfitrión
-// quien decide de dónde salen los valores y adónde van.
+// El diagrama se parte en clumps, como hace LabVIEW (DT-040): cada nodo que
+// tarda (Wait (ms)…) va en el suyo, y los instantáneos se agrupan por los
+// nodos que tardan de los que dependen. El módulo exporta un clump por función
+// (`c0`, `c1`…) y el anfitrión los lanza por flujo de datos: cada uno cuando han
+// acabado aquellos de los que recibe algo, y a la vez los que no dependen entre
+// sí (nucleo/ejecutar.mjs). Los valores que pasan de un clump a otro viajan por
+// globales del módulo; dentro de un clump, por locales.
+//
+// Los controles se leen y los indicadores se escriben por importaciones del
+// panel (`panel.leer_f64(índice)`, `panel.escribir_f64(índice, valor)`…), en el
+// momento en que el diagrama llega a ellos, así que el módulo no toca nada que
+// no se le dé: es el anfitrión quien decide de dónde salen los valores y adónde
+// van. El tiempo también se importa (`tiempo.esperar`, que suspende el clump).
 //
 // Los tipos son los que resuelve grafo.mjs, con sus coerciones: cada valor se
 // convierte del tipo del cable al del terminal al que entra, como hace LabVIEW
@@ -42,7 +50,14 @@ const IMPORTACIONES = [
   ...Object.entries(FUNCIONES)
     .filter(([, f]) => f.js)
     .map(([nombre, f]) => ({ modulo: "math", nombre: `fn_${nombre}`, params: Array(f.args).fill("f64"), results: ["f64"] })),
+  // El reloj de milisegundos (U32) y las esperas, que suspenden el clump que las llama.
+  { modulo: "tiempo", nombre: "reloj", params: [], results: ["i32"] },
+  { modulo: "tiempo", nombre: "esperar", params: ["f64"], results: ["i32"] },
+  { modulo: "tiempo", nombre: "esperar_multiplo", params: ["f64"], results: ["i32"] },
 ];
+
+/** Los nodos que tardan: cada uno corre en su clump y cede mientras espera. */
+export const LARGOS = new Set(["wait-ms", "wait-until-next-ms-multiple"]);
 const idImport = (nombre) => IMPORTACIONES.findIndex((i) => i.nombre === nombre);
 
 const ins = (op, arg) => (arg === undefined ? { op } : { op, arg });
@@ -300,6 +315,10 @@ const BLOQUES = {
   ...Object.fromEntries(Object.entries(CONSTANTES_MATEMATICAS).map(([n, k]) => [n, () => [ins("f64.const", k.valor)]])),
   "not-a-number": () => [ins("f64.const", NaN)],
   "random-number": () => [ins("call", idImport("random"))],
+  // Timing: el reloj de milisegundos de LabVIEW es un U32 que da la vuelta.
+  "tick-count-ms": () => [ins("call", idImport("reloj"))],
+  "wait-ms": (e) => [...e.entrada(0), ...convertir(e.tIn(0), "u32"), ins("f64.convert_i32_u"), ins("call", idImport("esperar"))],
+  "wait-until-next-ms-multiple": (e) => [...e.entrada(0), ...convertir(e.tIn(0), "u32"), ins("f64.convert_i32_u"), ins("call", idImport("esperar_multiplo"))],
   control: (e) => [ins("i32.const", e.indice), ins("call", idImport(`leer_${tipoWasm(e.tOut(0))}`))],
   // Un control booleano se lee igual: el booleano viaja como i32 0/1.
   "bool-control": (e) => [ins("i32.const", e.indice), ins("call", idImport(`leer_${tipoWasm(e.tOut(0))}`))],
@@ -568,13 +587,61 @@ function compuesto(e) {
   return r;
 }
 
+/**
+ * La acción mecánica de un control booleano: la elegida o, si no, la de fábrica
+ * de su estilo (Stop, OK y Cancel traen Latch When Released; comprobado en
+ * LabVIEW 2026 Q3, front-panel/boolean-menu-mechanical-action.png).
+ */
+function mecanica(cat, n) {
+  const def = cat.bloque(n.tipo).config?.mechanical;
+  if (!def) return undefined;
+  return n.config?.mechanical ?? def["by-style"]?.[n.config?.style] ?? def.value;
+}
+
 /** Los tipos que el compilador sabe llevar hoy por un cable: numéricos y booleanos. */
 const escalar = (t) => t === "boolean" || esNumerico(t);
 
 /**
- * Compila un VI. Devuelve `{ bytes, modulo, controles, indicadores }`, con los
- * controles y los indicadores en el orden de sus índices, o `{ errores }`: los
- * motivos por los que no se puede, cada uno con su nodo si lo tiene.
+ * Parte el diagrama en clumps. Un nodo largo va solo en el suyo; un instantáneo,
+ * con los demás instantáneos que dependen de los mismos nodos largos (directa o
+ * indirectamente). Así un instantáneo corre en cuanto acaba el último nodo largo
+ * del que depende, que es cuando le llegan sus datos: lo que se ve en el panel
+ * (cuándo se escribe un indicador, cuándo se lee un control) es lo mismo que si
+ * cada nodo corriera por su cuenta. Cada clump lleva los índices de los clumps
+ * de los que recibe algo (`deps`).
+ */
+function partir(g, ids, porId) {
+  const largo = (id) => LARGOS.has(porId.get(id).tipo);
+  const entran = new Map(ids.map((id) => [id, []]));
+  for (const c of g.cables) entran.get(c.a.nodo)?.push(c.de.nodo);
+  const dependeDe = new Map(); // nodo → los nodos largos de los que depende
+  const clumpDe = new Map();
+  const porClave = new Map();
+  const clumps = [];
+  for (const id of ids) {
+    const L = new Set();
+    for (const p of entran.get(id)) {
+      for (const x of dependeDe.get(p)) L.add(x);
+      if (largo(p)) L.add(p);
+    }
+    dependeDe.set(id, L);
+    const clave = largo(id) ? `largo:${id}` : [...L].sort().join(",");
+    if (!porClave.has(clave)) porClave.set(clave, clumps.push({ largo: largo(id), deps: new Set(), locales: [], cuerpo: [] }) - 1);
+    clumpDe.set(id, porClave.get(clave));
+  }
+  for (const c of g.cables) {
+    const [de, a] = [clumpDe.get(c.de.nodo), clumpDe.get(c.a.nodo)];
+    if (de !== a) clumps[a].deps.add(de);
+  }
+  return { clumpDe, clumps };
+}
+
+/**
+ * Compila un VI. Devuelve `{ bytes, modulo, controles, indicadores, clumps }`,
+ * con los controles y los indicadores en el orden de sus índices y, por cada
+ * clump (la función exportada `c<i>`), de cuáles depende y si tarda; o
+ * `{ errores }`: los motivos por los que no se puede, cada uno con su nodo si lo
+ * tiene.
  */
 export function compilar(g, cat) {
   const resueltos = tipos(g, cat);
@@ -592,17 +659,18 @@ export function compilar(g, cat) {
   const { orden: ids } = orden(g);
   const porId = new Map(g.nodos.map((n) => [n.id, n]));
   const llegaA = new Map(g.cables.map((c) => [`${c.a.nodo}.${c.a.puerto}`, c]));
-  const locales = [];
-  const nuevoLocal = (vt) => locales.push(vt) - 1;
-  const valor = new Map(); // `${nodo}.${puerto}` → local
+  const { clumpDe, clumps } = partir(g, ids, porId);
+  const globales = [];
+  const valor = new Map(); // `${nodo}.${puerto}` → { local, global, clump }
   const controles = [];
   const indicadores = [];
   const errores = [];
-  const cuerpo = [];
+  // Las salidas que alguien lee desde otro clump necesitan una global.
+  const cruzan = new Set(g.cables.filter((c) => clumpDe.get(c.de.nodo) !== clumpDe.get(c.a.nodo)).map((c) => `${c.de.nodo}.${c.de.puerto}`));
 
   for (const id of ids) {
     const n = porId.get(id);
-    const b = cat.bloque(n.tipo);
+    const k = clumps[clumpDe.get(id)];
     const { in: entradas, out: salidas } = cat.puertos(n);
     const tIn = (i) => resueltos.entradas.get(`${id}.${entradas[i].name}`);
     const tOut = (j) => resueltos.salidas.get(`${id}.${salidas[j].name}`);
@@ -612,17 +680,22 @@ export function compilar(g, cat) {
       errores.push({ nodo: id, motivo: `«${nombre}» lleva un tipo que el compilador aún no sabe emitir.` });
       continue;
     }
+    const nuevoLocal = (vt) => k.locales.push(vt) - 1;
     const entrada = (i) => {
       const c = llegaA.get(`${id}.${entradas[i].name}`);
       if (!c) return constante(tIn(i), entradas[i].default ?? 0);
       const t = resueltos.salidas.get(`${c.de.nodo}.${c.de.puerto}`);
-      return [ins("local.get", valor.get(`${c.de.nodo}.${c.de.puerto}`)), ...convertir(t, tIn(i))];
+      const v = valor.get(`${c.de.nodo}.${c.de.puerto}`);
+      // El nodo de origen ya dio un error: no hay valor, y el VI no se emitirá.
+      if (!v) return [];
+      const leer = v.clump === k ? ins("local.get", v.local) : ins("global.get", v.global);
+      return [leer, ...convertir(t, tIn(i))];
     };
     // Un indicador sin cable no se escribe: conserva su valor, como en LabVIEW.
     if (n.tipo === "indicator" || n.tipo === "bool-indicator") {
       if (!llegaA.has(`${id}.value`)) continue;
       indicadores.push({ nodo: id, name: n.name, tipo: tIn(0) });
-      cuerpo.push(ins("i32.const", indicadores.length - 1), ...entrada(0), ins("call", idImport(`escribir_${tipoWasm(tIn(0))}`)));
+      k.cuerpo.push(ins("i32.const", indicadores.length - 1), ...entrada(0), ins("call", idImport(`escribir_${tipoWasm(tIn(0))}`)));
       continue;
     }
     const emitir = BLOQUES[n.tipo];
@@ -631,20 +704,25 @@ export function compilar(g, cat) {
       continue;
     }
     const e = { nodo: n, cat, tIn, tOut, entrada, temporal: nuevoLocal, indice: controles.length };
-    if (n.tipo === "control" || n.tipo === "bool-control") controles.push({ nodo: id, name: n.name, tipo: tOut(0) });
+    if (n.tipo === "control" || n.tipo === "bool-control") controles.push({ nodo: id, name: n.name, tipo: tOut(0), mecanica: mecanica(cat, n) });
     try {
-      cuerpo.push(...emitir(e));
+      k.cuerpo.push(...emitir(e));
     } catch (fallo) {
       errores.push({ nodo: id, motivo: fallo.message });
       continue;
     }
     const locs = salidas.map((p, j) => {
-      const l = nuevoLocal(tipoWasm(tOut(j)));
-      valor.set(`${id}.${p.name}`, l);
-      return l;
+      const vt = tipoWasm(tOut(j));
+      const v = { local: nuevoLocal(vt), clump: k };
+      if (cruzan.has(`${id}.${p.name}`)) v.global = globales.push(vt) - 1;
+      valor.set(`${id}.${p.name}`, v);
+      return v;
     });
-    for (let j = locs.length - 1; j >= 0; j--) cuerpo.push(ins("local.set", locs[j]));
-    void b;
+    for (let j = locs.length - 1; j >= 0; j--) {
+      const v = locs[j];
+      k.cuerpo.push(ins("local.set", v.local));
+      if (v.global !== undefined) k.cuerpo.push(ins("local.get", v.local), ins("global.set", v.global));
+    }
   }
   if (errores.length) return { errores };
 
@@ -658,8 +736,10 @@ export function compilar(g, cat) {
   const modulo = {
     tipos: tiposF,
     importaciones: IMPORTACIONES.map((im) => ({ modulo: im.modulo, nombre: im.nombre, tipo: tipo(im.params, im.results) })),
-    funciones: [{ tipo: tipo([], []), locales, cuerpo }],
-    exportaciones: [{ nombre: "run", funcion: IMPORTACIONES.length }],
+    funciones: clumps.map((k) => ({ tipo: tipo([], []), locales: k.locales, cuerpo: k.cuerpo })),
+    globales,
+    exportaciones: clumps.map((_, i) => ({ nombre: `c${i}`, funcion: IMPORTACIONES.length + i })),
   };
-  return { bytes: codificar(modulo), modulo, controles, indicadores };
+  const plan = clumps.map((k) => ({ deps: [...k.deps], largo: k.largo }));
+  return { bytes: codificar(modulo), modulo, controles, indicadores, clumps: plan };
 }

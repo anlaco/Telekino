@@ -4,12 +4,13 @@
 // El compilador construye el árbol; nunca concatena cadenas (DT-008). El árbol
 // se serializa a binario para ejecutarlo y a WAT para leerlo al depurar. Cubre
 // sólo lo que el compilador emite: funciones, importaciones, exportaciones,
-// locales y las instrucciones numéricas.
+// locales, globales y las instrucciones numéricas.
 //
 // El árbol:
 //   { tipos: [{ params: ["f64"], results: [] }],
 //     importaciones: [{ modulo, nombre, tipo }],        // tipo: índice en `tipos`
 //     funciones: [{ tipo, locales: ["i32", …], cuerpo: [instrucción, …] }],
+//     globales: ["f64", …],                               // mutables, a cero
 //     exportaciones: [{ nombre, funcion }] }             // índice entre importaciones y funciones
 // Una instrucción es { op: "f64.add" } o { op: "local.get", arg: 3 }.
 
@@ -19,6 +20,7 @@ const TIPOS_VALOR = { i32: 0x7f, i64: 0x7e, f32: 0x7d, f64: 0x7c };
 const OPS = {
   unreachable: [0x00], nop: [0x01], drop: [0x1a], select: [0x1b],
   "local.get": [0x20], "local.set": [0x21], "local.tee": [0x22], call: [0x10],
+  "global.get": [0x23], "global.set": [0x24],
   "i32.const": [0x41], "i64.const": [0x42], "f32.const": [0x43], "f64.const": [0x44],
   "i32.eqz": [0x45], "i32.eq": [0x46], "i32.ne": [0x47], "i32.lt_s": [0x48], "i32.lt_u": [0x49], "i32.gt_s": [0x4a], "i32.gt_u": [0x4b],
   "i32.le_s": [0x4c], "i32.le_u": [0x4d], "i32.ge_s": [0x4e], "i32.ge_u": [0x4f],
@@ -94,7 +96,7 @@ function instruccion({ op, arg }) {
   if (op === "i32.const" || op === "i64.const") return [...cod, ...sleb(arg)];
   if (op === "f32.const") return [...cod, ...flotante(arg, 4)];
   if (op === "f64.const") return [...cod, ...flotante(arg, 8)];
-  if (op === "local.get" || op === "local.set" || op === "local.tee" || op === "call") return [...cod, ...uleb(arg)];
+  if (["local.get", "local.set", "local.tee", "global.get", "global.set", "call"].includes(op)) return [...cod, ...uleb(arg)];
   return cod;
 }
 
@@ -103,6 +105,9 @@ export function codificar(m) {
   const tipos = m.tipos.map((t) => [0x60, ...vector(t.params.map((p) => [TIPOS_VALOR[p]])), ...vector(t.results.map((r) => [TIPOS_VALOR[r]]))]);
   const importaciones = m.importaciones.map((i) => [...nombreBytes(i.modulo), ...nombreBytes(i.nombre), 0x00, ...uleb(i.tipo)]);
   const funciones = m.funciones.map((f) => uleb(f.tipo));
+  // Cada global es mutable y empieza a cero: su tipo, 0x01 y la expresión constante.
+  const cero = { i32: [0x41, 0], i64: [0x42, 0], f32: [0x43, 0, 0, 0, 0], f64: [0x44, 0, 0, 0, 0, 0, 0, 0, 0] };
+  const globales = (m.globales ?? []).map((t) => [TIPOS_VALOR[t], 0x01, ...cero[t], 0x0b]);
   const exportaciones = m.exportaciones.map((e) => [...nombreBytes(e.nombre), 0x00, ...uleb(e.funcion)]);
   const codigo = m.funciones.map((f) => {
     // Los locales se agrupan por tipo consecutivo.
@@ -119,6 +124,7 @@ export function codificar(m) {
     ...seccion(1, vector(tipos)),
     ...(importaciones.length ? seccion(2, vector(importaciones)) : []),
     ...seccion(3, vector(funciones)),
+    ...(globales.length ? seccion(6, vector(globales)) : []),
     ...(exportaciones.length ? seccion(7, vector(exportaciones)) : []),
     ...seccion(10, vector(codigo)),
   ]);
@@ -130,6 +136,7 @@ export function wat(m) {
   const lineas = ["(module"];
   m.tipos.forEach((t, i) => lineas.push(`  (type (;${i};) (func${firma(t)}))`));
   m.importaciones.forEach((im, i) => lineas.push(`  (import "${im.modulo}" "${im.nombre}" (func (;${i};) (type ${im.tipo})))`));
+  (m.globales ?? []).forEach((t, i) => lineas.push(`  (global (;${i};) (mut ${t}) (${t}.const 0))`));
   m.funciones.forEach((f, i) => {
     lineas.push(`  (func (;${m.importaciones.length + i};) (type ${f.tipo})${f.locales.length ? ` (local ${f.locales.join(" ")})` : ""}`);
     for (const ins of f.cuerpo) lineas.push(`    ${ins.op}${ins.arg !== undefined ? ` ${ins.arg}` : ""}`);

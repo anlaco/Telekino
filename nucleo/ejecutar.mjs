@@ -1,10 +1,12 @@
 // Ejecutar un VI compilado (compilador.mjs): instanciar su módulo WebAssembly y
-// llamar a `run` una vez.
+// correr sus clumps por flujo de datos (DT-040).
 //
 // Es el anfitrión del módulo: le da los valores de los controles cuando los lee
-// y recoge los de los indicadores cuando los escribe. No le da nada más: un VI
-// no tiene más puertas que las que se le importan (DT-039, decisión 4). Lo usan
-// igual el worker del editor y la línea de órdenes, en Node.
+// y recoge los de los indicadores cuando los escribe, en ese momento. Le da
+// también el tiempo: el reloj de milisegundos y las esperas, que suspenden el
+// clump que las llama (JSPI) y dejan correr a los demás. No le da nada más: un
+// VI no tiene más puertas que las que se le importan (DT-039, decisión 4). Lo
+// usan igual el worker del editor y la línea de órdenes, en Node.
 
 import { NUMERICOS, representacion } from "./tipos.mjs";
 import { FUNCIONES } from "./expresion.mjs";
@@ -35,23 +37,123 @@ const funcionesMath = Object.fromEntries(
     .map(([n, f]) => [`fn_${n}`, f.js]),
 );
 
+/** ¿Trae este motor JSPI, para suspender un clump mientras espera? */
+export const conJSPI = typeof WebAssembly.Suspending === "function" && typeof WebAssembly.promising === "function";
+
+/** El error con que acaba un VI abortado: no es un fallo del VI. */
+export const abortado = () => Object.assign(new Error("El VI se abortó."), { abortado: true });
+
+/** El reloj de milisegundos de LabVIEW: un U32 que da la vuelta, con el cero sin definir. */
+const reloj = () => Math.floor(performance.now()) >>> 0;
+
+/**
+ * Corre los clumps por flujo de datos: cada uno en cuanto han acabado todos de
+ * los que depende, y a la vez los que no dependen entre sí. `correr(i)` lanza
+ * el clump i y devuelve una promesa si tarda. Acaba cuando acaban todos; el
+ * primer error (o el Abort) lo para todo.
+ */
+export function planificar(clumps, correr, senal) {
+  return new Promise((ok, mal) => {
+    const faltan = clumps.map((k) => k.deps.length);
+    const siguen = clumps.map(() => []);
+    clumps.forEach((k, i) => k.deps.forEach((d) => siguen[d].push(i)));
+    let hechos = 0;
+    let roto = false;
+    const fallo = (e) => {
+      if (!roto) {
+        roto = true;
+        mal(e);
+      }
+    };
+    const acabar = (i) => {
+      if (roto) return;
+      hechos++;
+      for (const s of siguen[i]) if (--faltan[s] === 0) lanzar(s);
+      if (hechos === clumps.length) ok();
+    };
+    const lanzar = (i) => {
+      if (roto) return;
+      if (senal?.aborted) return fallo(abortado());
+      let r;
+      try {
+        r = correr(i);
+      } catch (e) {
+        return fallo(e);
+      }
+      if (r && typeof r.then === "function") r.then(() => acabar(i), fallo);
+      else acabar(i);
+    };
+    if (!clumps.length) return ok();
+    senal?.addEventListener("abort", () => fallo(abortado()), { once: true });
+    clumps.forEach((k, i) => {
+      if (!k.deps.length) lanzar(i);
+    });
+  });
+}
+
 /**
  * Ejecuta el VI compilado. `valores` da el valor de cada control por su id de
- * nodo; devuelve el de cada indicador escrito, también por id.
+ * nodo, y se lee cada vez que el diagrama lee el control: quien llama puede
+ * cambiarlo mientras el VI corre. Devuelve el valor de cada indicador escrito,
+ * por id. `opciones`:
+ * - `alEscribir(nodo, valor)`: cada escritura en un indicador, en el momento.
+ * - `alSoltar(nodo)`: un control Latch que el diagrama ha leído a TRUE y que
+ *   vuelve solo a FALSE (comprobado en LabVIEW con el botón Stop).
+ * - `senal`: un AbortSignal; el Abort para el VI aunque esté esperando, y la
+ *   promesa se rechaza con un error `abortado`.
  */
-export async function ejecutar(compilado, valores = {}) {
-  const { bytes, controles, indicadores } = compilado;
+export async function ejecutar(compilado, valores = {}, opciones = {}) {
+  const { bytes, controles, indicadores, clumps } = compilado;
+  const { alEscribir, alSoltar, senal } = opciones;
+  if (clumps.some((k) => k.largo) && !conJSPI)
+    throw new Error("Este VI espera (Wait…) y este motor de JavaScript no trae JSPI. En Node: node --experimental-wasm-jspi.");
   const escritos = {};
-  const leer = (i) => aWasm(valores[controles[i].nodo], controles[i].tipo);
+  const leer = (i) => {
+    const { nodo, tipo, mecanica } = controles[i];
+    const v = valores[nodo];
+    if (v && mecanica?.startsWith("latch")) {
+      valores[nodo] = false;
+      alSoltar?.(nodo);
+    }
+    return aWasm(v, tipo);
+  };
   const escribir = (i, v) => {
-    escritos[indicadores[i].nodo] = deWasm(v, indicadores[i].tipo);
+    const { nodo, tipo } = indicadores[i];
+    escritos[nodo] = deWasm(v, tipo);
+    alEscribir?.(nodo, escritos[nodo]);
   };
   const panel = {};
   for (const vt of ["i32", "i64", "f32", "f64"]) {
     panel[`leer_${vt}`] = leer;
     panel[`escribir_${vt}`] = escribir;
   }
-  const { instance } = await WebAssembly.instantiate(bytes, { panel, math: { random: Math.random, pow: Math.pow, ...funcionesMath } });
-  instance.exports.run();
+  const dormir = (ms) =>
+    new Promise((ok, mal) => {
+      if (senal?.aborted) return mal(abortado());
+      const fuera = () => {
+        clearTimeout(t);
+        mal(abortado());
+      };
+      const t = setTimeout(() => {
+        senal?.removeEventListener("abort", fuera);
+        ok();
+      }, ms);
+      senal?.addEventListener("abort", fuera, { once: true });
+    });
+  const suspendible = (f) => (conJSPI ? new WebAssembly.Suspending(f) : f);
+  const tiempo = {
+    reloj,
+    esperar: suspendible(async (ms) => {
+      await dormir(ms);
+      return reloj();
+    }),
+    esperar_multiplo: suspendible(async (m) => {
+      await dormir(m > 0 ? m - (reloj() % m) : 0);
+      return reloj();
+    }),
+  };
+  const { instance } = await WebAssembly.instantiate(bytes, { panel, tiempo, math: { random: Math.random, pow: Math.pow, ...funcionesMath } });
+  const ex = instance.exports;
+  await planificar(clumps, (i) => (clumps[i].largo ? WebAssembly.promising(ex[`c${i}`])() : ex[`c${i}`]()), senal);
   return escritos;
 }
