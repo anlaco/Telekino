@@ -43,9 +43,21 @@ Lo que se aprendió usándola:
   cortos. `clic` ya hace un paso al lado antes y mantiene pulsado 120 ms. Si un
   botón sigue sin responder, el teclado funciona siempre (Intro sobre un botón
   con foco, Alt+F para el menú File).
+- **El clic derecho se pierde a menudo**, sobre todo si antes se cerró un
+  diálogo o el menú anterior: hay que repetirlo hasta que el menú salga (el fondo
+  de un menú es `#f0f0f0`, y se puede comprobar con un píxel). Un doble clic con
+  `clic X Y doble` entra a editar una constante; con dos `clic` seguidos, no.
 - **Pasar el ratón es parte de la captura**: las subpaletas se abren al pasar por
   su carpeta, y el nombre de cada función sale bajo el título de la subpaleta.
   Hay que mover y esperar (≈1 s) antes de fotografiar.
+- **`foto` necesita una ruta absoluta**: quien escribe el fichero es QEMU, que
+  no corre en el directorio del repositorio.
+- **El teclado de la VM es español** y `texto` sólo sabe letras, cifras y unos
+  pocos signos. El resto, con `tecla`: `*` es `kp_multiply`, `-` es
+  `kp_subtract`, `/` es `kp_divide`, `(` y `)` son `shift-8` y `shift-9`, y `^`
+  es `shift-bracket_left` seguido de `spc` (es una tecla muerta). La coma
+  decimal del teclado numérico escribe una coma, no un punto: en una fórmula,
+  el punto se escribe con `texto`.
 - **La paleta temporal sale donde se hace el clic derecho**: para que las
   coordenadas de sus carpetas valgan de una vez a otra, siempre en el mismo sitio
   del lienzo.
