@@ -423,3 +423,14 @@ svg { display: block; overflow: visible; }
 .glifo-borde svg { display: block; overflow: visible; shape-rendering: crispEdges; }
 /* El rectángulo con que se coloca una estructura: borde gris de 1 px sobre blanco. */
 .rectangulo-estructura { position: absolute; box-sizing: border-box; border: 1px solid #666; background: #fff; pointer-events: none; }
+
+/* ——— Case Structure (capturas-labview/structures/case-*.png) ———
+   Seleccionado, un Case sólo enseña sus asas: ni tinte ni contorno. */
+.estructura-case.seleccionado::after { display: none; }
+.selector-de-marcos { position: absolute; width: 0; height: 0; pointer-events: none; }
+.selector-de-marcos .selector-marcos { position: absolute; left: 0; top: 0; display: block; overflow: visible; shape-rendering: crispEdges; pointer-events: none; }
+.selector-de-marcos .texto-selector { font-family: "Segoe UI", "Noto Sans", sans-serif; font-size: var(--fuente); fill: #000; shape-rendering: auto; }
+.marco-zona { position: absolute; pointer-events: auto; cursor: default; }
+.lista-marcos { z-index: 30; }
+.nodo.estructura .terminal-selector { display: block; }
+.selector-de-marcos .texto-selector.texto-blanco { fill: #fff; }

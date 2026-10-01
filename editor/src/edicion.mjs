@@ -17,17 +17,19 @@
 //     { tipo: "rectangulo", x0, y0, x1, y1, base }     seleccionar arrastrando por el fondo
 //     { tipo: "estirar", nodo, lado, x0, y0, g0 }      estirar un nodo por su asa
 //     { tipo: "etiqueta", nodo, x, y }                 arrastrando una etiqueta sola
+//   lista      { nodo, x, y } la lista desplegable de marcos de un Case, abierta en el punto del clic
 //   sobre      el nodo, y el terminal, que hay bajo el ratón: enseña sus pistas
-//   edicion    { nodo, texto, todo } mientras se escribe en una constante, o
-//              { nodo, etiqueta: true, texto, todo } en la etiqueta de un nodo
+//   edicion    { nodo, texto, todo } mientras se escribe en una constante,
+//              { nodo, etiqueta: true, texto, todo } en la etiqueta de un nodo o
+//              { nodo, marco: true, texto, todo } en el selector de marcos de un Case
 //   menu       { raiz, nodo, puerto, x, y, en, abierto } el menú de clic derecho de un
 //              nodo o de uno de sus terminales; `en`, el punto del lienzo donde se hizo
 //   aviso      por qué no se pudo hacer lo último (spec/05 regla 31)
 
-import { CONSTANTES, MEDIDAS_COMPUESTO, MEDIDAS_ESTRUCTURA, TAM_BORDE, caja, cajaEtiqueta, codosPorDefecto, dentroDe, esBorde, esEstructura, extremos, moverTramo, rama, terminales } from "./diagrama.mjs";
+import { CONSTANTES, MEDIDAS_COMPUESTO, MEDIDAS_ESTRUCTURA, TAM_BORDE, activoDe, caja, cajaEtiqueta, codosPorDefecto, dentroDe, esBooleano, esBorde, esCase, esEstructura, etiquetaMarco, extremos, marcosDe, moverTramo, rama, terminales } from "./diagrama.mjs";
 import * as Et from "./etiquetas.mjs";
 import * as Gr from "../../nucleo/grafo.mjs";
-import { DBL, NUMERICOS, POR_ABREVIATURA, esEntero, leerNumero } from "../../nucleo/tipos.mjs";
+import { DBL, NUMERICOS, POR_ABREVIATURA, esEntero, esNumerico, leerNumero } from "../../nucleo/tipos.mjs";
 
 export const inicial = () => ({ g: Gr.nuevo(), seleccion: [], accion: null, aviso: null, sobre: null, edicion: null, menu: null });
 
@@ -92,6 +94,9 @@ export function fijarBordes(g, cat) {
       "tunnel-out": [s.x + ancho - w, y],
       "shift-register-left": [s.x, y],
       "shift-register-right": [s.x + ancho - w, y],
+      "case-tunnel-out": [s.x + ancho - w, y],
+      // El terminal selector: su base, en la mitad del lado izquierdo (structures/case-1.png).
+      "case-selector": [s.x, s.y + Math.floor(alto / 2) - h],
     }[n.tipo];
     if (x1 === n.x && y1 === n.y) return n;
     cambia = true;
@@ -176,7 +181,7 @@ function afinarTuneles(g0, g1, ctx, de, a) {
   const [nDe, nA] = [g1.nodos.find((n) => n.id === de.nodo), g1.nodos.find((n) => n.id === a.nodo)];
   const nodos = g1.nodos.map((n) => {
     if (antes.has(n.id)) return n;
-    if (n.tipo === "tunnel-out") return { ...n, y: Math.round(alto(nDe, de.puerto) - TAM_BORDE[n.tipo][1] / 2) };
+    if (n.tipo === "tunnel-out" || n.tipo === "case-tunnel-out") return { ...n, y: Math.round(alto(nDe, de.puerto) - TAM_BORDE[n.tipo][1] / 2) };
     if (n.tipo === "tunnel-in") return { ...n, y: Math.round(alto(nA, a.puerto) - TAM_BORDE[n.tipo][1] / 2) };
     return n;
   });
@@ -203,7 +208,10 @@ function ponerEstructura(d, ctx, a, b) {
   const M = MEDIDAS_ESTRUCTURA;
   let [x, y] = [Math.min(a.x, b.x), Math.min(a.y, b.y)];
   let [ancho, alto] = [Math.abs(b.x - a.x), Math.abs(b.y - a.y)];
-  if (!ancho && !alto) [x, y] = [x - M.minimo / 2, y - M.minimo / 2];
+  // Un rectángulo menor que el mínimo se agranda sobre su centro: un clic deja 48 × 48 centrado en él
+  // (structures/minimo-*.png y, en el Case, case-minimo2.png).
+  if (ancho < M.minimo) [x, ancho] = [x + ancho / 2 - M.minimo / 2, M.minimo];
+  if (alto < M.minimo) [y, alto] = [y + alto / 2 - M.minimo / 2, M.minimo];
   [ancho, alto] = [Math.max(M.minimo, ancho), Math.max(M.minimo, alto)];
   [x, y, ancho, alto] = [x, y, ancho, alto].map(Math.round);
   const r = Gr.crearEstructura(d.g, ctx.cat, d.accion.bloque, x, y, ancho, alto);
@@ -237,7 +245,7 @@ function desplazar(g, ctx, ids, dx, dy) {
   let r = Gr.mover(g, resto, dx, dy);
   for (const id of ids) {
     const n = nodos(id);
-    if (!esBorde(n) || llevados.has(id) || n.tipo.startsWith("loop-")) continue;
+    if (!esBorde(n) || llevados.has(id) || n.tipo.startsWith("loop-") || n.tipo === "case-selector") continue;
     const par = n.config?.par;
     r = { ...r, nodos: r.nodos.map((k) => (k.id === id || k.id === par ? { ...k, y: k.y + dy } : k)) };
   }
@@ -265,6 +273,136 @@ function estirarEstructura(accion, p, ctx) {
   return fijarBordes(g, ctx.cat);
 }
 
+// ——— Case Structure: los marcos (DT-041, M4) ———
+
+const nodoPor = (g, id) => g.nodos.find((n) => n.id === id);
+
+/** Muestra el marco `k` de un Case. Lo seleccionado en el que se deja de ver no sigue seleccionado. */
+export function mostrarMarco(d, caso, k) {
+  const g = Gr.fijarConfig(d.g, caso, { activo: k });
+  const ocultos = new Set(g.nodos.filter((n) => n.dentro === caso && n.marco !== undefined && n.marco !== k).map((n) => n.id));
+  return { ...d, g, seleccion: d.seleccion.filter((id) => !ocultos.has(id.split("#")[0])) };
+}
+
+/**
+ * Pulsar el selector de marcos de un Case: las flechas dan la vuelta (después
+ * del último, el primero), el triángulo abre la lista en el punto del clic y el
+ * texto no hace nada con un solo clic (structures/case-3.png, case-lista.png).
+ */
+function pulsarMarco(d, sobre, p) {
+  const s = nodoPor(d.g, sobre.nodo);
+  const [k, n] = [activoDe(s), marcosDe(s).length];
+  if (sobre.zona === "anterior") return mostrarMarco(d, s.id, (k - 1 + n) % n);
+  if (sobre.zona === "siguiente") return mostrarMarco(d, s.id, (k + 1) % n);
+  if (sobre.zona === "lista") return { ...d, lista: { nodo: s.id, x: p.x, y: p.y } };
+  return d;
+}
+
+/** Doble clic en el texto del selector de marcos: se escribe en él, con todo seleccionado. */
+export const editarMarco = (d, id) => {
+  const s = nodoPor(d.g, id);
+  return s && esCase(s) ? { ...d, edicion: { nodo: id, marco: true, texto: etiquetaMarco(marcosDe(s)[activoDe(s)]), todo: true }, seleccion: [], accion: null, menu: null, lista: null } : d;
+};
+
+/** Cada marco con su índice actual en `de`, para que `fijarMarcos` sepa a quién sigue cada uno. */
+const conOrigen = (s) => marcosDe(s).map((m, i) => ({ ...m, de: i }));
+
+/** Primer entero por encima de lo que cubre el marco anterior que ningún marco usa: lo que LabVIEW da a un marco nuevo (case-9.png). */
+function valorNuevo(marcos, anterior) {
+  const cubre = (v) => marcos.some((m) => (m.valores ?? []).some((x) => (typeof x === "number" ? x === v : typeof x === "object" && (x.min ?? -Infinity) <= v && v <= (x.max ?? Infinity))));
+  const tope = Math.max(-1, ...(anterior?.valores ?? []).map((x) => (typeof x === "number" ? x : (x.max ?? x.min ?? 0))));
+  let v = tope + 1;
+  while (cubre(v)) v++;
+  return v;
+}
+
+/**
+ * Add Case After y Before: un marco nuevo junto al que se ve, que pasa a verse.
+ * En un Case numérico lleva el primer entero libre por encima del marco
+ * anterior; en uno booleano, sin valores (case-lista-boolean).
+ */
+export function anadirMarco(g, ctx, id, despues) {
+  const s = nodoPor(g, id);
+  const marcos = marcosDe(s);
+  const pos = activoDe(s) + (despues ? 1 : 0);
+  const nuevo = esBooleano(s) ? { valores: [] } : { valores: [valorNuevo(marcos, marcos[pos - 1])] };
+  const lista = conOrigen(s);
+  lista.splice(pos, 0, nuevo);
+  return Gr.fijarConfig(Gr.fijarMarcos(g, ctx.cat, id, lista), id, { activo: pos });
+}
+
+/** Delete This Case: quita el marco que se ve y todo lo suyo; con uno solo, no se puede. */
+export function quitarMarco(g, ctx, id) {
+  const s = nodoPor(g, id);
+  if (marcosDe(s).length < 2) return g;
+  const k = activoDe(s);
+  return Gr.fijarMarcos(g, ctx.cat, id, conOrigen(s).filter((m) => m.de !== k));
+}
+
+/** Make This The Default Case y Remove Default: sólo un marco es el Default (case-edit5.png). */
+export function fijarPredeterminado(g, ctx, id, si) {
+  const s = nodoPor(g, id);
+  const k = activoDe(s);
+  return Gr.fijarMarcos(g, ctx.cat, id, conOrigen(s).map(({ default: _, ...m }, i) => (si && i === k ? { ...m, default: true } : m)));
+}
+
+/** Show Case True/False: pasa al otro marco de un Case booleano. */
+function mostrarOtroMarco(g, id) {
+  const s = nodoPor(g, id);
+  const ahora = marcosDe(s)[activoDe(s)]?.valores?.includes(true);
+  const k = marcosDe(s).findIndex((m) => m.valores?.includes(!ahora));
+  return k < 0 ? g : Gr.fijarConfig(g, id, { activo: k });
+}
+
+/**
+ * Lo que se escribe en el selector de marcos: valores separados por comas, rangos
+ * «2..4» (abiertos por un lado, «..4» o «2..») y «Default»; True y False en un
+ * Case booleano. Devuelve el marco, o `null` si no se entiende.
+ */
+export function leerMarco(texto) {
+  const valores = [];
+  let predeterminado = false;
+  for (const parte of texto.split(",").map((t) => t.trim()).filter(Boolean)) {
+    const rango = /^(-?\d+)?\s*\.\.\s*(-?\d+)?$/.exec(parte);
+    if (/^default$/i.test(parte)) predeterminado = true;
+    else if (/^true$/i.test(parte)) valores.push(true);
+    else if (/^false$/i.test(parte)) valores.push(false);
+    else if (/^-?\d+$/.test(parte)) valores.push(Number(parte));
+    else if (rango && (rango[1] !== undefined || rango[2] !== undefined)) valores.push({ ...(rango[1] !== undefined && { min: Number(rango[1]) }), ...(rango[2] !== undefined && { max: Number(rango[2]) }) });
+    else return null;
+  }
+  return { valores, ...(predeterminado && { default: true }) };
+}
+
+/** Confirmar lo escrito en el selector: el marco que se ve toma esos valores; si es el Default, deja de serlo otro (case-edit5.png). */
+function escribirMarco(g, ctx, id, texto) {
+  const s = nodoPor(g, id);
+  const nuevo = leerMarco(texto);
+  const booleano = esBooleano(s);
+  // Un número en un Case booleano, o True en uno numérico, no se entiende: queda como estaba.
+  if (!nuevo || nuevo.valores.some((v) => (typeof v === "boolean") !== booleano)) return g;
+  const k = activoDe(s);
+  return Gr.fijarMarcos(g, ctx.cat, id, conOrigen(s).map(({ default: _, ...m }, i) => (i === k ? nuevo : nuevo.default ? m : { ...m, ...(marcosDe(s)[i].default && { default: true }) })));
+}
+
+/**
+ * Al cablear un número al selector de un Case booleano, sus marcos False y True
+ * pasan a «0, Default» y «1» (structures/case-3.png, case-lista.png).
+ */
+function ajustarSelectores(g, ctx) {
+  const t = Gr.tipos(g, ctx.cat);
+  for (const s of g.nodos) {
+    if (!esCase(s) || !esBooleano(s)) continue;
+    const sel = g.nodos.find((n) => n.dentro === s.id && n.tipo === "case-selector");
+    const c = sel && g.cables.find((k) => k.a.nodo === sel.id);
+    const tipo = c && t.cables.get(c.id)?.tipo;
+    if (typeof tipo !== "string" || !esNumerico(tipo)) continue;
+    const marcos = conOrigen(s).map(({ valores = [], ...m }) => ({ ...m, valores: valores.map((v) => Number(v)), ...(valores.includes(false) && { default: true }) }));
+    g = Gr.fijarMarcos(g, ctx.cat, s.id, marcos);
+  }
+  return g;
+}
+
 /**
  * Pulsar el botón principal sobre algo del diagrama. `sobre` es lo que hay
  * debajo, resuelto en el orden de spec/05 §3.2: `{ tipo: "terminal", nodo,
@@ -274,9 +412,11 @@ function estirarEstructura(accion, p, ctx) {
  */
 export function pulsar(d, ctx, sobre, p, shift = false) {
   if (d.menu) return { ...d, menu: null };
+  // La lista de marcos de un Case se cierra al pulsar fuera de ella, y una de sus filas muestra ese marco.
+  if (d.lista) return sobre.tipo === "fila-marco" ? mostrarMarco({ ...d, lista: null }, sobre.nodo, sobre.k) : { ...d, lista: null };
   // Pulsar fuera de la constante en la que se escribe confirma lo escrito, y
   // nada más: es lo que se ve en el vídeo.
-  const enLoQueSeEscribe = sobre.id === d.edicion?.nodo && sobre.tipo === (d.edicion?.etiqueta ? "etiqueta" : "nodo");
+  const enLoQueSeEscribe = d.edicion?.marco ? sobre.tipo === "marco" && sobre.zona === "texto" && sobre.nodo === d.edicion.nodo : sobre.id === d.edicion?.nodo && sobre.tipo === (d.edicion?.etiqueta ? "etiqueta" : "nodo");
   if (d.edicion && !enLoQueSeEscribe) return confirmar(d, ctx);
   if (d.edicion) return d;
   const { accion } = d;
@@ -287,6 +427,7 @@ export function pulsar(d, ctx, sobre, p, shift = false) {
     return d; // cableando con clics: el fondo no corta el cable; Esc sí
   }
   const d0 = { ...d, aviso: null };
+  if (sobre.tipo === "marco") return pulsarMarco(d0, sobre, p);
   if (sobre.tipo === "asa") return { ...d0, accion: { tipo: "estirar", nodo: sobre.nodo, lado: sobre.lado, x0: p.x, y0: p.y, y: p.y, g0: d.g } };
   if (sobre.tipo === "terminal") return { ...d0, accion: { tipo: "cablear", desde: sobre, x: p.x, y: p.y, x0: p.x, y0: p.y, arrastrado: false } };
   const elegir = (id) => {
@@ -378,7 +519,7 @@ function terminar(d, ctx, sobre, p) {
   }
   const r = unir(d.g, ctx, desde, sobre, codos);
   if (r.motivo) return { ...d, accion: null, aviso: { texto: r.motivo, x: p.x, y: p.y } };
-  return { ...d, g: r.g, accion: null, seleccion: [] };
+  return { ...d, g: ajustarSelectores(r.g, ctx), accion: null, seleccion: [] };
 }
 
 /**
@@ -398,7 +539,7 @@ function unirACable(d, ctx, sobre, p) {
   const r = rama(c.codos ?? codosPorDefecto(a, b), a, b, sobre.k, destino, p);
   const hecho = unir(d.g, ctx, { ...c.de, dir: "out" }, desde, r.codos);
   if (hecho.motivo) return { ...d, accion: null, aviso: { texto: hecho.motivo, x: p.x, y: p.y } };
-  return { ...d, g: Gr.fijarUnion(hecho.g, hecho.id, r.union), accion: null, seleccion: [] };
+  return { ...d, g: ajustarSelectores(Gr.fijarUnion(hecho.g, hecho.id, r.union), ctx), accion: null, seleccion: [] };
 }
 
 /** Soltar el botón. */
@@ -486,6 +627,7 @@ export function confirmar(d, ctx) {
   const e = d.edicion;
   if (!e) return d;
   if (e.etiqueta) return { ...d, g: Gr.fijarEtiqueta(d.g, e.nodo, e.texto), edicion: null };
+  if (e.marco) return { ...d, g: escribirMarco(d.g, ctx, e.nodo, e.texto), edicion: null };
   const n = d.g.nodos.find((k) => k.id === e.nodo);
   // Una expresión se guarda tal cual: si no vale, la dirá el compilador.
   if (n.tipo === "expression-node") return { ...d, g: Gr.fijarConfig(d.g, n.id, { expression: e.texto }), edicion: null };
@@ -543,6 +685,13 @@ export function orden(d, id, ctx) {
     const y = d.menu.en ? d.menu.en.y - TAM_BORDE["shift-register-left"][1] / 2 : s.y + s.tam.alto / 2 - 6;
     return cerrar(fijarBordes(Gr.crearRegistro(d.g, ctx.cat, nodo, Math.round(y)).g, ctx.cat));
   }
+  // Los marcos de un Case (structures/case-menu-*.png).
+  if (id.endsWith(".add-case-after") || id.endsWith(".add-case-before")) return cerrar(anadirMarco(d.g, ctx, nodo, id.endsWith("after")));
+  if (id.endsWith(".delete-this-case")) return cerrar(quitarMarco(d.g, ctx, nodo));
+  if (id.endsWith(".make-this-the-default-case")) return cerrar(fijarPredeterminado(d.g, ctx, nodo, true));
+  if (id.endsWith(".remove-default")) return cerrar(fijarPredeterminado(d.g, ctx, nodo, false));
+  if (id.endsWith(".show-case-other")) return cerrar(mostrarOtroMarco(d.g, nodo));
+  if (id.endsWith(".use-default-if-unwired")) return cerrar(Gr.fijarConfig(d.g, nodo, { "use-default": !d.g.nodos.find((k) => k.id === nodo).config?.["use-default"] }));
   const modo = /\.(stop|continue)-if-true$/.exec(id)?.[1];
   if (modo) {
     const cond = condicionDe(d.g, nodo);
@@ -557,6 +706,32 @@ const condicionDe = (g, id) => {
   if (n?.tipo === "loop-condition") return n;
   return n?.tipo === "while-loop" ? g.nodos.find((k) => k.dentro === n.id && k.tipo === "loop-condition") : undefined;
 };
+
+/**
+ * Las filas que el menú de un Case enseña según lo que es: un Case booleano
+ * lleva «Show Case True/False» y «Make This Case True/False» y uno numérico, los
+ * de «Show Case...», el Default y Radix; la fila del Default dice «Remove
+ * Default» si el marco que se ve lo es. El terminal selector, Boolean o Numeric Palette.
+ */
+export function variantes(d) {
+  const n = d.menu && d.g.nodos.find((k) => k.id === d.menu.nodo);
+  const r = d.menu?.raiz;
+  const fila = (...ids) => new Set(ids.map((i) => `${r}.${i}`));
+  if (n && esCase(n)) {
+    const ms = marcosDe(n);
+    const m = ms[activoDe(n)];
+    if (esBooleano(n)) {
+      const otro = m?.valores?.includes(true) ? "False" : "True";
+      return { ocultos: fila("show-case", "swap-diagram-with-case", "shift-diagram-to-case", "rearrange-cases", "make-this-the-default-case", "remove-default", "radix"), rotulos: new Map([[`${r}.show-case-other`, `Show Case ${otro}`], [`${r}.make-this-case-other`, `Make This Case ${otro}`]]) };
+    }
+    return { ocultos: fila("show-case-other", "make-this-case-other", m?.default ? "make-this-the-default-case" : "remove-default"), rotulos: new Map() };
+  }
+  if (n?.tipo === "case-selector") {
+    const caso = d.g.nodos.find((k) => k.id === n.dentro);
+    return { ocultos: fila(caso && esBooleano(caso) ? "numeric-palette" : "boolean-palette"), rotulos: new Map() };
+  }
+  return {};
+}
 
 /** Qué filas del menú llevan la marca: Terminals si el nodo los enseña, el modo actual, Invert si lo está, la representación de un número. */
 export function marcados(d) {
@@ -582,6 +757,8 @@ export function marcados(d) {
     m.add(`${r}.auto-grow`);
     m.add(`${r}.visible-items.iteration-terminal`);
   }
+  if (esCase(n)) m.add(`${r}.auto-grow`);
+  if (n.tipo === "case-tunnel-out" && n.config?.["use-default"]) m.add(`${r}.use-default-if-unwired`);
   if (n.tipo === "tunnel-out") m.add(`${r}.tunnel-mode.last-value`);
   return m;
 }
@@ -612,6 +789,7 @@ export function crearConstante(d, ctx, nodo, puerto) {
 /** Esc cierra el menú, deja lo que se escribe sin cambiar o lo que está a medias; si no hay nada, vacía la selección. */
 export function escape(d) {
   if (d.menu) return { ...d, menu: null };
+  if (d.lista) return { ...d, lista: null };
   if (d.edicion) return { ...d, edicion: null };
   if (d.accion || d.aviso) return { ...d, accion: null, aviso: null };
   return { ...d, seleccion: [] };
@@ -624,7 +802,7 @@ export function escape(d) {
 export function borrarSeleccion(d) {
   const nodo = (id) => d.g.nodos.find((n) => n.id === id);
   // Los terminales «i», condición y cuenta no se borran; un shift register se va con su pareja.
-  const ids = d.seleccion.filter((id) => !esEtiqueta(id)).map(cableDe).filter((id) => !nodo(id)?.tipo.startsWith("loop-"));
+  const ids = d.seleccion.filter((id) => !esEtiqueta(id)).map(cableDe).filter((id) => !nodo(id)?.tipo.startsWith("loop-") && nodo(id)?.tipo !== "case-selector");
   const pares = ids.map((id) => nodo(id)?.config?.par).filter(Boolean);
   const todos = [...new Set([...ids, ...pares])];
   return todos.length ? { ...d, g: Gr.borrar(d.g, todos), seleccion: [], aviso: null } : d;

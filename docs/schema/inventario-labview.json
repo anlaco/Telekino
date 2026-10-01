@@ -1486,10 +1486,10 @@
     {
       "id": "palette.functions.programming.structures.case-structure",
       "etiqueta": "Case Structure",
-      "estado": "todo",
-      "labview": "Ejecuta uno de varios subdiagramas según el valor de un selector.",
-      "necesita": "estructuras-de-control",
-      "captura": "structures/paleta.png"
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::un_case_se_coloca_con_dos_clics_o_arrastrando_y_sólo_se_ve_su_marco_activo",
+      "captura": "structures/case-1.png",
+      "bloque": "case-structure"
     },
     {
       "id": "palette.functions.programming.structures.event-structure",
@@ -6725,6 +6725,409 @@
       "labview": "Abre el diálogo de propiedades del nodo.",
       "necesita": "propiedades",
       "captura": "structures/menu-shift-register.png",
+      "separado": true
+    },
+    {
+      "id": "context.case-structure",
+      "etiqueta": "Case Structure",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::los_menús_de_un_case_añaden_quitan_y_marcan_el_default",
+      "captura": "structures/case-menu-borde.png"
+    },
+    {
+      "id": "context.case-structure.visible-items",
+      "etiqueta": "Visible Items",
+      "estado": "todo",
+      "labview": "Qué partes de la estructura se ven: la etiqueta y el rótulo del subdiagrama.",
+      "necesita": "etiquetas",
+      "captura": "structures/case-menu-borde.png"
+    },
+    {
+      "id": "context.case-structure.visible-items.label",
+      "etiqueta": "Label",
+      "estado": "todo",
+      "labview": "Muestra u oculta la etiqueta de la estructura. De fábrica está oculta.",
+      "necesita": "etiquetas",
+      "captura": "structures/case-menu-visible.png"
+    },
+    {
+      "id": "context.case-structure.visible-items.subdiagram-label",
+      "etiqueta": "Subdiagram Label",
+      "estado": "todo",
+      "labview": "Muestra u oculta el rótulo del subdiagrama, el texto que lleva cada marco.",
+      "necesita": "etiquetas",
+      "captura": "structures/case-menu-visible.png"
+    },
+    {
+      "id": "context.case-structure.help",
+      "etiqueta": "Help",
+      "estado": "todo",
+      "labview": "Abre la ayuda de la estructura.",
+      "necesita": "ayuda-contextual",
+      "captura": "structures/case-menu-borde.png"
+    },
+    {
+      "id": "context.case-structure.examples",
+      "etiqueta": "Examples",
+      "estado": "todo",
+      "labview": "Busca ejemplos que usan la estructura.",
+      "necesita": "ejemplos",
+      "captura": "structures/case-menu-borde.png"
+    },
+    {
+      "id": "context.case-structure.description-and-tip",
+      "etiqueta": "Description and Tip...",
+      "estado": "todo",
+      "labview": "Edita la descripción y el tip strip del objeto.",
+      "necesita": "descripciones",
+      "captura": "structures/case-menu-borde.png"
+    },
+    {
+      "id": "context.case-structure.add-breakpoint",
+      "etiqueta": "Add Breakpoint",
+      "estado": "todo",
+      "labview": "Pone un punto de ruptura en el nodo.",
+      "necesita": "detener-entre-nodos",
+      "captura": "structures/case-menu-borde.png",
+      "separado": true
+    },
+    {
+      "id": "context.case-structure.structures-palette",
+      "etiqueta": "Structures Palette",
+      "estado": "todo",
+      "labview": "Abre, como submenú, la paleta Structures.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/case-menu-borde.png",
+      "separado": true
+    },
+    {
+      "id": "context.case-structure.auto-grow",
+      "etiqueta": "Auto Grow",
+      "estado": "todo",
+      "labview": "La estructura crece sola cuando se le acerca un objeto. De fábrica está activada: sale marcada.",
+      "necesita": "auto-grow",
+      "captura": "structures/case-menu-borde.png",
+      "separado": true
+    },
+    {
+      "id": "context.case-structure.exclude-from-diagram-cleanup",
+      "etiqueta": "Exclude from Diagram Cleanup",
+      "estado": "todo",
+      "labview": "Deja la estructura fuera de Clean Up Diagram.",
+      "necesita": "diagrama",
+      "captura": "structures/case-menu-borde.png"
+    },
+    {
+      "id": "context.case-structure.replace-with-stacked-sequence",
+      "etiqueta": "Replace with Stacked Sequence",
+      "estado": "todo",
+      "labview": "Cambia el Case por una Stacked Sequence, conservando lo de dentro.",
+      "necesita": "estructuras-de-control",
+      "captura": "structures/case-menu-borde.png"
+    },
+    {
+      "id": "context.case-structure.remove-case-structure",
+      "etiqueta": "Remove Case Structure",
+      "estado": "todo",
+      "labview": "Quita la estructura y deja en el diagrama el contenido del marco que se ve.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/case-menu-borde.png"
+    },
+    {
+      "id": "context.case-structure.add-case-after",
+      "etiqueta": "Add Case After",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::los_menús_de_un_case_añaden_quitan_y_marcan_el_default",
+      "captura": "structures/case-menu-borde.png",
+      "separado": true
+    },
+    {
+      "id": "context.case-structure.add-case-before",
+      "etiqueta": "Add Case Before",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::los_menús_de_un_case_añaden_quitan_y_marcan_el_default",
+      "captura": "structures/case-menu-borde.png"
+    },
+    {
+      "id": "context.case-structure.duplicate-case",
+      "etiqueta": "Duplicate Case",
+      "estado": "todo",
+      "labview": "Añade, tras el que se ve, un marco con una copia de su contenido.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/case-menu-borde.png"
+    },
+    {
+      "id": "context.case-structure.delete-this-case",
+      "etiqueta": "Delete This Case",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::los_menús_de_un_case_añaden_quitan_y_marcan_el_default",
+      "captura": "structures/case-menu-borde.png"
+    },
+    {
+      "id": "context.case-structure.remove-empty-cases",
+      "etiqueta": "Remove Empty Cases",
+      "estado": "todo",
+      "labview": "Quita todos los marcos que no tienen nada dentro.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/case-menu-borde.png"
+    },
+    {
+      "id": "context.case-structure.show-case-other",
+      "etiqueta": "Show Case True / False",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::los_menús_de_un_case_añaden_quitan_y_marcan_el_default",
+      "captura": "structures/case-menu-borde.png",
+      "separado": true
+    },
+    {
+      "id": "context.case-structure.make-this-case-other",
+      "etiqueta": "Make This Case True / False",
+      "estado": "todo",
+      "labview": "En un Case booleano, hace que el marco que se ve sea el del otro valor. Sin probar qué pasa con el otro marco.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/case-menu-borde.png"
+    },
+    {
+      "id": "context.case-structure.show-case",
+      "etiqueta": "Show Case...",
+      "estado": "todo",
+      "labview": "En un Case numérico, abre un diálogo para elegir el marco que se ve por su valor.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/case-menu-borde-num.png",
+      "separado": true
+    },
+    {
+      "id": "context.case-structure.swap-diagram-with-case",
+      "etiqueta": "Swap Diagram With Case",
+      "estado": "todo",
+      "labview": "Intercambia el contenido del marco que se ve con el de otro marco, que se elige en un submenú.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/case-menu-borde-num.png"
+    },
+    {
+      "id": "context.case-structure.shift-diagram-to-case",
+      "etiqueta": "Shift Diagram To Case",
+      "estado": "todo",
+      "labview": "Mueve el contenido del marco que se ve a otro marco, que se elige en un submenú.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/case-menu-borde-num.png"
+    },
+    {
+      "id": "context.case-structure.rearrange-cases",
+      "etiqueta": "Rearrange Cases...",
+      "estado": "todo",
+      "labview": "Abre un diálogo para reordenar los marcos.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/case-menu-borde-num.png"
+    },
+    {
+      "id": "context.case-structure.make-this-the-default-case",
+      "etiqueta": "Make This The Default Case",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::los_menús_de_un_case_añaden_quitan_y_marcan_el_default",
+      "captura": "structures/case-menu-borde-num2.png"
+    },
+    {
+      "id": "context.case-structure.remove-default",
+      "etiqueta": "Remove Default",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::los_menús_de_un_case_añaden_quitan_y_marcan_el_default",
+      "captura": "structures/case-menu-borde-num.png"
+    },
+    {
+      "id": "context.case-structure.radix",
+      "etiqueta": "Radix",
+      "estado": "todo",
+      "labview": "Elige en qué base se escriben los valores de los marcos.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/case-menu-borde-num.png"
+    },
+    {
+      "id": "context.case-structure.remove-and-rewire",
+      "etiqueta": "Remove and Rewire",
+      "estado": "todo",
+      "labview": "Quita el objeto y une los cables que entraban y salían.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/case-menu-borde.png",
+      "separado": true
+    },
+    {
+      "id": "context.case-structure.properties",
+      "etiqueta": "Properties",
+      "estado": "todo",
+      "labview": "Abre el diálogo de propiedades del nodo.",
+      "necesita": "propiedades",
+      "captura": "structures/case-menu-borde.png",
+      "separado": true
+    },
+    {
+      "id": "context.case-selector",
+      "etiqueta": "Case Selector",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::el_menú_de_cada_nodo_del_borde_de_un_case_enseña_sus_filas",
+      "captura": "structures/case-menu-terminal-selector.png"
+    },
+    {
+      "id": "context.case-selector.create-constant",
+      "etiqueta": "Create Constant",
+      "estado": "todo",
+      "labview": "Crea una constante cableada al selector: booleana si no hay nada cableado.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/case-menu-terminal-selector.png"
+    },
+    {
+      "id": "context.case-selector.create-control",
+      "etiqueta": "Create Control",
+      "estado": "todo",
+      "labview": "Crea un control cableado al selector, en el panel.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/case-menu-terminal-selector.png"
+    },
+    {
+      "id": "context.case-selector.create-indicator",
+      "etiqueta": "Create Indicator",
+      "estado": "todo",
+      "labview": "Crea un indicador cableado al selector, en el panel.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/case-menu-terminal-selector.png"
+    },
+    {
+      "id": "context.case-selector.boolean-palette",
+      "etiqueta": "Boolean Palette",
+      "estado": "todo",
+      "labview": "Abre, como submenú, la paleta de booleanos; con un número cableado sale Numeric Palette.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/case-menu-terminal-selector.png"
+    },
+    {
+      "id": "context.case-selector.numeric-palette",
+      "etiqueta": "Numeric Palette",
+      "estado": "todo",
+      "labview": "Abre, como submenú, la paleta Numeric, cuando el selector es numérico.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/case-menu-terminal-selector.png"
+    },
+    {
+      "id": "context.case-selector.remove-and-rewire",
+      "etiqueta": "Remove and Rewire",
+      "estado": "todo",
+      "labview": "Quita el selector y une los cables que entraban y salían.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/case-menu-terminal-selector.png",
+      "separado": true
+    },
+    {
+      "id": "context.case-selector.properties",
+      "etiqueta": "Properties",
+      "estado": "todo",
+      "labview": "Abre el diálogo de propiedades del nodo.",
+      "necesita": "propiedades",
+      "captura": "structures/case-menu-terminal-selector.png",
+      "separado": true
+    },
+    {
+      "id": "context.case-tunnel-input",
+      "etiqueta": "Case Tunnel Input",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::el_menú_de_cada_nodo_del_borde_de_un_case_enseña_sus_filas",
+      "captura": "structures/case-menu-tunel-entrada.png"
+    },
+    {
+      "id": "context.case-tunnel-input.replace-with-case-selector",
+      "etiqueta": "Replace with Case Selector",
+      "estado": "todo",
+      "labview": "Cambia el túnel por el terminal selector del Case.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/case-menu-tunel-entrada.png"
+    },
+    {
+      "id": "context.case-tunnel-input.numeric-palette",
+      "etiqueta": "Numeric Palette",
+      "estado": "todo",
+      "labview": "Abre, como submenú, la paleta de la que viene el tipo del cable.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/case-menu-tunel-entrada.png"
+    },
+    {
+      "id": "context.case-tunnel-input.create",
+      "etiqueta": "Create",
+      "estado": "todo",
+      "labview": "Crea una constante, un control o un indicador cableado al terminal.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/case-menu-tunel-entrada.png"
+    },
+    {
+      "id": "context.case-tunnel-input.remove-and-rewire",
+      "etiqueta": "Remove and Rewire",
+      "estado": "todo",
+      "labview": "Quita el túnel y une los cables que entraban y salían.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/case-menu-tunel-entrada.png",
+      "separado": true
+    },
+    {
+      "id": "context.case-tunnel-input.properties",
+      "etiqueta": "Properties",
+      "estado": "todo",
+      "labview": "Abre el diálogo de propiedades del nodo.",
+      "necesita": "propiedades",
+      "captura": "structures/case-menu-tunel-entrada.png",
+      "separado": true
+    },
+    {
+      "id": "context.case-tunnel-output",
+      "etiqueta": "Case Tunnel Output",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::el_menú_de_cada_nodo_del_borde_de_un_case_enseña_sus_filas",
+      "captura": "structures/case-menu-tunel-salida.png"
+    },
+    {
+      "id": "context.case-tunnel-output.use-default-if-unwired",
+      "etiqueta": "Use Default If Unwired",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::use_default_if_unwired_cambia_el_túnel_de_salida_del_case",
+      "captura": "structures/case-menu-tunel-salida.png"
+    },
+    {
+      "id": "context.case-tunnel-output.linked-input-tunnel",
+      "etiqueta": "Linked Input Tunnel",
+      "estado": "todo",
+      "labview": "Enlaza el túnel de salida con uno de entrada, para que sin cablear devuelva lo que entró.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/case-menu-tunel-salida.png"
+    },
+    {
+      "id": "context.case-tunnel-output.numeric-palette",
+      "etiqueta": "Numeric Palette",
+      "estado": "todo",
+      "labview": "Abre, como submenú, la paleta de la que viene el tipo del cable.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/case-menu-tunel-salida.png"
+    },
+    {
+      "id": "context.case-tunnel-output.create",
+      "etiqueta": "Create",
+      "estado": "todo",
+      "labview": "Crea una constante, un control o un indicador cableado al terminal.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/case-menu-tunel-salida.png"
+    },
+    {
+      "id": "context.case-tunnel-output.remove-and-rewire",
+      "etiqueta": "Remove and Rewire",
+      "estado": "todo",
+      "labview": "Quita el túnel y une los cables que entraban y salían.",
+      "necesita": "menus-contextuales",
+      "captura": "structures/case-menu-tunel-salida.png",
+      "separado": true
+    },
+    {
+      "id": "context.case-tunnel-output.properties",
+      "etiqueta": "Properties",
+      "estado": "todo",
+      "labview": "Abre el diálogo de propiedades del nodo.",
+      "necesita": "propiedades",
+      "captura": "structures/case-menu-tunel-salida.png",
       "separado": true
     }
   ]

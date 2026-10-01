@@ -295,3 +295,81 @@ test("una estructura seleccionada enseña sus ocho asas", () => {
   assert.deepEqual(D.dentroDe(g, CTX, { x0: 790, y0: 390, x1: 1010, y1: 610 }).includes(id), true);
   assert.equal(D.dentroDe(g, CTX, { x0: 850, y0: 450, x1: 900, y1: 500 }).includes(id), false);
 });
+
+// ——— Case Structure (M4): case-1.png, case-3.png, case-5.png y case-7.png a 1:1 ———
+
+/** El ancho de cada texto del selector de marcos, tal como lo mide Segoe UI en la ventana (con el selector medido a 17 px de sobra). */
+const MEDIDOS = { False: 27.5, True: 25.5, "0, Default": 51.5, 1: 6.4, "7, 9": 19 };
+const CTX_MEDIDO = D.contexto(CAT, D.glifosPorBloque(INV), ",", (t) => MEDIDOS[t] ?? t.length * 6.2);
+
+// case-1.png: 300 × 250 en (800, 400): marco de 6 px —1 de línea y 5 de trama de
+// puntos—, el selector «?» de 8 × 12 con su base en la mitad del lado izquierdo,
+// y el selector de marcos de 63 × 17 centrado en el borde de arriba.
+test("un case se dibuja con las medidas de LabVIEW", () => {
+  const { g, id } = bucle("case-structure", 800, 400, 300, 250);
+  assert.deepEqual(rect(g, id), [800, 400, 300, 250]);
+  assert.deepEqual(rect(g, hijoDe(g, id, "case-selector").id), [800, 513, 8, 12]);
+  const html = D.contenido({ ...ED.inicial(), g }, CTX_MEDIDO, tipos(g, CAT));
+  assert.match(html, /class="nodo estructura estructura-case"/);
+  assert.match(html, /<svg class="marco-bucle" viewBox="0 0 300 250" width="300" height="250"/);
+  // La trama empieza en (1, 1), de 4 × 4, con los píxeles negros medidos fila a fila.
+  assert.match(html, /<pattern id="trama-case" patternUnits="userSpaceOnUse" x="1" y="1" width="4" height="4"><path d="M0,0h1v1h-1zM3,0h1v1h-1zM1,1h1v1h-1zM2,1h1v1h-1zM0,2h1v1h-1zM2,2h1v1h-1zM1,3h1v1h-1zM3,3h1v1h-1z"/);
+  assert.match(html, /M1,1 H299 V249 H1 Z M6,6 V244 H294 V6 Z/, "5 px de trama dentro de la línea de 1 px");
+  assert.equal((html.match(/class="banda-estructura/g) ?? []).length, 4);
+  // El selector de marcos: 45 de texto + 18, a (918, 400) —centrado— y con las cuatro zonas que se pulsan.
+  const m = D.medidasSelector(g.nodos.find((n) => n.id === id), CTX_MEDIDO);
+  assert.deepEqual([m.texto, m.ancho, m.x], [45, 63, 118]);
+  assert.match(html, /<div class="selector-de-marcos" style="left:118px;top:0"><svg class="selector-marcos" viewBox="0 0 63 17" width="63" height="17"/);
+  assert.deepEqual([...html.matchAll(/data-zona="(\w+)"/g)].map((k) => k[1]), ["anterior", "texto", "lista", "siguiente"]);
+  assert.match(html, /<text x="12" y="13" class="texto-selector">True<\/text>/, "se ve True, con el texto a 4 px del divisor");
+  // El cuerpo: líneas de 1 px y divisores a 8 y a 54; la flecha izquierda con su punta en x = 1 y la derecha en 61.
+  assert.match(html, /M0,0h63v1h-63zM0,16h63v1h-63zM0,1h1v15h-1zM62,1h1v15h-1zM8,1h1v15h-1zM54,1h1v15h-1z/);
+  assert.match(html, /M6,5h1v1h-1zM55,5h1v1h-1z/, "la primera fila de las flechas");
+  assert.match(html, /M1,8h6v1h-6zM55,8h6v1h-6z/, "la fila de la punta: 6 de ancho");
+  assert.match(html, /M45,6h7v1h-7z/, "el triángulo del desplegable: 7 de ancho en la primera fila");
+});
+
+// case-3.png y case-4.png: el selector crece con el texto más ancho de sus
+// marcos, y se queda centrado; con «0, Default» mide 87 (69 de texto).
+test("el selector de marcos de un case mide lo que en LabVIEW", () => {
+  let { g, id } = bucle("case-structure", 800, 400, 300, 250);
+  const medida = (g) => D.medidasSelector(g.nodos.find((n) => n.id === id), CTX_MEDIDO);
+  g = Gr.fijarMarcos(g, CAT, id, [{ de: 0, valores: [0], default: true }, { de: 1, valores: [1] }]);
+  assert.deepEqual([medida(g).texto, medida(g).ancho, medida(g).x], [69, 87, 106], "906 = 800 + 106, como en case-4.png");
+  // Aunque se vea el «1», el ancho es el del más largo.
+  g = Gr.fijarConfig(g, id, { activo: 1 });
+  assert.equal(medida(g).ancho, 87);
+  assert.equal(medida(g).actual, "1");
+  // Mientras se escribe, cuenta lo escrito.
+  assert.ok(D.medidasSelector(g.nodos.find((n) => n.id === id), CTX_MEDIDO, { nodo: id, marco: true, texto: "1, 2, 3, 4, 5, 6, 7", todo: false }).ancho > 87);
+  // Los nombres que salen de los marcos.
+  assert.deepEqual([{ valores: [0], default: true }, { valores: [{ min: 2, max: 4 }] }, { valores: [7, 9], default: true }, { valores: [false] }, { valores: [true] }, { valores: [] }, { valores: [{ max: 4 }] }, { default: true }].map(D.etiquetaMarco), ["0, Default", "2..4", "7, 9, Default", "False", "True", "", "..4", "Default"]);
+});
+
+// case-1.png, case-3.png, case-5.png y case-7.png: el selector es verde sin
+// cablear y azul con un entero; el túnel de salida, hueco, relleno o con punto.
+test("el terminal selector y los túneles de un case llevan el color de su tipo", () => {
+  let { g, id } = bucle("case-structure", 800, 400, 300, 250);
+  let html = D.contenido({ ...ED.inicial(), g }, CTX_MEDIDO, tipos(g, CAT));
+  const terminal = /<svg class="terminal-selector" viewBox="0 0 8 12" width="8" height="12"[^>]*><rect x="0\.5" y="0\.5" width="7" height="11" fill="#ffffcc" stroke="(#[0-9a-f]+)"/;
+  assert.equal(html.match(terminal)[1], COLORES.booleano);
+  // Los píxeles de la «?».
+  assert.match(html, /M3,2h1v1h-1zM4,2h1v1h-1zM2,3h1v1h-1zM5,3h1v1h-1zM5,4h1v1h-1zM4,5h1v1h-1zM3,6h1v1h-1zM3,7h1v1h-1zM3,9h1v1h-1z/);
+  const k = crearNodo(g, CAT, "num-const", 700, 520);
+  g = conectar(k.g, CAT, { nodo: k.id, puerto: "result", dir: "out" }, { nodo: hijoDe(k.g, id, "case-selector").id, puerto: "selector", dir: "in" }).g;
+  html = D.contenido({ ...ED.inicial(), g }, CTX_MEDIDO, tipos(g, CAT));
+  assert.equal(html.match(terminal)[1], COLORES.entero);
+
+  // Túnel de salida: una entrada por marco, todas en el mismo punto (el túnel mide 9 × 9).
+  const t = Gr.crearTunel(g, CAT, id, "out", 516);
+  g = ED.fijarBordes(t.g, CAT);
+  assert.equal(g.nodos.find((n) => n.id === t.id).tipo, "case-tunnel-out");
+  assert.deepEqual(rect(g, t.id), [1091, 516, 9, 9]);
+  const ts = D.terminales(g.nodos.find((n) => n.id === t.id), CTX_MEDIDO);
+  assert.deepEqual(ts.filter((p) => p.dir === "in").map((p) => [p.puerto, p.y]), [["x-0", 520.5], ["x-1", 520.5]]);
+  // Hueco: anillo del color y 5 × 5 blancos; con Use Default, relleno con un cuadrito de 3 × 3 y un punto.
+  const sinCablear = D.contenido({ ...ED.inicial(), g }, CTX_MEDIDO, tipos(g, CAT));
+  assert.match(sinCablear, /class="tunel"[^>]*><rect[^>]*stroke="#4c4c3d"[^>]*\/><rect x="2" y="2" width="5" height="5" fill="#fff"\/>/);
+  g = Gr.fijarConfig(g, t.id, { "use-default": true });
+  assert.match(D.contenido({ ...ED.inicial(), g }, CTX_MEDIDO, tipos(g, CAT)), /<rect x="3" y="3" width="3" height="3" fill="#fff"\/><rect x="4" y="4" width="1" height="1" fill="#[0-9a-f]+"\/>/);
+});

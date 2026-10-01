@@ -1368,8 +1368,82 @@ export const terminalCondicion = (modo) => {
   return fijo(16, 16, `${marcoCaja("#007f00", 1)}${dentro}`, "terminal-bucle");
 };
 
-/** Un túnel: 9 × 9, borde de 1 px #4c4c3d y el color del tipo que lleva. */
-export const tunel = (color) => fijo(9, 9, `<rect x="0.5" y="0.5" width="8" height="8" fill="${color}" stroke="#4c4c3d" stroke-width="1"/>`, "tunel");
+/**
+ * Un túnel: 9 × 9, borde de 1 px #4c4c3d y el color del tipo que lleva. En un
+ * Case, el de salida es `hueco` si algún marco no lo cablea (un anillo del color
+ * y blanco dentro) y, con Use Default If Unwired, lleva un cuadrito blanco de
+ * 3 × 3 con un punto del color (structures/case-5.png y case-7.png).
+ */
+export const tunel = (color, modo = "lleno") =>
+  fijo(
+    9,
+    9,
+    `<rect x="0.5" y="0.5" width="8" height="8" fill="${color}" stroke="#4c4c3d" stroke-width="1"/>` +
+      (modo === "hueco" ? `<rect x="2" y="2" width="5" height="5" fill="#fff"/>` : modo === "defecto" ? `<rect x="3" y="3" width="3" height="3" fill="#fff"/><rect x="4" y="4" width="1" height="1" fill="${color}"/>` : ""),
+    "tunel",
+  );
+
+// ——— Case Structure (M4) ———
+//
+// Medidas de capturas-labview/structures/case-1.png, case-3.png y case-5.png a
+// 1:1: un marco de 6 px —una línea negra de 1 px por fuera y 5 px de trama
+// de puntos—, el selector de marcos de 17 px de alto pegado a la línea de
+// arriba y centrado, y el terminal «?» de 8 × 12 en el lado izquierdo.
+
+/** Los píxeles negros de la trama del marco del Case en su baldosa de 4 × 4, por fila (medidos). */
+const TRAMA_CASE = [[0, 3], [1, 2], [0, 2], [1, 3]];
+
+/**
+ * El marco de un Case de `w` × `h` px: la línea negra de 1 px por fuera y 5 px
+ * de trama, que empieza en (1, 1) y sigue igual por los cuatro lados.
+ */
+export function marcoCase(w, h) {
+  const baldosa = TRAMA_CASE.flatMap((xs, y) => xs.map((x) => `M${x},${y}h1v1h-1z`)).join("");
+  const trama = `<pattern id="trama-case" patternUnits="userSpaceOnUse" x="1" y="1" width="4" height="4"><path d="${baldosa}" fill="#000"/></pattern>`;
+  const banda = `M1,1 H${w - 1} V${h - 1} H1 Z M6,6 V${h - 6} H${w - 6} V6 Z`;
+  return fijo(w, h, `<defs>${trama}</defs><path d="${banda}" fill="url(#trama-case)" fill-rule="evenodd"/><rect x="0.5" y="0.5" width="${w - 1}" height="${h - 1}" fill="none" stroke="#000" stroke-width="1"/>`, "marco-bucle");
+}
+
+/** Medidas del selector de marcos: alto, ancho de cada botón y de lo que sobra por los lados del texto. */
+export const SELECTOR_MARCOS = { alto: 17, boton: 7, divisor: 8, sobraTexto: 17, textoX: 12, baseline: 13 };
+
+/** Las filas de una flecha de 7 de alto: su ancho en cada fila, de la 5 a la 11 (los píxeles medidos). */
+const ANCHOS_FLECHA = [1, 3, 5, 6, 5, 3, 1];
+
+/**
+ * El cuerpo del selector de marcos de un Case: fondo blanco, bordes y divisores
+ * de 1 px, las flechas anterior y siguiente y el triángulo del desplegable.
+ * `texto` es el ancho del área del texto (45 con «True» y «False»); el selector
+ * mide `texto + 18`. El texto va aparte, encima.
+ */
+export function selectorMarcos(texto) {
+  const M = SELECTOR_MARCOS;
+  const W = texto + 18;
+  const xd = W - 9; // el divisor de la derecha
+  const px = (x, y, ancho) => `M${x},${y}h${ancho}v1h-${ancho}z`;
+  let flechas = "";
+  ANCHOS_FLECHA.forEach((ancho, i) => {
+    const y = 5 + i;
+    // La izquierda, de 6 hacia atrás; la derecha, desde el divisor.
+    flechas += px(7 - ancho, y, ancho) + px(xd + 1, y, ancho);
+  });
+  // El desplegable: un triángulo de 7 de ancho y 4 de alto.
+  for (let i = 0; i < 4; i++) flechas += px(xd - 9 + i, 6 + i, 7 - 2 * i);
+  const lineas = `<path d="M0,0h${W}v1h-${W}zM0,16h${W}v1h-${W}zM0,1h1v15h-1zM${W - 1},1h1v15h-1zM${M.divisor},1h1v15h-1zM${xd},1h1v15h-1z" fill="#000"/>`;
+  return `<svg class="selector-marcos" viewBox="0 0 ${W} ${M.alto}" width="${W}" height="${M.alto}" aria-hidden="true" focusable="false"><rect x="0" y="0" width="${W}" height="${M.alto}" fill="#fff"/>${lineas}<path d="${flechas}" fill="#000"/></svg>`;
+}
+
+/** Los píxeles de la «?» del terminal selector, en su caja de 8 × 12 (medidos). */
+const PIXELES_INTERROGANTE = [[3, 2], [4, 2], [2, 3], [5, 3], [5, 4], [4, 5], [3, 6], [3, 7], [3, 9]];
+
+/** El terminal selector de un Case: 8 × 12, borde de 1 px y «?» del color del tipo cableado (verde sin cablear). */
+export const terminalSelector = (color) =>
+  fijo(
+    8,
+    12,
+    `<rect x="0.5" y="0.5" width="7" height="11" fill="${AMARILLO_TERMINAL}" stroke="${color}" stroke-width="1"/><path d="${PIXELES_INTERROGANTE.map(([x, y]) => `M${x},${y}h1v1h-1z`).join("")}" fill="${color}"/>`,
+    "terminal-selector",
+  );
 
 /**
  * Un shift register: 16 × 12, borde de 2 px y una flecha de 10 × 5; a la izquierda

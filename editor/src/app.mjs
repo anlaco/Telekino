@@ -233,7 +233,7 @@ async function ejecutarVI() {
   lanzado = true;
   canal.postMessage({ ejecutando: true });
   modoRun(true);
-  trabajador.postMessage({ orden: "run", compilado: { bytes: c.bytes, controles: c.controles, indicadores: c.indicadores, clumps: c.clumps }, valores: valoresDeControles(g) });
+  trabajador.postMessage({ orden: "run", compilado: { bytes: c.bytes, controles: c.controles, indicadores: c.indicadores, clumps: c.clumps, planes: c.planes }, valores: valoresDeControles(g) });
 }
 
 /**
@@ -299,7 +299,7 @@ function pintar() {
   const extra = { runRoto: !Gr.ejecutable(grafo(), cat, resueltos), ejecutando };
   if (conDiagrama) {
     extra.lienzo = D.contenido(dia, ctx, resueltos);
-    extra.encima = dia.menu ? D.menuContextual(inv, dia.menu, ED.marcados(dia), medirMenu) : "";
+    extra.encima = dia.menu ? D.menuContextual(inv, dia.menu, ED.marcados(dia), medirMenu, ED.variantes(dia)) : "";
     extra.editandoTexto = !!dia.edicion;
   } else {
     extra.lienzo = P.contenido(pan, ctx);
@@ -371,6 +371,11 @@ function objetivo(el) {
   if (etiqueta) return { tipo: "etiqueta", id: etiqueta.dataset.etiqueta };
   const asa = el.closest(".asa");
   if (asa) return { tipo: "asa", nodo: asa.dataset.nodo, lado: asa.dataset.asa };
+  // El selector de marcos de un Case y las filas de su lista.
+  const fila = el.closest(".item-marco");
+  if (fila) return { tipo: "fila-marco", nodo: fila.dataset.nodo, k: Number(fila.dataset.marco) };
+  const zona = el.closest(".marco-zona");
+  if (zona) return { tipo: "marco", nodo: zona.dataset.nodo, zona: zona.dataset.zona };
   const t = el.closest(".terminal");
   if (t) return { tipo: "terminal", nodo: t.dataset.nodo, puerto: t.dataset.puerto, dir: t.dataset.dir };
   const n = el.closest(".nodo");
@@ -395,7 +400,7 @@ function objetivoPanel(el) {
 }
 
 /** El nodo de lo que hay bajo el ratón, si es un nodo o uno de sus terminales. */
-const nodoDe = (o) => (o?.tipo === "terminal" ? o.nodo : o?.tipo === "nodo" ? o.id : null);
+const nodoDe = (o) => (o?.tipo === "terminal" || o?.tipo === "marco" ? o.nodo : o?.tipo === "nodo" ? o.id : null);
 
 /** Un menú de la barra se abre justo bajo su título, alineado con él. */
 const anclaMenu = (el) => {
@@ -456,6 +461,8 @@ addEventListener("mousedown", (ev) => {
   // El doble clic en una constante la edita. Se mira el número de pulsación y
   // no el evento dblclick, que se pierde si el primer clic repinta.
   if (ev.detail >= 2 && sobreDiagrama.tipo === "etiqueta") return cambiarDiagrama(ED.editarEtiqueta(dia, sobreDiagrama.id));
+  // Un doble clic en el texto del selector de marcos de un Case escribe en él.
+  if (ev.detail >= 2 && sobreDiagrama.tipo === "marco" && sobreDiagrama.zona === "texto") return cambiarDiagrama(ED.editarMarco(dia, sobreDiagrama.nodo));
   const id = ev.detail >= 2 && nodoDe(sobreDiagrama);
   if (id && (D.CONSTANTES[dia.g.nodos.find((n) => n.id === id)?.tipo]?.editable || dia.g.nodos.find((n) => n.id === id)?.tipo === "expression-node")) return cambiarDiagrama(ED.editar(dia, ctx, id));
   cambiarDiagrama(ED.pulsar(dia, ctx, sobreDiagrama, punto(ev), ev.shiftKey));
@@ -623,7 +630,7 @@ addEventListener("contextmenu", (ev) => {
   const id = nodoDe(o);
   const n = id && dia.g.nodos.find((k) => k.id === id);
   const puerto = o?.tipo === "terminal" ? o.puerto : null;
-  const raiz = n && D.menuDe(n, puerto);
+  const raiz = n && D.menuDe(n, puerto, dia.g);
   if (raiz) {
     estado = { ...estado, paleta: null, abierta: null };
     return cambiarDiagrama(ED.abrirMenu(ED.confirmar(dia, ctx), raiz, id, ev.clientX, ev.clientY, puerto, punto(ev)));

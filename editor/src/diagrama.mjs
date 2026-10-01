@@ -11,7 +11,9 @@ import * as Et from "./etiquetas.mjs";
 import * as G from "./glifos.mjs";
 import { esHueco, ultimo } from "./inventario.mjs";
 import { CONSTANTES_MATEMATICAS } from "../../nucleo/constantes.mjs";
-import { aspecto, formatear, nombre } from "../../nucleo/tipos.mjs";
+import { aspecto, esEntero, esNumerico, formatear, nombre } from "../../nucleo/tipos.mjs";
+
+const esNumericoNoEntero = (t) => typeof t === "string" && esNumerico(t) && !esEntero(t);
 
 const px = (n) => `${Number(n.toFixed(2))}px`;
 const f2 = (n) => Number(n.toFixed(2));
@@ -131,9 +133,72 @@ export const TAM_BORDE = {
   "loop-iteration": [16, 16], "loop-condition": [16, 16], "loop-count": [16, 16],
   "tunnel-in": [9, 9], "tunnel-out": [9, 9],
   "shift-register-left": [16, 12], "shift-register-right": [16, 12],
+  "case-selector": [8, 12], "case-tunnel-out": [9, 9],
 };
 export const esEstructura = (n, ctx) => !!ctx.cat.bloque(n.tipo).estructura;
 export const esBorde = (n) => n.tipo in TAM_BORDE;
+
+// ——— Case Structure (M4, DT-041) ———
+//
+// Sus marcos viven en `config.marcos` y el que se ve en `config.activo`; cada
+// nodo de un marco lleva `marco: k`. Sólo se pinta, y sólo se pulsa, lo del marco
+// que se ve. Medidas de capturas-labview/structures/case-*.png.
+export const esCase = (n) => n.tipo === "case-structure";
+export const marcosDe = (n) => n.config?.marcos ?? [];
+export const activoDe = (n) => Math.min(n.config?.activo ?? 0, Math.max(0, marcosDe(n).length - 1));
+/** ¿Los marcos del Case son de un selector booleano (False y True)? */
+export const esBooleano = (n) => marcosDe(n).some((m) => (m.valores ?? []).some((v) => typeof v === "boolean"));
+
+/**
+ * Cómo se llama un marco: sus valores separados por coma —los rangos, «2..4»—
+ * y «Default» al final si lo es («0, Default»); False y True en un booleano.
+ */
+export function etiquetaMarco(m) {
+  const valor = (v) => (typeof v === "boolean" ? (v ? "True" : "False") : typeof v === "number" ? String(v) : `${v.min ?? ""}..${v.max ?? ""}`);
+  const partes = (m.valores ?? []).map(valor);
+  if (m.default) partes.push("Default");
+  return partes.join(", ");
+}
+
+/** ¿Está el nodo en un marco de un Case que no es el que se ve? Entonces no se pinta ni se pulsa. */
+export function oculto(g, n) {
+  for (let k = n; ; ) {
+    const p = k.dentro && g.nodos.find((x) => x.id === k.dentro);
+    if (!p) return false;
+    if (k.marco !== undefined && activoDe(p) !== k.marco) return true;
+    k = p;
+  }
+}
+
+/** El grafo sólo con lo que se ve: sin los nodos de los marcos escondidos ni los cables que llegan a ellos. */
+export function visibles(g) {
+  const fuera = new Set(g.nodos.filter((n) => oculto(g, n)).map((n) => n.id));
+  if (!fuera.size) return g;
+  return { ...g, nodos: g.nodos.filter((n) => !fuera.has(n.id)), cables: g.cables.filter((c) => !fuera.has(c.de.nodo) && !fuera.has(c.a.nodo)) };
+}
+
+/** Un terminal del túnel de salida de un Case que no es el del marco que se ve no se pinta ni se pulsa. */
+const terminalVisible = (n, t, g) => {
+  if (n.tipo !== "case-tunnel-out" || t.dir !== "in") return true;
+  const caso = g.nodos.find((k) => k.id === n.dentro);
+  return !caso || Number(t.puerto.slice(2)) === activoDe(caso);
+};
+
+/**
+ * Las medidas del selector de marcos de un Case de ancho `ancho`: el del texto
+ * más ancho de sus marcos (o el que se escribe) y centrado en el borde de arriba.
+ * Devuelve lo que ocupa, dónde empieza (desde la esquina del Case) y el texto.
+ */
+export function medidasSelector(n, ctx, edicion) {
+  const M = G.SELECTOR_MARCOS;
+  const escribiendo = edicion?.marco && edicion.nodo === n.id;
+  const textos = marcosDe(n).map((m, k) => (escribiendo && k === activoDe(n) ? edicion.texto : etiquetaMarco(m)));
+  const anchoTexto = (t) => ctx.medir(t);
+  const texto = Math.ceil(Math.max(0, ...textos.map(anchoTexto))) + M.sobraTexto;
+  const ancho = texto + 18;
+  const actual = textos[activoDe(n)] ?? "";
+  return { texto, ancho, x: Math.floor((n.tam.ancho - ancho) / 2), actual, anchoActual: anchoTexto(actual) };
+}
 
 /** La caja de una asa de estirar, en las coordenadas de la caja `k` de la estructura: ocho, por los puntos de la brújula. */
 export function cajaAsa(lado, k) {
@@ -211,8 +276,10 @@ export function terminales(n, ctx, edicion) {
   // Un terminal del panel recibe o da el dato por su flecha.
   const flecha = esDelPanel(n, ctx) ? medidasPanel(n).flecha : null;
   const reparte = (lista, dir) =>
-    lista.map((p, i) => {
-      const alto = k.alto / lista.length;
+    lista.map((p, i0) => {
+      // El túnel de salida de un Case tiene una entrada por marco, pero todas en el mismo sitio.
+      const [i, cuantos] = n.tipo === "case-tunnel-out" && dir === "in" ? [0, 1] : [i0, lista.length];
+      const alto = k.alto / cuantos;
       const zona = { x: dir === "in" ? k.x : k.x + k.ancho - anchoZona, y: k.y + alto * i, ancho: anchoZona, alto };
       return {
         puerto: p.name,
@@ -334,8 +401,11 @@ function tipoEntrada(n, t, g, resueltos) {
  * Todo lo que el diagrama pinta dentro del lienzo. `d` es el estado de
  * edicion.mjs.
  */
-export function contenido(d, ctx, resueltos) {
-  const { g, seleccion = [], accion, edicion, sobre } = d;
+export function contenido(d0, ctx, resueltos) {
+  // Lo de los marcos escondidos de un Case no se ve; `d` es lo que se pinta y `d0`, lo que hay.
+  const g = visibles(d0.g);
+  const d = g === d0.g ? d0 : { ...d0, g, completo: d0.g };
+  const { seleccion = [], accion, edicion, sobre } = d;
   const elegidos = new Set(seleccion);
   const ext = extremos(g, ctx, edicion);
 
@@ -365,7 +435,8 @@ export function contenido(d, ctx, resueltos) {
     // El punto de unión de una rama: un punto del color del cable.
     if (c.union && !info.roto) cunas += `<circle class="union" cx="${f2(c.union[0])}" cy="${f2(c.union[1])}" r="2.2" fill="${aspecto(info.tipo).color}"/>`;
     // El punto de coerción: una cuña roja en el borde de la entrada que convierte.
-    if (info.coercion) cunas += `<polygon class="coercion" points="${f2(b.x)},${f2(b.y - 2.7)} ${f2(b.x + 3.3)},${f2(b.y)} ${f2(b.x)},${f2(b.y + 2.7)}"/>`;
+    const aSelector = g.nodos.find((k) => k.id === c.a.nodo)?.tipo === "case-selector";
+    if (info.coercion || (aSelector && esNumericoNoEntero(info.tipo))) cunas += `<polygon class="coercion" points="${f2(b.x)},${f2(b.y - 2.7)} ${f2(b.x + 3.3)},${f2(b.y)} ${f2(b.x)},${f2(b.y + 2.7)}"/>`;
   }
 
   // El cable que se está tirando: punteado, en horizontal hasta la x del ratón
@@ -380,7 +451,7 @@ export function contenido(d, ctx, resueltos) {
   const estructuras = g.nodos
     .filter((n) => esEstructura(n, ctx))
     .sort((a, b) => profundidad(g, a) - profundidad(g, b))
-    .map((n) => estructura(n, ctx, elegidos.has(n.id)))
+    .map((n) => estructura(n, ctx, elegidos.has(n.id), d))
     .join("");
   const nodos = g.nodos.filter((n) => !esEstructura(n, ctx)).map((n) => nodo(n, d, ctx, resueltos, elegidos.has(n.id))).join("");
   const etiquetas = g.nodos
@@ -403,10 +474,11 @@ export function contenido(d, ctx, resueltos) {
     const n = { id: "fantasma", tipo: accion.bloque, x: accion.x, y: accion.y };
     fantasma = `<div class="fantasma">${nodo(n, { g, seleccion: [] }, ctx, null, false)}</div>`;
   }
+  const lista = d.lista ? listaMarcos(d, ctx) : "";
   const aviso = d.aviso ? `<div class="aviso" style="left:${px(d.aviso.x + 8)};top:${px(d.aviso.y + 8)}">${esc(d.aviso.texto)}</div>` : "";
   const pistas = sobre ? pistasTerminales(g.nodos.find((n) => n.id === sobre.nodo), d, ctx, resueltos) : "";
   // Las cuñas de coerción y las pistas de los terminales, encima de los nodos.
-  return `${estructuras}<svg class="cables">${cables}</svg>${nodos}${etiquetas}<svg class="cables encima">${cunas}${pistas}${nuevo}</svg>${rect}${fantasma}${aviso}`;
+  return `${estructuras}<svg class="cables">${cables}</svg>${nodos}${etiquetas}<svg class="cables encima">${cunas}${pistas}${nuevo}</svg>${rect}${fantasma}${lista}${aviso}`;
 }
 
 /**
@@ -434,7 +506,7 @@ function nodo(n, d, ctx, resueltos, elegido) {
   const c = CONSTANTES[n.tipo];
   let cuerpo;
   if (esBorde(n)) {
-    cuerpo = `<div class="glifo-borde">${glifoBorde(n, resueltos)}</div>`;
+    cuerpo = `<div class="glifo-borde">${glifoBorde(n, resueltos, d.completo ?? d.g)}</div>`;
   } else if (c) {
     const b = ctx.cat.bloque(n.tipo);
     const tipo = resueltos?.salidas.get(`${n.id}.result`) ?? n.config?.type ?? b.config?.default?.type ?? b.out[0].type;
@@ -462,6 +534,7 @@ function nodo(n, d, ctx, resueltos, elegido) {
     cuerpo = `<div class="glifo-nodo" style="left:${px(-k.dx)};top:${px(-k.dy)}">${glifo}</div>`;
   }
   const zonas = terminales(n, ctx, d.edicion)
+    .filter((t) => terminalVisible(n, t, d.g))
     .map(
       (t) =>
         `<div class="terminal" data-nodo="${esc(n.id)}" data-puerto="${esc(t.puerto)}" data-dir="${t.dir}"${t.etiqueta ? ` data-tip="${esc(t.etiqueta)}"` : ""} style="left:${px(t.zona.x - k.x)};top:${px(t.zona.y - k.y)};width:${px(t.zona.ancho)};height:${px(t.zona.alto)}"></div>`,
@@ -490,34 +563,84 @@ function nodo(n, d, ctx, resueltos, elegido) {
  * no: un clic dentro es un clic en el fondo) y, seleccionada, el tinte azulado
  * y las ocho asas de estirar (structures/seleccion.png).
  */
-function estructura(n, ctx, elegido) {
+function estructura(n, ctx, elegido, d) {
   const k = caja(n, ctx);
   const M = MEDIDAS_ESTRUCTURA;
+  const caso = esCase(n);
   const esFor = n.tipo === "for-loop";
-  const marco = esFor ? G.marcoFor(k.ancho, k.alto) : G.marcoWhile(k.ancho, k.alto);
+  const marco = caso ? G.marcoCase(k.ancho, k.alto) : esFor ? G.marcoFor(k.ancho, k.alto) : G.marcoWhile(k.ancho, k.alto);
   const banda = (cls, x, y, ancho, alto) => `<div class="banda-estructura ${cls}" style="left:${px(x)};top:${px(y)};width:${px(ancho)};height:${px(alto)}"></div>`;
   const bandas =
     banda("b-n", 0, 0, k.ancho, M.borde) + banda("b-s", 0, k.alto - M.borde, k.ancho, M.borde) + banda("b-w", 0, 0, M.borde, k.alto) + banda("b-e", k.ancho - M.borde, 0, M.borde, k.alto);
   const [ancho, alto] = esFor ? [k.ancho - 4, k.alto - 4] : [k.ancho, k.alto];
   const dentro = esFor ? 1 : M.borde;
-  const tinte = elegido ? `<div class="tinte-estructura" style="left:${px(dentro)};top:${px(dentro)};width:${px(ancho - 2 * dentro)};height:${px(alto - 2 * dentro)}"></div>` : "";
+  // Un Case seleccionado sólo enseña sus asas: ni tinte ni contorno (structures/case-seleccion.png).
+  const tinte = elegido && !caso ? `<div class="tinte-estructura" style="left:${px(dentro)};top:${px(dentro)};width:${px(ancho - 2 * dentro)};height:${px(alto - 2 * dentro)}"></div>` : "";
   const asas = elegido
     ? ASAS.map((l) => {
         const a = cajaAsa(l, k);
         return `<div class="asa asa-estructura" data-nodo="${esc(n.id)}" data-asa="${l}" style="left:${px(a.x)};top:${px(a.y)}"></div>`;
       }).join("")
     : "";
-  const clase = `${esFor ? "estructura-for" : "estructura-while"}${elegido ? " seleccionado" : ""}`;
-  return `<div class="nodo estructura ${clase}" data-nodo="${esc(n.id)}" style="left:${px(k.x)};top:${px(k.y)};width:${px(k.ancho)};height:${px(k.alto)}">${tinte}${marco}${bandas}${asas}</div>`;
+  const clase = `${caso ? "estructura-case" : esFor ? "estructura-for" : "estructura-while"}${elegido ? " seleccionado" : ""}`;
+  return `<div class="nodo estructura ${clase}" data-nodo="${esc(n.id)}" style="left:${px(k.x)};top:${px(k.y)};width:${px(k.ancho)};height:${px(k.alto)}">${tinte}${marco}${bandas}${caso ? selectorDeMarcos(n, ctx, d) : ""}${asas}</div>`;
+}
+
+/**
+ * El selector de marcos de un Case (structures/case-1.png): el cuerpo, el texto
+ * del marco que se ve —con su selección o su cursor si se escribe en él— y las
+ * zonas que se pulsan: la flecha anterior, la siguiente, el triángulo que abre la
+ * lista y el texto, que con doble clic se edita.
+ */
+function selectorDeMarcos(n, ctx, d) {
+  const M = G.SELECTOR_MARCOS;
+  const m = medidasSelector(n, ctx, d.edicion);
+  const xd = m.ancho - 9;
+  const ed = d.edicion?.marco && d.edicion.nodo === n.id ? d.edicion : null;
+  const t = esc(m.actual);
+  const texto = ed
+    ? ed.todo
+      ? `<rect x="${M.textoX - 1}" y="3" width="${f2(m.anchoActual + 2)}" height="11" fill="#000"/><text x="${M.textoX}" y="${M.baseline}" class="texto-selector texto-blanco">${t}</text>`
+      : `<text x="${M.textoX}" y="${M.baseline}" class="texto-selector">${t}</text><rect class="caret-selector" x="${f2(M.textoX + m.anchoActual)}" y="3" width="1" height="11" fill="#000"/>`
+    : `<text x="${M.textoX}" y="${M.baseline}" class="texto-selector">${t}</text>`;
+  const zona = (z, x, ancho) => `<div class="marco-zona" data-nodo="${esc(n.id)}" data-zona="${z}" style="left:${px(x)};top:1px;width:${px(ancho)};height:15px"></div>`;
+  const zonas = zona("anterior", 1, M.boton) + zona("texto", M.divisor + 1, xd - M.divisor - 11) + zona("lista", xd - 10, 10) + zona("siguiente", xd + 1, M.boton);
+  const cuerpo = G.selectorMarcos(m.texto).replace("</svg>", `${texto}</svg>`);
+  return `<div class="selector-de-marcos" style="left:${px(m.x)};top:0">${cuerpo}${zonas}</div>`;
+}
+
+/** La lista desplegable de marcos (structures/case-lista.png): un menú de filas con la marca en el que se ve. */
+function listaMarcos(d, ctx) {
+  const n = d.g.nodos.find((k) => k.id === d.lista.nodo);
+  if (!n) return "";
+  const M = MEDIDAS_MENU;
+  const textos = marcosDe(n).map(etiquetaMarco);
+  const ancho = M.texto + Math.max(0, ...textos.map((t) => ctx.medir(t))) + M.derecha;
+  const filas = textos
+    .map((t, k) => `<div class="item-menu item-marco${k === activoDe(n) ? " marcado" : ""}" data-nodo="${esc(n.id)}" data-marco="${k}" style="top:${px(M.arriba + k * M.fila)};height:${px(M.fila)}"><span class="texto-menu" style="left:${px(M.texto)}">${esc(t)}</span></div>`)
+    .join("");
+  return `<div class="menu-contextual lista-marcos" style="left:${px(d.lista.x)};top:${px(d.lista.y)};width:${px(ancho)};height:${px(M.arriba * 2 + textos.length * M.fila)}">${filas}</div>`;
 }
 
 /** El glifo de un nodo del borde de una estructura: los terminales del bucle, un túnel o un shift register, del color de su tipo. */
-function glifoBorde(n, resueltos) {
+function glifoBorde(n, resueltos, g) {
   const color = (tipo) => aspecto(tipo ?? "number").color;
   switch (n.tipo) {
     case "loop-iteration": return G.TERMINAL_ITERACION;
     case "loop-count": return G.TERMINAL_CUENTA;
     case "loop-condition": return G.terminalCondicion(n.config?.mode ?? "stop-if-true");
+    case "case-selector": {
+      // Verde sin cablear; con un cable, el color de lo que lleva (un decimal pasa a entero: azul).
+      const c = g?.cables.find((k) => k.a.nodo === n.id);
+      const t = c && resueltos?.cables.get(c.id)?.tipo;
+      return G.terminalSelector(color(t === undefined ? "boolean" : esNumerico(t) ? "i32" : t));
+    }
+    case "case-tunnel-out": {
+      // Hueco si algún marco no lo cablea; con Use Default If Unwired, relleno y con un punto.
+      const cableados = new Set(g?.cables.filter((k) => k.a.nodo === n.id).map((k) => k.a.puerto));
+      const todos = (n.config?.marcos ?? 0) > 0 && Array.from({ length: n.config.marcos }, (_, i) => cableados.has(`x-${i}`)).every(Boolean);
+      return G.tunel(color(resueltos?.salidas.get(`${n.id}.y`)), n.config?.["use-default"] ? "defecto" : todos ? "lleno" : "hueco");
+    }
     case "shift-register-left": {
       const t = resueltos?.salidas.get(`${n.id}.value`);
       return G.registro("left", t ? color(t) : "#000");
@@ -587,7 +710,8 @@ function vistaTerminales(n, k, g, ctx, resueltos) {
 }
 
 /** Los nodos que toca un rectángulo, para seleccionar arrastrando por el fondo. */
-export function dentroDe(g, ctx, r) {
+export function dentroDe(g0, ctx, r) {
+  const g = visibles(g0);
   const [x0, x1] = [Math.min(r.x0, r.x1), Math.max(r.x0, r.x1)];
   const [y0, y1] = [Math.min(r.y0, r.y1), Math.max(r.y0, r.y1)];
   return g.nodos
@@ -601,7 +725,9 @@ export function dentroDe(g, ctx, r) {
 }
 
 /** El menú de clic derecho de cada clase de nodo, en el inventario. */
-export function menuDe(n, puerto) {
+export function menuDe(n, puerto, g) {
+  // Un túnel de entrada de un Case tiene otro menú que el de un bucle (case-menu-tunel-entrada.png).
+  if (n.tipo === "tunnel-in" && g?.nodos.find((k) => k.id === n.dentro)?.tipo === "case-structure") return "context.case-tunnel-input";
   if (n.tipo in MENU_ESTRUCTURA) return MENU_ESTRUCTURA[n.tipo];
   if (n.tipo === "control") return "context.numeric-control";
   if (n.tipo === "bool-control") return "context.boolean-control-terminal";
@@ -624,6 +750,9 @@ const MENU_ESTRUCTURA = {
   "tunnel-out": "context.loop-tunnel-output",
   "shift-register-left": "context.shift-register",
   "shift-register-right": "context.shift-register",
+  "case-structure": "context.case-structure",
+  "case-selector": "context.case-selector",
+  "case-tunnel-out": "context.case-tunnel-output",
 };
 
 /** El menú de las funciones de Comparison: la familia de Equal? tiene Comparison Mode; las de comparar con 0, no. */
@@ -636,7 +765,7 @@ const MENU_COMPARISON = {
 };
 
 /** Filas que en LabVIEW abren un submenú aunque su contenido no esté declarado. Es disposición. */
-const CON_SUBMENU = ["visible-items", "numeric-palette", "boolean-palette", "comparison-palette", "replace-comparison", "create", "replace", "change-to-shared-variable-node", "change-mode", "data-operations", "advanced", "representation", "mechanical-action"];
+const CON_SUBMENU = ["visible-items", "numeric-palette", "boolean-palette", "comparison-palette", "replace-comparison", "create", "replace", "change-to-shared-variable-node", "change-mode", "data-operations", "advanced", "representation", "mechanical-action", "structures-palette", "linked-input-tunnel", "swap-diagram-with-case", "shift-diagram-to-case", "radix"];
 
 /**
  * El submenú Representation no es una lista: es una rejilla de iconos de 4
@@ -676,12 +805,16 @@ const anchoMenuAproximado = (t) => [...t].reduce((s, c) => s + (/[A-Z]/.test(c) 
  * `{ raiz, x, y, abierto }`, en coordenadas de la ventana; `marcados`, los
  * ids que llevan la marca de activado.
  */
-export function menuContextual(inv, menu, marcados = new Set(), medir = anchoMenuAproximado) {
+export function menuContextual(inv, menu, marcados = new Set(), medir = anchoMenuAproximado, variante = {}) {
   const M = MEDIDAS_MENU;
   // Los menús de la barra llevan sus atajos en una segunda columna, como en
   // front-panel/menu-file.png: tras el texto más largo, y a 18 px del borde.
-  const anchoAtajos = (padre) => Math.max(0, ...inv.hijos(padre).map((e) => (e.atajo ? medir(e.atajo) : 0)));
-  const anchoTextos = (padre) => Math.max(...inv.hijos(padre).map((e) => medir(e.etiqueta)));
+  // Algunos menús cambian de filas y de nombres según el estado (el Case: booleano o numérico, qué marco se ve).
+  const { ocultos = new Set(), rotulos = new Map() } = variante;
+  const hijos = (padre) => inv.hijos(padre).filter((e) => !ocultos.has(e.id));
+  const rotuloDe = (e) => rotulos.get(e.id) ?? e.etiqueta;
+  const anchoAtajos = (padre) => Math.max(0, ...hijos(padre).map((e) => (e.atajo ? medir(e.atajo) : 0)));
+  const anchoTextos = (padre) => Math.max(...hijos(padre).map((e) => medir(rotuloDe(e))));
   const anchoDe = (padre) => {
     const atajos = anchoAtajos(padre);
     return M.texto + anchoTextos(padre) + (atajos ? M.antesAtajo + atajos + M.trasAtajo : M.derecha);
@@ -706,7 +839,7 @@ export function menuContextual(inv, menu, marcados = new Set(), medir = anchoMen
     let top = M.arriba;
     let filas = "";
     let sub = "";
-    for (const e of inv.hijos(padre)) {
+    for (const e of hijos(padre)) {
       if (e.separado) {
         filas += `<div class="separador-menu" style="top:${px(top + M.separador / 2 - 0.5)}"></div>`;
         top += M.separador;
@@ -716,7 +849,7 @@ export function menuContextual(inv, menu, marcados = new Set(), medir = anchoMen
       const clases = `item-menu${esHueco(e) ? " hueco" : ""}${abierto ? " activo" : ""}${marcados.has(e.id) ? " marcado" : ""}`;
       const flecha = conSub ? `<span class="flecha-menu" style="right:${px(M.flecha)}">${G.FLECHA_CATEGORIA}</span>` : "";
       const atajo = e.atajo ? `<span class="atajo-menu" style="left:${px(M.texto + anchoTextos(padre) + M.antesAtajo)}">${esc(e.atajo)}</span>` : "";
-      filas += `<div class="${clases}" data-id="${esc(e.id)}" style="top:${px(top)};height:${px(M.fila)}"><span class="texto-menu" style="left:${px(M.texto)}">${esc(e.etiqueta)}</span>${atajo}${flecha}</div>`;
+      filas += `<div class="${clases}" data-id="${esc(e.id)}" style="top:${px(top)};height:${px(M.fila)}"><span class="texto-menu" style="left:${px(M.texto)}">${esc(rotuloDe(e))}</span>${atajo}${flecha}</div>`;
       if (abierto && inv.tieneContenido(e.id)) sub = lista(e.id, x + ancho - M.solape, y + top - M.arriba);
       top += M.fila;
     }

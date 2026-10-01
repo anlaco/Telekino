@@ -843,3 +843,313 @@ test("un bucle hecho con el ratón se compila y se ejecuta", async () => {
   const escritos = await ejecutar(c, {});
   assert.equal(escritos[acum], 7 + 0 + 1 + 2 + 3 + 4);
 });
+
+// ——— Case Structure (M4): lo que hace LabVIEW 2026 Q3 en capturas-labview/structures/case-*.png ———
+
+import { etiquetaMarco, medidasSelector, oculto } from "../src/diagrama.mjs";
+
+/** Un Case de 300 × 250 en (800, 400), el de case-1.png. */
+const case1 = () => colocarBucle(ED.inicial(), "case-structure", { x: 800, y: 400 }, { x: 1100, y: 650 });
+const casoDe = (d) => d.g.nodos.find((n) => n.tipo === "case-structure");
+const etiquetas = (d) => marcosDeCase(d).map(etiquetaMarco);
+const marcosDeCase = (d) => casoDe(d).config.marcos;
+const menuCase = (d, id, x = 0, y = 0) => ED.abrirMenu(d, "context.case-structure", id ?? casoDe(d).id, x, y);
+
+test("un case se coloca con dos clics o arrastrando y sólo se ve su marco activo", () => {
+  let d = case1();
+  const c = casoDe(d);
+  assert.deepEqual([c.x, c.y, c.tam.ancho, c.tam.alto], [800, 400, 300, 250]);
+  assert.deepEqual(etiquetas(d), ["False", "True"], "de fábrica, False y True, y se ve True");
+  assert.equal(c.config.activo, 1);
+  const sel = hijo(d, c.id, "case-selector");
+  assert.deepEqual([cajaDe(d, sel.id).x, cajaDe(d, sel.id).y, cajaDe(d, sel.id).ancho, cajaDe(d, sel.id).alto], [800, 513, 8, 12], "el selector, en la mitad del lado izquierdo (case-1.png)");
+
+  // Un nodo soltado dentro cae en el marco que se ve; al ver otro marco ya no se pinta ni se pulsa.
+  d = poner(d, "increment", { x: 900, y: 500 });
+  const [verdadero] = d.seleccion;
+  assert.equal(nodoDe(d, verdadero).dentro, c.id);
+  assert.equal(nodoDe(d, verdadero).marco, 1);
+  assert.ok(D_contenido(d).includes(`data-nodo="${verdadero}"`));
+  d = { ...d, seleccion: [verdadero] };
+  d = ED.mostrarMarco(d, c.id, 0);
+  assert.ok(!D_contenido(d).includes(`data-nodo="${verdadero}"`), "lo del otro marco no se pinta");
+  assert.deepEqual(d.seleccion, [], "ni queda seleccionado");
+  assert.ok(oculto(d.g, nodoDe(d, verdadero)));
+  d = poner(d, "decrement", { x: 900, y: 500 });
+  const [falso] = d.seleccion;
+  assert.equal(nodoDe(d, falso).marco, 0, "y lo nuevo cae en el que se ve");
+  // Seleccionar arrastrando un rectángulo sólo toca lo que se ve.
+  const rodeados = D.dentroDe(d.g, CTX, { x0: 850, y0: 450, x1: 1000, y1: 560 });
+  assert.deepEqual(rodeados, [falso]);
+
+  // Arrastrando un rectángulo mínimo: 48 × 48 sobre su centro (case-minimo2.png).
+  let e = ED.moverA(ED.coger(ED.inicial(), "case-structure"), CTX, { x: 1480, y: 600 });
+  e = ED.pulsar(e, CTX, FONDO, { x: 1480, y: 600 });
+  e = ED.moverA(e, CTX, { x: 1490, y: 610 });
+  e = ED.soltar(e, CTX, FONDO, { x: 1490, y: 610 });
+  const mini = casoDe(e);
+  assert.deepEqual([mini.x, mini.y, mini.tam.ancho, mini.tam.alto], [1461, 581, 48, 48]);
+
+  // Seleccionado enseña sólo las asas, sin tinte ni contorno (case-seleccion.png).
+  const html = D_contenido({ ...d, seleccion: [c.id] });
+  assert.equal((html.match(/class="asa asa-estructura"/g) ?? []).length, 8);
+  assert.ok(!html.includes("tinte-estructura"));
+});
+
+test("las flechas y la lista del selector cambian de marco", () => {
+  let d = case1();
+  const c = casoDe(d);
+  const zona = (zona) => ({ tipo: "marco", nodo: c.id, zona });
+  // Las flechas dan la vuelta: de True, la siguiente va a False (case-3.png).
+  d = ED.pulsar(d, CTX, zona("siguiente"), { x: 1376, y: 409 });
+  assert.equal(casoDe(d).config.activo, 0);
+  d = ED.pulsar(d, CTX, zona("anterior"), { x: 925, y: 409 });
+  assert.equal(casoDe(d).config.activo, 1, "la anterior de False es True");
+  assert.equal(etiquetaMarco(marcosDeCase(d)[1]), "True");
+
+  // El triángulo abre la lista en el punto del clic, con la marca en el marco que se ve (case-lista.png).
+  d = ED.pulsar(d, CTX, zona("lista"), { x: 978, y: 409 });
+  assert.deepEqual(d.lista, { nodo: c.id, x: 978, y: 409 });
+  const html = D_contenido(d);
+  assert.match(html, /<div class="menu-contextual lista-marcos" style="left:978px;top:409px/);
+  assert.equal((html.match(/class="item-menu item-marco/g) ?? []).length, 2);
+  assert.match(html, /class="item-menu item-marco marcado" data-nodo="[^"]+" data-marco="1"/);
+  // Una fila muestra ese marco y cierra la lista; pulsar fuera, sólo la cierra.
+  const otra = ED.pulsar(d, CTX, { tipo: "fila-marco", nodo: c.id, k: 0 }, { x: 990, y: 420 });
+  assert.equal(casoDe(otra).config.activo, 0);
+  assert.equal(otra.lista, null);
+  assert.equal(casoDe(ED.pulsar(d, CTX, FONDO, { x: 0, y: 0 })).config.activo, 1);
+  assert.equal(ED.escape(d).lista, null);
+  // Un clic en el texto no hace nada.
+  assert.equal(ED.pulsar(case1(), CTX, zona("texto"), { x: 940, y: 409 }).g.nodos.length, case1().g.nodos.length);
+});
+
+// case-3.png y case-lista.png: con un entero cableado al selector, los marcos
+// pasan de False y True a «0, Default» y «1», y se sigue viendo el mismo.
+test("al cablear un número al selector los marcos pasan a 0 Default y 1", () => {
+  let d = case1();
+  const c = casoDe(d);
+  d = poner(d, "num-const", { x: 700, y: 520 });
+  const [k] = d.seleccion;
+  d = cablear(d, terminal(d, k, "result"), terminal(d, hijo(d, c.id, "case-selector").id, "selector"));
+  assert.equal(d.aviso, null);
+  assert.deepEqual(etiquetas(d), ["0, Default", "1"]);
+  assert.equal(casoDe(d).config.activo, 1, "se sigue viendo el mismo marco");
+  // Un DBL también: la cuña de coerción roja en el selector y el terminal, azul (case-dbl1.png).
+  let e = case1();
+  e = poner(e, "const", { x: 700, y: 520 });
+  e = cablear(e, terminal(e, e.seleccion[0], "result"), terminal(e, hijo(e, casoDe(e).id, "case-selector").id, "selector"));
+  assert.deepEqual(etiquetas(e), ["0, Default", "1"]);
+  const html = D_contenido(e);
+  assert.match(html, /class="coercion"/);
+  assert.match(html, /<svg class="terminal-selector"[^>]*><rect[^>]*stroke="#0000ff"/, "el selector, azul como un entero");
+  // Sin nada cableado es booleano y verde.
+  assert.match(D_contenido(case1()), /<svg class="terminal-selector"[^>]*><rect[^>]*stroke="#008000"/);
+});
+
+// case-edit1..5.png: se escribe en el texto del selector; «2..4», «7, 9» y «Default».
+test("escribir en el selector de marcos cambia los valores del marco", () => {
+  let d = case1();
+  d = poner(d, "num-const", { x: 700, y: 520 });
+  d = cablear(d, terminal(d, d.seleccion[0], "result"), terminal(d, hijo(d, casoDe(d).id, "case-selector").id, "selector"));
+  const c = casoDe(d).id;
+  d = ED.editarMarco(d, c);
+  assert.deepEqual(d.edicion, { nodo: c, marco: true, texto: "1", todo: true });
+  for (const t of "2..4") d = ED.teclear(d, t);
+  d = ED.confirmar(d, CTX);
+  assert.deepEqual(etiquetas(d), ["0, Default", "2..4"]);
+  assert.deepEqual(marcosDeCase(d)[1].valores, [{ min: 2, max: 4 }]);
+
+  d = ED.editarMarco(d, c);
+  for (const t of "7, 9") d = ED.teclear(d, t);
+  d = ED.confirmar(d, CTX);
+  assert.deepEqual(marcosDeCase(d)[1].valores, [7, 9]);
+  // «Default» escrito en otro marco se lo quita al que lo tenía (case-edit5.png).
+  d = ED.editarMarco(d, c);
+  for (const t of "7, 9, Default") d = ED.teclear(d, t);
+  d = ED.confirmar(d, CTX);
+  assert.deepEqual(etiquetas(d), ["0", "7, 9, Default"]);
+  // Lo que no se entiende deja el marco como estaba; Esc también.
+  d = ED.editarMarco(d, c);
+  for (const t of "hola") d = ED.teclear(d, t);
+  assert.deepEqual(etiquetas(ED.confirmar(d, CTX)), ["0", "7, 9, Default"]);
+  assert.deepEqual(etiquetas({ ...ED.escape(d), g: d.g }), ["0", "7, 9, Default"]);
+  // Los rangos abiertos y la tabla de lo que se entiende.
+  assert.deepEqual(ED.leerMarco("..4, 7.."), { valores: [{ max: 4 }, { min: 7 }] });
+  assert.deepEqual(ED.leerMarco(" -3 , 5..9 ,default"), { valores: [-3, { min: 5, max: 9 }], default: true });
+  assert.deepEqual(ED.leerMarco(""), { valores: [] });
+  assert.equal(ED.leerMarco("1.5"), null);
+  // El texto que se escribe se pinta con su selección, o con su cursor, en el selector.
+  const escribiendo = ED.editarMarco(d, c);
+  assert.match(D_contenido(escribiendo), /<rect x="11" y="3"[^>]*fill="#000"\/><text[^>]*texto-blanco/);
+  assert.match(D_contenido(ED.teclear(escribiendo, "5")), /class="caret-selector"/);
+  // Un Case booleano no acepta números en su selector.
+  let b = case1();
+  b = ED.editarMarco(b, casoDe(b).id);
+  b = ED.confirmar(ED.teclear(b, "3"), CTX);
+  assert.deepEqual(etiquetas(b), ["False", "True"]);
+  b = ED.editarMarco(b, casoDe(b).id);
+  for (const t of "True, 1") b = ED.teclear(b, t);
+  assert.deepEqual(etiquetas(ED.confirmar(b, CTX)), ["False", "True"]);
+});
+
+// case-menu-borde*.png, case-lista2.png, case-9.png, case-10.png y case-11.png.
+test("los menús de un case añaden quitan y marcan el default", () => {
+  let d = case1();
+  const c = casoDe(d).id;
+  const hacer = (d, fila) => ED.orden(menuCase(d), `context.case-structure.${fila}`, CTX);
+  const variante = (d) => ED.variantes(menuCase(d));
+
+  // Booleano: Add Case After añade un marco sin valores tras el que se ve y lo muestra (case-lista-boolean).
+  let b = hacer(ED.mostrarMarco(d, c, 0), "add-case-after");
+  assert.deepEqual(etiquetas(b), ["False", "", "True"]);
+  assert.equal(casoDe(b).config.activo, 1);
+  // Las filas del menú booleano: Show Case True / Make This Case True, y no las numéricas (case-menu-borde.png).
+  const v = variante(ED.mostrarMarco(d, c, 0));
+  assert.equal(v.rotulos.get("context.case-structure.show-case-other"), "Show Case True");
+  assert.equal(variante(d).rotulos.get("context.case-structure.make-this-case-other"), "Make This Case False");
+  assert.ok(v.ocultos.has("context.case-structure.show-case") && v.ocultos.has("context.case-structure.radix"));
+  const html = D.menuContextual(INV, menuCase(ED.mostrarMarco(d, c, 0)).menu, new Set(), undefined, v);
+  assert.match(html, /Show Case True/);
+  assert.ok(!html.includes("Swap Diagram With Case"));
+  assert.ok(!html.includes("Rearrange Cases"));
+  // Show Case True muestra el otro marco.
+  assert.equal(casoDe(hacer(ED.mostrarMarco(d, c, 0), "show-case-other")).config.activo, 1);
+
+  // Numérico: un entero al selector, y los marcos del ejemplo de LabVIEW: 0 Default, 1; tras el 0, el 2.
+  d = poner(d, "num-const", { x: 700, y: 520 });
+  d = cablear(d, terminal(d, d.seleccion[0], "result"), terminal(d, hijo(d, c, "case-selector").id, "selector"));
+  d = hacer(ED.mostrarMarco(d, c, 0), "add-case-after");
+  assert.deepEqual(etiquetas(d), ["0, Default", "2", "1"], "el marco nuevo lleva el primer entero libre, y va tras el que se veía");
+  assert.equal(casoDe(d).config.activo, 1);
+  // Add Case Before: tras el 2..4 de otro, el 5 (case-9.png).
+  d = { ...d, g: Gr.fijarMarcos(d.g, CAT, c, [{ de: 0, valores: [0], default: true }, { de: 1, valores: [{ min: 2, max: 4 }] }, { de: 2, valores: [7, 9] }]) };
+  d = hacer(ED.mostrarMarco(d, c, 2), "add-case-before");
+  assert.deepEqual(etiquetas(d), ["0, Default", "2..4", "5", "7, 9"]);
+  assert.equal(casoDe(d).config.activo, 2);
+  // Las filas numéricas (case-menu-borde-num.png): Remove Default sólo en el Default, y Make This The Default en los demás.
+  const num = (d) => D.menuContextual(INV, menuCase(d).menu, new Set(), undefined, variante(d));
+  assert.match(num(d), /Make This The Default Case/);
+  assert.ok(!num(d).includes("Remove Default"));
+  assert.match(num(ED.mostrarMarco(d, c, 0)), /Remove Default/);
+  assert.match(num(d), /Swap Diagram With Case/);
+  assert.ok(!num(d).includes("Show Case True"));
+
+  // Make This The Default Case: «5, Default», y los demás dejan de serlo (case-10.png).
+  d = hacer(d, "make-this-the-default-case");
+  assert.deepEqual(etiquetas(d), ["0", "2..4", "5, Default", "7, 9"]);
+  // Remove Default lo quita.
+  d = hacer(d, "remove-default");
+  assert.deepEqual(etiquetas(d), ["0", "2..4", "5", "7, 9"]);
+  // Delete This Case quita el marco que se ve y todo lo suyo, y se ve el que ocupa su sitio (case-11.png).
+  d = poner(d, "increment", { x: 900, y: 500 });
+  const [dentro] = d.seleccion;
+  assert.equal(nodoDe(d, dentro).marco, 2);
+  d = hacer(d, "delete-this-case");
+  assert.deepEqual(etiquetas(d), ["0", "2..4", "7, 9"]);
+  assert.equal(casoDe(d).config.activo, 2);
+  assert.equal(nodoDe(d, dentro), undefined, "lo de dentro se va con él");
+  // Un Case con un solo marco no puede quedarse sin él.
+  let uno = { ...d, g: Gr.fijarMarcos(d.g, CAT, c, [{ de: 0, valores: [0], default: true }]) };
+  assert.deepEqual(etiquetas(hacer(uno, "delete-this-case")), ["0, Default"]);
+  // Las filas hechas del inventario y las que no.
+  for (const fila of ["add-case-after", "add-case-before", "delete-this-case", "make-this-the-default-case", "remove-default", "show-case-other"]) assert.equal(INV.resolver(`context.case-structure.${fila}`).estado, "built", fila);
+  for (const fila of ["duplicate-case", "remove-empty-cases", "swap-diagram-with-case", "rearrange-cases", "radix", "auto-grow"]) assert.equal(INV.resolver(`context.case-structure.${fila}`).estado, "todo", fila);
+  assert.ok(ED.marcados(menuCase(d)).has("context.case-structure.auto-grow"), "Auto Grow sale marcado");
+});
+
+// case-menu-terminal-selector.png, case-menu-tunel-entrada.png y case-menu-tunel-salida.png.
+test("el menú de cada nodo del borde de un case enseña sus filas", () => {
+  let d = case1();
+  const c = casoDe(d).id;
+  d = poner(d, "increment", { x: 900, y: 500 });
+  const [inc] = d.seleccion;
+  d = poner(d, "const", { x: 700, y: 560 });
+  d = cablear(d, terminal(d, d.seleccion[0], "result"), terminal(d, inc, "x"));
+  d = poner(d, "increment", { x: 1200, y: 500 });
+  d = cablear(d, terminal(d, inc, "result"), terminal(d, d.seleccion[0], "x"));
+  const esperado = {
+    "case-selector": ["create-constant", "create-control", "create-indicator", "boolean-palette", "remove-and-rewire", "properties"],
+    "tunnel-in": ["replace-with-case-selector", "numeric-palette", "create", "remove-and-rewire", "properties"],
+    "case-tunnel-out": ["use-default-if-unwired", "linked-input-tunnel", "numeric-palette", "create", "remove-and-rewire", "properties"],
+  };
+  for (const [tipo, filas] of Object.entries(esperado)) {
+    const n = d.g.nodos.find((k) => k.tipo === tipo);
+    assert.ok(n, tipo);
+    const raiz = D.menuDe(n, null, d.g);
+    const abierto = ED.abrirMenu(d, raiz, n.id, 0, 0);
+    assert.deepEqual(idsPintados(D.menuContextual(INV, abierto.menu, ED.marcados(abierto), undefined, ED.variantes(abierto))).map((id) => id.slice(raiz.length + 1)), filas, tipo);
+  }
+  // Con un número cableado, el selector dice Numeric Palette.
+  d = poner(d, "num-const", { x: 700, y: 620 });
+  d = cablear(d, terminal(d, d.seleccion[0], "result"), terminal(d, hijo(d, c, "case-selector").id, "selector"));
+  const sel = ED.abrirMenu(d, "context.case-selector", hijo(d, c, "case-selector").id, 0, 0);
+  assert.ok(idsPintados(D.menuContextual(INV, sel.menu, new Set(), undefined, ED.variantes(sel))).includes("context.case-selector.numeric-palette"));
+  // Y un túnel de entrada de un bucle sigue con su menú.
+  assert.equal(D.menuDe({ tipo: "tunnel-in", dentro: "no-es-un-case" }, null, d.g), "context.loop-tunnel-input");
+});
+
+// case-5.png y case-7.png: el túnel de salida sale hueco si algún marco no lo
+// cablea, y con Use Default If Unwired, relleno con un punto.
+test("use default if unwired cambia el túnel de salida del case", () => {
+  let d = case1();
+  const c = casoDe(d).id;
+  d = poner(d, "const", { x: 900, y: 500 });
+  const [k] = d.seleccion;
+  d = poner(d, "indicator", { x: 1250, y: 500 });
+  d = cablear(d, terminal(d, k, "result"), terminal(d, d.seleccion[0], "value"));
+  const t = d.g.nodos.find((n) => n.tipo === "case-tunnel-out");
+  assert.ok(t, "el cable que sale del marco pasa por un túnel de salida del Case");
+  assert.equal(t.dentro, c);
+  assert.equal(cajaDe(d, t.id).x, 800 + 300 - 9, "pegado al lado derecho");
+  assert.ok(d.g.cables.some((e) => e.a.nodo === t.id && e.a.puerto === "x-1"), "por la entrada del marco que se ve");
+  const tunel = (d) => D_contenido(d).match(/<svg class="tunel"[^>]*>.*?<\/svg>/g).at(-1);
+  assert.match(tunel(d), /<rect x="2" y="2" width="5" height="5" fill="#fff"\/>/, "hueco: el otro marco no lo cablea");
+  d = ED.orden(ED.abrirMenu(d, "context.case-tunnel-output", t.id, 0, 0), "context.case-tunnel-output.use-default-if-unwired", CTX);
+  assert.equal(nodoDe(d, t.id).config["use-default"], true);
+  assert.match(tunel(d), /<rect x="3" y="3" width="3" height="3" fill="#fff"\/><rect x="4" y="4" width="1" height="1"/, "con punto");
+  assert.ok(ED.marcados(ED.abrirMenu(d, "context.case-tunnel-output", t.id, 0, 0)).has("context.case-tunnel-output.use-default-if-unwired"));
+  // Cableado en los dos marcos, sale relleno.
+  d = ED.orden(ED.abrirMenu(d, "context.case-tunnel-output", t.id, 0, 0), "context.case-tunnel-output.use-default-if-unwired", CTX);
+  d = ED.mostrarMarco(d, c, 0);
+  d = poner(d, "const", { x: 900, y: 500 });
+  d = cablear(d, terminal(d, d.seleccion[0], "result"), terminal(d, t.id, "x-0"));
+  assert.ok(d.g.cables.some((e) => e.a.nodo === t.id && e.a.puerto === "x-0"));
+  assert.ok(!/<rect x="2" y="2" width="5" height="5" fill="#fff"\/>|<rect x="3" y="3"/.test(tunel(d)), "relleno");
+  // Un cable no une dos marcos.
+  const otra = poner(ED.mostrarMarco(d, c, 1), "increment", { x: 960, y: 560 });
+  assert.ok(otra.g.nodos.length > d.g.nodos.length);
+});
+
+// Un Case hecho con el ratón es el mismo grafo que compila y ejecuta el núcleo:
+// un entero al selector elige el marco (el Default recoge lo demás) y el túnel
+// de salida da el valor de la constante de ese marco.
+test("un case hecho con el ratón se compila y se ejecuta", async () => {
+  let d = colocarBucle(ED.inicial(), "case-structure", { x: 200, y: 100 }, { x: 500, y: 350 });
+  const c = casoDe(d).id;
+  d = poner(d, "num-const", { x: 40, y: 200 });
+  const sel = d.seleccion[0];
+  d = cablear(d, terminal(d, sel, "result"), terminal(d, hijo(d, c, "case-selector").id, "selector"));
+  d = ED.orden(menuCase(ED.mostrarMarco(d, c, 1), c), "context.case-structure.add-case-after", CTX);
+  assert.deepEqual(etiquetas(d), ["0, Default", "1", "2"]);
+  d = poner(d, "indicator", { x: 600, y: 200 });
+  const ind = d.seleccion[0];
+  let tunel;
+  for (const k of [0, 1, 2]) {
+    d = ED.mostrarMarco(d, c, k);
+    d = poner(d, "const", { x: 300, y: 200 });
+    const cte = d.seleccion[0];
+    d = { ...d, g: Gr.fijarValor(d.g, cte, 100 + k) };
+    if (k === 0) d = cablear(d, terminal(d, cte, "result"), terminal(d, ind, "value"));
+    else d = cablear(d, terminal(d, cte, "result"), terminal(d, tunel, `x-${k}`));
+    tunel = d.g.nodos.find((n) => n.tipo === "case-tunnel-out").id;
+  }
+  assert.equal(d.aviso, null);
+  assert.equal(d.g.cables.filter((e) => e.a.nodo === tunel).length, 3, "una entrada cableada por marco");
+  for (const [valor, esperado] of [[2, 102], [1, 101], [0, 100], [9, 100]]) {
+    const g = Gr.fijarValor(d.g, sel, valor);
+    const comp = compilar(g, CAT);
+    assert.ok(!comp.errores, JSON.stringify(comp.errores));
+    assert.equal((await ejecutar(comp, {}))[ind], esperado, `selector ${valor}`);
+  }
+});
