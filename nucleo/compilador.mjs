@@ -612,11 +612,10 @@ const escalar = (t) => t === "boolean" || esNumerico(t);
  * representante en él (el propio nodo, o la estructura del ámbito que lo
  * contiene). Lo que no es del ámbito —el borde de su estructura— ya está.
  */
-function ordenArriba(g, arriba, raiz) {
+function ordenArriba(g, arriba, raiz, cadenas = []) {
   const entran = new Map(arriba.map((id) => [id, 0]));
   const salen = new Map(arriba.map((id) => [id, new Set()]));
-  for (const c of g.cables) {
-    const [de, a] = [raiz(c.de.nodo), raiz(c.a.nodo)];
+  for (const [de, a] of [...g.cables.map((c) => [raiz(c.de.nodo), raiz(c.a.nodo)]), ...cadenas]) {
     if (de === a || !salen.has(de) || !salen.has(a) || salen.get(de).has(a)) continue;
     salen.get(de).add(a);
     entran.set(a, entran.get(a) + 1);
@@ -641,10 +640,9 @@ function ordenArriba(g, arriba, raiz) {
  * cada nodo corriera por su cuenta. Cada clump lleva los índices de los clumps
  * de los que recibe algo (`deps`).
  */
-function partir(g, ids, raiz, largo) {
+function partir(g, ids, raiz, largo, cadenas = []) {
   const entran = new Map(ids.map((id) => [id, []]));
-  for (const c of g.cables) {
-    const [de, a] = [raiz(c.de.nodo), raiz(c.a.nodo)];
+  for (const [de, a] of [...g.cables.map((c) => [raiz(c.de.nodo), raiz(c.a.nodo)]), ...cadenas]) {
     if (de !== a && entran.has(a) && entran.has(de)) entran.get(a).push(de);
   }
   const dependeDe = new Map(); // nodo → los nodos largos de los que depende
@@ -662,8 +660,8 @@ function partir(g, ids, raiz, largo) {
     if (!porClave.has(clave)) porClave.set(clave, clumps.push({ largo: largo(id), deps: new Set(), locales: [], cuerpo: [] }) - 1);
     clumpDe.set(id, porClave.get(clave));
   }
-  for (const c of g.cables) {
-    const [de, a] = [clumpDe.get(raiz(c.de.nodo)), clumpDe.get(raiz(c.a.nodo))];
+  for (const [x, y] of [...g.cables.map((c) => [raiz(c.de.nodo), raiz(c.a.nodo)]), ...cadenas]) {
+    const [de, a] = [clumpDe.get(x), clumpDe.get(y)];
     if (de !== undefined && a !== undefined && de !== a) clumps[a].deps.add(de);
   }
   return { clumpDe, clumps };
@@ -695,23 +693,73 @@ export function compilar(g, cat) {
   const esEstructura = (id) => !!cat.bloque(porId.get(id).tipo).estructura;
   // Un bucle tarda; un Case, sólo si algo suyo tarda (si no, es instantáneo y va
   // en el clump de lo que le rodea, como cualquier nodo).
+  // Cada marco de una Flat Sequence es, para el flujo de datos, un elemento
+  // propio (`secuencia#k`), encadenado al anterior: en LabVIEW lo que sale de un
+  // marco sale al acabar ese marco, no la secuencia (comprobado en 2026 Q3,
+  // capturas-labview/structures/secuencia-*.png). La Stacked es un solo nodo.
+  const deMarco = (item) => (typeof item === "string" && item.includes("#") ? item.split("#") : null);
+  const esFlat = (id) => porId.get(id)?.tipo === "flat-sequence";
   const esLargo = (id) => {
+    const m = deMarco(id);
+    if (m) return g.nodos.some((k) => k.dentro === m[0] && k.marco === Number(m[1]) && esLargo(k.id));
     const n = porId.get(id);
     if (LARGOS.has(n.tipo) || n.tipo === "while-loop" || n.tipo === "for-loop") return true;
     return esEstructura(id) && g.nodos.some((k) => k.dentro === id && esLargo(k.id));
   };
-  // El representante de un nodo en un ámbito: él mismo, o la estructura de ese
-  // ámbito que lo contiene; `raiz`, en el diagrama del VI.
+  /** El marco de una Flat al que pertenece un hijo suyo: el suyo, el del primero que lee un túnel de entrada o el del que alimenta uno de salida. */
+  const marcoEnFlat = (d, seq) => {
+    if (d.marco !== undefined) return d.marco;
+    const hijo = (x) => {
+      let n = porId.get(x);
+      while (n && n.dentro !== seq) n = porId.get(n.dentro);
+      return n;
+    };
+    if (d.tipo === "tunnel-in") {
+      const ks = g.cables.filter((c) => c.de.nodo === d.id).map((c) => hijo(c.a.nodo)?.marco).filter((k) => k !== undefined);
+      return ks.length ? Math.min(...ks) : 0;
+    }
+    const c = llegaA.get(`${d.id}.x`);
+    const k = c && hijo(c.de.nodo)?.marco;
+    return k ?? porId.get(seq).config.marcos.length - 1;
+  };
+  // El representante de un nodo en un ámbito: él mismo, la estructura de ese
+  // ámbito que lo contiene o, en una Flat, el marco; `raiz`, en el del VI.
   const representante = (id, ambito) => {
     let n = porId.get(id);
-    while (n && n.dentro !== ambito) n = porId.get(n.dentro);
+    let hijo = null;
+    while (n && n.dentro !== ambito) {
+      hijo = n;
+      n = porId.get(n.dentro);
+    }
+    if (n && esFlat(n.id) && hijo) {
+      while (hijo.dentro !== n.id) hijo = porId.get(hijo.dentro);
+      return `${n.id}#${marcoEnFlat(hijo, n.id)}`;
+    }
     return n?.id;
   };
   const raiz = (id) => representante(id, undefined);
+  /** Una lista de un ámbito con cada Flat cambiada por sus marcos, y las cadenas que los ordenan. */
+  const conMarcos = (lista) => {
+    const r = [];
+    const cadenas = [];
+    for (const id of lista) {
+      if (!esFlat(id)) {
+        r.push(id);
+        continue;
+      }
+      const n = porId.get(id).config.marcos.length;
+      for (let k = 0; k < n; k++) {
+        r.push(`${id}#${k}`);
+        if (k) cadenas.push([`${id}#${k - 1}`, `${id}#${k}`]);
+      }
+    }
+    return { lista: r, cadenas };
+  };
   // El diagrama del VI en orden, con cada estructura como un bloque: va después
   // de lo que entra por sus túneles y antes de lo que lee sus salidas.
-  const arriba = ordenArriba(g, ids.filter((id) => !porId.get(id).dentro), raiz);
-  const { clumpDe: clumpRaiz, clumps } = partir(g, arriba, raiz, esLargo);
+  const deArriba = conMarcos(ids.filter((id) => !porId.get(id).dentro));
+  const arriba = ordenArriba(g, deArriba.lista, raiz, deArriba.cadenas);
+  const { clumpDe: clumpRaiz, clumps } = partir(g, arriba, raiz, esLargo, deArriba.cadenas);
   const clumpDe = (id) => clumpRaiz.get(raiz(id));
   const globales = [];
   const planes = []; // los subplanes: por cada uno, sus clumps
@@ -950,18 +998,79 @@ export function compilar(g, cat) {
    */
   function emitirCuerpo(cuerpo, sid, k) {
     const rep = (id) => representante(id, sid);
-    const orden = ordenArriba(g, cuerpo, rep);
+    const { lista, cadenas } = conMarcos(cuerpo);
+    const orden = ordenArriba(g, lista, rep, cadenas);
     if (orden.filter(esLargo).length < 2) {
       for (const id of orden) emitirEn(id, k);
       return;
     }
-    const { clumpDe: deSub, clumps: sub } = partir(g, orden, rep, esLargo);
+    const { clumpDe: deSub, clumps: sub } = partir(g, orden, rep, esLargo, cadenas);
     const p = planes.push(sub) - 1;
     for (const id of orden) emitirEn(id, sub[deSub.get(id)]);
     k.cuerpo.push(ins("i32.const", p), ins("call", idImport("correr_plan")), ins("drop"));
   }
 
-  const emitirEn = (id, k) => (porId.get(id).tipo === "case-structure" ? emitirCase(id, k) : esEstructura(id) ? emitirEstructura(id, k) : emitirNodo(id, k));
+  /**
+   * Un marco de una Flat Sequence: los túneles de entrada que lee primero, su
+   * cuerpo y los túneles de salida que alimenta, que dan su valor al acabar el
+   * marco. Lo que pasa de un marco a otro, si van en clumps distintos, viaja por
+   * una global (DT-041).
+   */
+  function emitirMarcoFlat(seq, m, k) {
+    const deAqui = ids.filter((id) => porId.get(id).dentro === seq);
+    const c = k.cuerpo;
+    for (const id of deAqui.filter((x) => porId.get(x).tipo === "tunnel-in" && marcoEnFlat(porId.get(x), seq) === m)) {
+      const x = contexto(id, k);
+      const vt = tipoWasm(x.tOut(0));
+      const l = k.locales.push(vt) - 1;
+      c.push(...x.entrada(0), ins("local.set", l));
+      valor.set(`${id}.y`, { local: l, clump: k });
+    }
+    emitirCuerpo(deAqui.filter((id) => porId.get(id).marco === m), seq, k);
+    for (const id of deAqui.filter((x) => porId.get(x).tipo === "tunnel-out" && marcoEnFlat(porId.get(x), seq) === m)) {
+      const x = contexto(id, k);
+      const vt = tipoWasm(x.tOut(0));
+      const l = k.locales.push(vt) - 1;
+      c.push(...x.entrada(0), ins("local.set", l));
+      dejar(k, id, "y", l, vt);
+    }
+  }
+
+  /**
+   * Una Stacked Sequence, en línea: los túneles de entrada se leen una vez;
+   * cada marco corre entero, en orden, y sus datos llegan a los marcos de
+   * después como locales; los túneles de salida dan su valor cuando acaba el
+   * último marco, porque la secuencia es un nodo (de la ayuda de NI: es lo que
+   * la distingue de la Flat).
+   */
+  function emitirSecuencia(sid, k) {
+    const s = porId.get(sid);
+    const deAqui = ids.filter((id) => porId.get(id).dentro === sid);
+    const c = k.cuerpo;
+    for (const id of deAqui.filter((x) => porId.get(x).tipo === "tunnel-in")) {
+      const x = contexto(id, k);
+      const l = k.locales.push(tipoWasm(x.tOut(0))) - 1;
+      c.push(...x.entrada(0), ins("local.set", l));
+      valor.set(`${id}.y`, { local: l, clump: k });
+    }
+    (s.config?.marcos ?? []).forEach((_, m) => emitirCuerpo(deAqui.filter((id) => porId.get(id).marco === m), sid, k));
+    for (const id of deAqui.filter((x) => porId.get(x).tipo === "tunnel-out")) {
+      const x = contexto(id, k);
+      const vt = tipoWasm(x.tOut(0));
+      const l = k.locales.push(vt) - 1;
+      c.push(...x.entrada(0), ins("local.set", l));
+      dejar(k, id, "y", l, vt);
+    }
+  }
+
+  const emitirEn = (id, k) => {
+    const m = deMarco(id);
+    if (m) return emitirMarcoFlat(m[0], Number(m[1]), k);
+    const tipo = porId.get(id).tipo;
+    if (tipo === "case-structure") return emitirCase(id, k);
+    if (tipo === "flat-sequence" || tipo === "stacked-sequence") return emitirSecuencia(id, k);
+    return esEstructura(id) ? emitirEstructura(id, k) : emitirNodo(id, k);
+  };
   for (const id of arriba) emitirEn(id, clumps[clumpRaiz.get(id)]);
   if (errores.length) return { errores };
 

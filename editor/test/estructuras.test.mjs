@@ -539,3 +539,112 @@ test("dos esperas en el mismo cuerpo se solapan y lo de dentro ve i y el shift r
   const t = performance.now() - t0;
   assert.ok(t >= 195 && t < 280, `4 vueltas de máx(50, 30) ms: ~200 ms, no 320 (${t} ms)`);
 });
+
+// ——— Flat y Stacked Sequence ———
+
+// Medido en LabVIEW 2026 Q3 (capturas-labview/structures/secuencia-*.png): en
+// una Flat Sequence, lo que sale de un marco sale al acabar ese marco, no la
+// secuencia; el marco siguiente empieza cuando acaba el anterior.
+test("una flat sequence corre sus marcos en orden y lo que sale de un marco sale al acabarlo", async () => {
+  const v = construir((b) => {
+    b.bucle("s", "flat-sequence");
+    b.marcos("s", [{ de: 0 }, {}, {}]);
+    b.nodo("siete", "const", { value: 7 }, "s", 0);
+    b.nodo("ms", "const", { value: 60 }, "s", 1);
+    b.nodo("w", "wait-ms", null, "s", 1);
+    b.nodo("mas", "increment", null, "s", 2);
+    b.nodo("dentro", "indicator", null, "s", 2);
+    b.tunel("t", "s", "out");
+    b.nodo("fuera", "indicator");
+    b.nodo("libre", "indicator");
+    b.nodo("k", "const", { value: 1 });
+    b.cable("ms.result", "w.ms");
+    b.cable("siete.result", "mas.x");
+    b.cable("mas.result", "dentro.value");
+    b.cable("siete.result", "t.x");
+    b.cable("t.y", "fuera.value");
+    b.cable("k.result", "libre.value");
+  });
+  const c = compilar(v.g, CAT);
+  assert.ok(!c.errores, JSON.stringify(c.errores));
+  const nombre = Object.fromEntries(Object.entries(v.id).map(([k, x]) => [x, k]));
+  const t0 = performance.now();
+  const llegadas = [];
+  await ejecutar(c, {}, { alEscribir: (n, x) => llegadas.push({ que: nombre[n], x, t: performance.now() - t0 }) });
+  const de = (q) => llegadas.find((l) => l.que === q);
+  assert.ok(de("libre").t < 30, "lo de fuera de la secuencia no la espera");
+  assert.ok(de("fuera").t < 30, `lo que sale del marco 0 sale al acabar ese marco (${de("fuera").t} ms)`);
+  assert.equal(de("fuera").x, 7);
+  assert.ok(de("dentro").t >= 55, "el marco 2 empieza cuando acaba el 1, con su Wait");
+  assert.equal(de("dentro").x, 8, "y recibe el dato del marco 0");
+});
+
+// La Stacked es un solo nodo: lo que sale, sale al acabar el último marco (ayuda de NI).
+test("una stacked sequence da sus salidas al acabar", async () => {
+  const v = construir((b) => {
+    b.bucle("s", "stacked-sequence");
+    b.marcos("s", [{ de: 0 }, {}]);
+    b.nodo("siete", "const", { value: 7 }, "s", 0);
+    b.nodo("ms", "const", { value: 60 }, "s", 1);
+    b.nodo("w", "wait-ms", null, "s", 1);
+    b.tunel("t", "s", "out");
+    b.nodo("fuera", "indicator");
+    b.cable("ms.result", "w.ms");
+    b.cable("siete.result", "t.x");
+    b.cable("t.y", "fuera.value");
+  });
+  const t0 = performance.now();
+  let t = null;
+  await ejecutar(compilar(v.g, CAT), {}, { alEscribir: () => (t = performance.now() - t0) });
+  assert.ok(t >= 55, `${t} ms`);
+});
+
+test("un marco de una secuencia no pasa datos a uno anterior", () => {
+  const v = construir((b) => {
+    b.bucle("s", "flat-sequence");
+    b.marcos("s", [{ de: 0 }, {}]);
+    b.nodo("a", "const", { value: 1 }, "s", 1);
+    b.nodo("b", "increment", null, "s", 0);
+  });
+  const r = Gr.conectar(v.g, CAT, { nodo: v.id.a, puerto: "result", dir: "out" }, { nodo: v.id.b, puerto: "x", dir: "in" });
+  assert.match(r.motivo, /después/);
+});
+
+test("una secuencia se guarda con sus marcos y se abre igual", async () => {
+  const v = construir((b) => {
+    b.bucle("s", "stacked-sequence");
+    b.marcos("s", [{ de: 0 }, {}, {}]);
+    b.nodo("a", "const", { value: 4 }, "s", 0);
+    b.nodo("b", "increment", null, "s", 2);
+    b.tunel("t", "s", "out");
+    b.nodo("r", "indicator");
+    b.cable("a.result", "b.x");
+    b.cable("b.result", "t.x");
+    b.cable("t.y", "r.value");
+  });
+  const texto = aTexto(v.g, CAT);
+  const validar = new Ajv2020({ allErrors: true, strict: false }).compile(leerJson("docs/schema/qvi.schema.json"));
+  assert.ok(validar(JSON.parse(texto)), JSON.stringify(validar.errors));
+  assert.equal(JSON.parse(texto)["block-diagram"].structures[0].frames.length, 3);
+  const abierto = leer(texto, CAT);
+  assert.equal(aTexto(abierto, CAT), texto);
+  assert.deepEqual(Object.values(await ejecutar(compilar(abierto, CAT))), [5]);
+});
+
+// El ancho de cada marco de una Flat es presentación, y se guarda en el layout (`frame-widths`) para que el fichero se abra igual.
+test("una flat sequence guarda el ancho de sus marcos y se abre igual", async () => {
+  let g = Gr.crearEstructura(Gr.nuevo(), CAT, "flat-sequence", 40, 60, 293, 200);
+  const id = g.id;
+  g = Gr.fijarMarcos(g.g, CAT, id, [{ de: 0, ancho: 240 }, { ancho: 38 }]);
+  const texto = aTexto(g, CAT);
+  const validar = new Ajv2020({ allErrors: true, strict: false }).compile(leerJson("docs/schema/qvi.schema.json"));
+  assert.ok(validar(JSON.parse(texto)), JSON.stringify(validar.errors));
+  assert.deepEqual(Object.values(JSON.parse(texto).layout.diagram)[0]["frame-widths"], [240, 38]);
+  const abierto = leer(texto, CAT);
+  assert.equal(aTexto(abierto, CAT), texto);
+  assert.deepEqual(abierto.nodos[0].config.marcos, [{ ancho: 240 }, { ancho: 38 }]);
+  // Sin los anchos, el fichero sigue siendo válido y los marcos quedan sin ancho (el editor los reparte).
+  const sin = JSON.parse(texto);
+  delete Object.values(sin.layout.diagram)[0]["frame-widths"];
+  assert.deepEqual(leer(JSON.stringify(sin), CAT).nodos[0].config.marcos, [{}, {}]);
+});

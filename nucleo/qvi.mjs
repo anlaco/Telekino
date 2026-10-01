@@ -82,6 +82,7 @@ export function escribir(g, cat) {
       const registros = hijos.filter((k) => k.tipo === "shift-register-left").map((k) => ({ name: k.name }));
       const modo = hijos.find((k) => k.tipo === "loop-condition")?.config?.mode;
       const caso = n.tipo === "case-structure";
+      const secuencia = n.tipo === "flat-sequence" || n.tipo === "stacked-sequence";
       ambito(n.dentro, n.marco).structures.push(
         limpio({
           name: n.name,
@@ -89,12 +90,13 @@ export function escribir(g, cat) {
           "condition-mode": modo && modo !== "stop-if-true" ? modo : undefined,
           tunnels: tunnels.length ? tunnels : undefined,
           "shift-registers": registros.length ? registros : undefined,
-          body: caso ? undefined : ambito(n.id),
-          frames: caso ? n.config.marcos.map((m, k) => limpio({ match: m.valores?.length ? m.valores : undefined, default: m.default || undefined, body: ambito(n.id, k) })) : undefined,
+          body: caso || secuencia ? undefined : ambito(n.id),
+          frames: caso || secuencia ? n.config.marcos.map((m, k) => limpio({ match: m.valores?.length ? m.valores : undefined, default: m.default || undefined, body: ambito(n.id, k) })) : undefined,
         }),
       );
-      const activo = caso && n.config?.activo ? n.config.activo : undefined;
-      diagram[n.name] = limpio({ x: n.x, y: n.y, w: n.tam.ancho, h: n.tam.alto, label: etiqueta, "label-offset": n.etiqueta, "active-frame": activo });
+      const activo = (caso || n.tipo === "stacked-sequence") && n.config?.activo ? n.config.activo : undefined;
+      const anchos = n.tipo === "flat-sequence" && n.config.marcos.every((m) => m.ancho !== undefined) ? n.config.marcos.map((m) => m.ancho) : undefined;
+      diagram[n.name] = limpio({ x: n.x, y: n.y, w: n.tam.ancho, h: n.tam.alto, label: etiqueta, "label-offset": n.etiqueta, "active-frame": activo, "frame-widths": anchos });
       continue;
     }
     const esPanel = !!b.panel;
@@ -243,9 +245,12 @@ export function leer(datos, cat) {
       g = r.g;
       cambiar(r.id, (n) => limpio({ ...n, name: e.name, dentro, marco, label: d.label ? { text: d.label.text } : undefined, etiqueta: d["label-offset"] }));
       const caso = e.kind === "case-structure";
-      if (caso) {
-        const marcos = (e.frames ?? []).map((f) => limpio({ valores: f.match ?? [], default: f.default || undefined }));
-        cambiar(r.id, (n) => ({ ...n, config: { ...n.config, marcos, activo: d["active-frame"] ?? 0 } }));
+      const conMarcos = caso || e.kind === "flat-sequence" || e.kind === "stacked-sequence";
+      if (conMarcos) {
+        const anchos = e.kind === "flat-sequence" ? d["frame-widths"] : undefined;
+        const marcos = (e.frames ?? []).map((f, k) => (caso ? limpio({ valores: f.match ?? [], default: f.default || undefined }) : anchos?.length === e.frames.length ? { ancho: anchos[k] } : {}));
+        const activo = e.kind === "flat-sequence" ? {} : { activo: d["active-frame"] ?? 0 };
+        cambiar(r.id, (n) => ({ ...n, config: { ...n.config, marcos, ...activo } }));
       }
       const info = { id: r.id, miembros: new Map() };
       estructuras.set(e.name, info);
@@ -275,7 +280,7 @@ export function leer(datos, cat) {
         registros.set(sr.name, { izq: izq.id, der: der.id });
         info.miembros.set(sr.name, { izq: izq.id, der: der.id });
       }
-      if (caso) (e.frames ?? []).forEach((f, k) => leerAmbito(f.body ?? {}, r.id, k));
+      if (conMarcos) (e.frames ?? []).forEach((f, k) => leerAmbito(f.body ?? {}, r.id, k));
       else leerAmbito(e.body ?? {}, r.id);
     }
     for (const w of a.wires ?? []) cablesPendientes.push({ ...w, marco });

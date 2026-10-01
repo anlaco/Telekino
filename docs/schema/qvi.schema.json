@@ -211,8 +211,12 @@
           "minItems": 2, "maxItems": 2
         },
         "active-frame": {
-          "description": "Sólo para case-structure: qué marco muestra el editor. No afecta a la ejecución.",
+          "description": "Sólo para case-structure y stacked-sequence: qué marco muestra el editor. No afecta a la ejecución.",
           "type": "integer", "minimum": 0
+        },
+        "frame-widths": {
+          "description": "Sólo para flat-sequence: el ancho de cada marco, con su borde, en el orden de `frames`. No afecta a la ejecución. Sin él, los marcos se reparten el ancho por igual.",
+          "type": "array", "items": { "type": "integer", "minimum": 38 }, "minItems": 1
         },
         "show-terminals": {
           "description": "Visible Items ▸ Terminals: el nodo enseña sus terminales en lugar de su icono.",
@@ -340,7 +344,7 @@
       "additionalProperties": false,
       "properties": {
         "name": { "$ref": "#/$defs/name" },
-        "kind": { "type": "string", "enum": ["while-loop", "for-loop", "case-structure"] },
+        "kind": { "type": "string", "enum": ["while-loop", "for-loop", "case-structure", "flat-sequence", "stacked-sequence"] },
 
         "condition-mode": {
           "description": "while-loop: cuándo para. De fábrica, `stop-if-true` (y no se escribe); la otra, `continue-if-true`. La condición y la cuenta de un for-loop se cablean: `estructura.condition`, `estructura.N` (DT-041).",
@@ -386,7 +390,7 @@
           "$ref": "#/$defs/scope"
         },
         "frames": {
-          "description": "Marcos de case-structure, en el orden de LabVIEW. Como mucho uno es el Default, y puede tener además valores («0, Default»); un selector booleano no lo necesita. El selector se cablea: `estructura.selector` (DT-041).",
+          "description": "Marcos de case-structure o de una secuencia, en el orden de LabVIEW. Los de una secuencia sólo llevan `body`. En un Case, como mucho uno es el Default, y puede tener además valores («0, Default»); un selector booleano no lo necesita. El selector se cablea: `estructura.selector` (DT-041).",
           "type": "array",
           "minItems": 1,
           "items": {
@@ -405,11 +409,7 @@
               },
               "label": { "type": "string" },
               "body": { "$ref": "#/$defs/scope" }
-            },
-            "anyOf": [
-              { "required": ["match"] },
-              { "required": ["default"] }
-            ]
+            }
           },
           "contains": {
             "required": ["default"],

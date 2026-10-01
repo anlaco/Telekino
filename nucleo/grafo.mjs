@@ -182,6 +182,9 @@ export function ambitoDe(g, cat, nodo, puerto, dir) {
   return n.dentro;
 }
 
+/** ¿Es una Flat o una Stacked Sequence? */
+export const esSecuencia = (n) => n?.tipo === "flat-sequence" || n?.tipo === "stacked-sequence";
+
 /** El marco de un Case en que está un puerto, o `undefined` si no es de ningún marco (DT-041). */
 export function marcoDe(g, cat, nodo, puerto, dir) {
   const n = nodoDe(g, nodo);
@@ -218,7 +221,8 @@ export function crearEstructura(g, cat, tipo, x, y, ancho, alto) {
 export function meter(g, cat, ids, estructura, marco) {
   const mete = new Set(ids);
   const s = estructura && nodoDe(g, estructura);
-  const k = s?.tipo === "case-structure" ? (marco ?? s.config?.activo ?? 0) : undefined;
+  const conMarcos = s?.tipo === "case-structure" || esSecuencia(s);
+  const k = conMarcos ? (marco ?? s.config?.activo ?? 0) : undefined;
   return {
     ...g,
     nodos: g.nodos.map((n) => {
@@ -453,7 +457,10 @@ export function conectar(g, cat, t1, t2, codos) {
   if (ambitoDe(g, cat, de.nodo, de.puerto, "out") !== ambitoDe(g, cat, a.nodo, a.puerto, "in"))
     return { g, motivo: "Los dos terminales están a distinto lado del borde de una estructura: el cable tiene que pasar por un túnel." };
   const [m1, m2] = [marcoDe(g, cat, de.nodo, de.puerto, "out"), marcoDe(g, cat, a.nodo, a.puerto, "in")];
-  if (m1 !== undefined && m2 !== undefined && m1 !== m2) return { g, motivo: "Los dos terminales están en marcos distintos del Case." };
+  // En una secuencia, un marco pasa datos a uno posterior; nunca a uno anterior.
+  const secuencia = esSecuencia(nodoDe(g, ambitoDe(g, cat, de.nodo, de.puerto, "out")));
+  if (secuencia && m1 !== undefined && m2 !== undefined && m1 > m2) return { g, motivo: "Un marco de una secuencia sólo pasa datos a los que van después." };
+  if (!secuencia && m1 !== undefined && m2 !== undefined && m1 !== m2) return { g, motivo: "Los dos terminales están en marcos distintos del Case." };
   const ya = g.cables.find((c) => c.de.nodo === de.nodo && c.de.puerto === de.puerto && c.a.nodo === a.nodo && c.a.puerto === a.puerto);
   if (ya) return { g, id: ya.id };
   // Regla 32: la entrada ocupada se queda con el cable nuevo.
