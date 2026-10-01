@@ -182,3 +182,23 @@ test("el valor de un control se escribe en su casilla y cambia con las flechas",
   assert.equal(p.edicion, null);
   assert.deepEqual(p.seleccion, [ind]);
 });
+
+// Un control con otra representación enseña y acepta valores de su tipo: en
+// LabVIEW lo escrito se redondea y se satura, sin cambiar el tipo del control.
+test("un control entero redondea y satura lo que se le escribe", () => {
+  let p = ponerYConfirmar(P.inicial(), "control", { x: 100, y: 100 });
+  const id = p.g.nodos[0].id;
+  p = { ...p, g: Gr.fijarRepresentacion(p.g, id, "u8") };
+  p = P.editarValor(p, CTX, id, true);
+  for (const t of ["3", ",", "7"]) p = P.teclear(p, t);
+  p = P.confirmar(P.teclear(p, "Enter"));
+  assert.equal(p.g.nodos[0].config.value, 4);
+  assert.equal(p.g.nodos[0].config.type, "u8", "el tipo no cambia");
+  assert.match(P.contenido(p, CTX), /<span class="valor"><span>4<\/span>/);
+  p = P.editarValor(p, CTX, id, true);
+  for (const t of ["3", "0", "0"]) p = P.teclear(p, t);
+  p = P.confirmar(P.teclear(p, "Enter"));
+  assert.equal(p.g.nodos[0].config.value, 255, "satura en el rango de U8");
+  p = P.pulsar(p, CTX, { tipo: "paso", id, paso: 1 }, { x: 0, y: 0 });
+  assert.equal(p.g.nodos[0].config.value, 255, "y la flecha no pasa de ahí");
+});

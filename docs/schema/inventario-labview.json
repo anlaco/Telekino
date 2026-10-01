@@ -145,9 +145,10 @@
       "desc": "Declarar en el catálogo los bloques de la categoría, con sus terminales y su icono, para ponerlos en el diagrama. Compilarlos es otra pieza: ejecutar-vi",
       "ref": "schema/blocks.json; design/00-plan-provisional.md §7, fases R2 a R5"
     },
+    "tipo-cadena": {"desc": "El tipo cadena en WebAssembly, con sus operaciones", "ref": "design/00-plan-provisional.md §2 y design/plan-labview.md, M3"},
     "tipos-numericos": {
-      "desc": "Añadir los tipos complejos (CSG, CDB, CXT) y los de punto fijo (FXP), con su conversión",
-      "ref": "design/05-decisiones.md, DT-038 §5: fuera de los tipos que añade"
+      "desc": "Añadir los tipos que Telekino aún no tiene: la precisión extendida de 80 bits (EXT), los complejos (CSG, CDB, CXT) y el punto fijo (FXP), con su conversión",
+      "ref": "design/05-decisiones.md, DT-038 §5: los dejó fuera; reabierto el 2026-10-01 como pendiente, sin decisión de cómo"
     },
     "menus-contextuales": {
       "desc": "Las órdenes y los submenús de los menús de clic derecho del diagrama"
@@ -1463,10 +1464,225 @@
     {
       "id": "palette.functions.programming.numeric.conversion",
       "etiqueta": "Conversion",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de conversion se pone en el diagrama con sus terminales",
+      "captura": "paletas/functions-numeric-conversion.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.conversion.to-extended-precision-float",
+      "etiqueta": "To Extended Precision Float",
       "estado": "todo",
-      "labview": "Subpaleta: convertir entre tipos de datos.",
+      "labview": "Convierte a coma flotante de 80 bits.",
+      "necesita": "tipos-numericos",
+      "captura": "paletas/functions-numeric-conversion.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.conversion.to-double-precision-float",
+      "etiqueta": "To Double Precision Float",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de conversion se pone en el diagrama con sus terminales",
+      "bloque": "to-double-precision-float",
+      "captura": "paletas/functions-numeric-conversion.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.conversion.to-single-precision-float",
+      "etiqueta": "To Single Precision Float",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de conversion se pone en el diagrama con sus terminales",
+      "bloque": "to-single-precision-float",
+      "captura": "paletas/functions-numeric-conversion.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.conversion.to-fixed-point",
+      "etiqueta": "To Fixed-Point",
+      "estado": "todo",
+      "labview": "Convierte a punto fijo.",
+      "necesita": "tipos-numericos",
+      "captura": "paletas/functions-numeric-conversion.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.conversion.to-quad-integer",
+      "etiqueta": "To Quad Integer",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de conversion se pone en el diagrama con sus terminales",
+      "bloque": "to-quad-integer",
+      "captura": "paletas/functions-numeric-conversion.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.conversion.to-long-integer",
+      "etiqueta": "To Long Integer",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de conversion se pone en el diagrama con sus terminales",
+      "bloque": "to-long-integer",
+      "captura": "paletas/functions-numeric-conversion.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.conversion.to-word-integer",
+      "etiqueta": "To Word Integer",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de conversion se pone en el diagrama con sus terminales",
+      "bloque": "to-word-integer",
+      "captura": "paletas/functions-numeric-conversion.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.conversion.to-byte-integer",
+      "etiqueta": "To Byte Integer",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de conversion se pone en el diagrama con sus terminales",
+      "bloque": "to-byte-integer",
+      "captura": "paletas/functions-numeric-conversion.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.conversion.to-unsigned-quad-integer",
+      "etiqueta": "To Unsigned Quad Integer",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de conversion se pone en el diagrama con sus terminales",
+      "bloque": "to-unsigned-quad-integer",
+      "captura": "paletas/functions-numeric-conversion.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.conversion.to-unsigned-long-integer",
+      "etiqueta": "To Unsigned Long Integer",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de conversion se pone en el diagrama con sus terminales",
+      "bloque": "to-unsigned-long-integer",
+      "captura": "paletas/functions-numeric-conversion.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.conversion.to-unsigned-word-integer",
+      "etiqueta": "To Unsigned Word Integer",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de conversion se pone en el diagrama con sus terminales",
+      "bloque": "to-unsigned-word-integer",
+      "captura": "paletas/functions-numeric-conversion.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.conversion.to-unsigned-byte-integer",
+      "etiqueta": "To Unsigned Byte Integer",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de conversion se pone en el diagrama con sus terminales",
+      "bloque": "to-unsigned-byte-integer",
+      "captura": "paletas/functions-numeric-conversion.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.conversion.to-extended-precision-complex",
+      "etiqueta": "To Extended Precision Complex",
+      "estado": "todo",
+      "labview": "Convierte a un complejo.",
+      "necesita": "tipos-numericos",
+      "captura": "paletas/functions-numeric-conversion.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.conversion.to-double-precision-complex",
+      "etiqueta": "To Double Precision Complex",
+      "estado": "todo",
+      "labview": "Convierte a un complejo.",
+      "necesita": "tipos-numericos",
+      "captura": "paletas/functions-numeric-conversion.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.conversion.to-single-precision-complex",
+      "etiqueta": "To Single Precision Complex",
+      "estado": "todo",
+      "labview": "Convierte a un complejo.",
+      "necesita": "tipos-numericos",
+      "captura": "paletas/functions-numeric-conversion.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.conversion.coerce-to-type",
+      "etiqueta": "Coerce To Type",
+      "estado": "todo",
+      "labview": "Convierte el dato a otro tipo compatible conservando el valor; el tipo se le cablea.",
       "necesita": "bloques",
-      "captura": "paletas/functions-numeric.png"
+      "captura": "paletas/functions-numeric-conversion.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.conversion.number-to-boolean-array",
+      "etiqueta": "Number To Boolean Array",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de conversion se pone en el diagrama con sus terminales",
+      "bloque": "number-to-boolean-array",
+      "captura": "paletas/functions-numeric-conversion.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.conversion.boolean-array-to-number",
+      "etiqueta": "Boolean Array To Number",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de conversion se pone en el diagrama con sus terminales",
+      "bloque": "boolean-array-to-number",
+      "captura": "paletas/functions-numeric-conversion.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.conversion.boolean-to-0-1",
+      "etiqueta": "Boolean To (0,1)",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de conversion se pone en el diagrama con sus terminales",
+      "bloque": "boolean-to-0-1",
+      "captura": "paletas/functions-numeric-conversion.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.conversion.to-time-stamp",
+      "etiqueta": "To Time Stamp",
+      "estado": "todo",
+      "labview": "Convierte un número a una marca de tiempo.",
+      "necesita": "bloques",
+      "captura": "paletas/functions-numeric-conversion.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.conversion.string-to-byte-array",
+      "etiqueta": "String To Byte Array",
+      "estado": "todo",
+      "labview": "Convierte una cadena en el array de sus bytes.",
+      "necesita": "bloques",
+      "captura": "paletas/functions-numeric-conversion.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.conversion.byte-array-to-string",
+      "etiqueta": "Byte Array To String",
+      "estado": "todo",
+      "labview": "Convierte un array de bytes en una cadena.",
+      "necesita": "bloques",
+      "captura": "paletas/functions-numeric-conversion.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.conversion.convert-unit",
+      "etiqueta": "Convert Unit",
+      "estado": "todo",
+      "labview": "Convierte un valor entre unidades físicas.",
+      "necesita": "bloques",
+      "captura": "paletas/functions-numeric-conversion.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.conversion.cast-unit-bases",
+      "etiqueta": "Cast Unit Bases",
+      "estado": "todo",
+      "labview": "Cambia las unidades de un valor sin convertirlo.",
+      "necesita": "bloques",
+      "captura": "paletas/functions-numeric-conversion.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.conversion.color-to-rgb",
+      "etiqueta": "Color to RGB.vi",
+      "estado": "todo",
+      "labview": "Separa un color en sus componentes rojo, verde y azul.",
+      "necesita": "bloques",
+      "captura": "paletas/functions-numeric-conversion.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.conversion.rgb-to-color",
+      "etiqueta": "RGB to Color.vi",
+      "estado": "todo",
+      "labview": "Junta rojo, verde y azul en un color.",
+      "necesita": "bloques",
+      "captura": "paletas/functions-numeric-conversion.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.conversion.enum-to-array-of-enums",
+      "etiqueta": "Enum to Array of Enums",
+      "estado": "todo",
+      "labview": "Convierte un enum en un array con todos sus valores.",
+      "necesita": "bloques",
+      "captura": "paletas/functions-numeric-conversion.png"
     },
     {
       "id": "palette.functions.programming.numeric.increment",
@@ -1511,10 +1727,113 @@
     {
       "id": "palette.functions.programming.numeric.data-manipulation",
       "etiqueta": "Data Manipulation",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de data manipulation se pone en el diagrama con sus terminales",
+      "captura": "paletas/functions-numeric-data-manipulation.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.data-manipulation.type-cast",
+      "etiqueta": "Type Cast",
       "estado": "todo",
-      "labview": "Subpaleta: cambiar la representación de los datos (conversión de tipo, desplazamientos, partir y unir números).",
+      "labview": "Reinterpreta los bits del dato como otro tipo, sin convertir el valor.",
       "necesita": "bloques",
-      "captura": "paletas/functions-numeric.png"
+      "captura": "paletas/functions-numeric-data-manipulation.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.data-manipulation.flatten-to-string",
+      "etiqueta": "Flatten To String",
+      "estado": "todo",
+      "labview": "Convierte cualquier dato en una cadena binaria, con el orden de bytes elegido.",
+      "necesita": "tipo-cadena",
+      "captura": "paletas/functions-numeric-data-manipulation.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.data-manipulation.unflatten-from-string",
+      "etiqueta": "Unflatten From String",
+      "estado": "todo",
+      "labview": "Reconstruye un dato a partir de su cadena binaria y un tipo.",
+      "necesita": "tipo-cadena",
+      "captura": "paletas/functions-numeric-data-manipulation.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.data-manipulation.mantissa-and-exponent",
+      "etiqueta": "Mantissa & Exponent",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de data manipulation se pone en el diagrama con sus terminales",
+      "bloque": "mantissa-and-exponent",
+      "captura": "paletas/functions-numeric-data-manipulation.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.data-manipulation.rotate-left-with-carry",
+      "etiqueta": "Rotate Left With Carry",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de data manipulation se pone en el diagrama con sus terminales",
+      "bloque": "rotate-left-with-carry",
+      "captura": "paletas/functions-numeric-data-manipulation.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.data-manipulation.rotate-right-with-carry",
+      "etiqueta": "Rotate Right With Carry",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de data manipulation se pone en el diagrama con sus terminales",
+      "bloque": "rotate-right-with-carry",
+      "captura": "paletas/functions-numeric-data-manipulation.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.data-manipulation.logical-shift",
+      "etiqueta": "Logical Shift",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de data manipulation se pone en el diagrama con sus terminales",
+      "bloque": "logical-shift",
+      "captura": "paletas/functions-numeric-data-manipulation.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.data-manipulation.rotate",
+      "etiqueta": "Rotate",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de data manipulation se pone en el diagrama con sus terminales",
+      "bloque": "rotate",
+      "captura": "paletas/functions-numeric-data-manipulation.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.data-manipulation.split-number",
+      "etiqueta": "Split Number",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de data manipulation se pone en el diagrama con sus terminales",
+      "bloque": "split-number",
+      "captura": "paletas/functions-numeric-data-manipulation.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.data-manipulation.join-numbers",
+      "etiqueta": "Join Numbers",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de data manipulation se pone en el diagrama con sus terminales",
+      "bloque": "join-numbers",
+      "captura": "paletas/functions-numeric-data-manipulation.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.data-manipulation.swap-bytes",
+      "etiqueta": "Swap Bytes",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de data manipulation se pone en el diagrama con sus terminales",
+      "bloque": "swap-bytes",
+      "captura": "paletas/functions-numeric-data-manipulation.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.data-manipulation.swap-words",
+      "etiqueta": "Swap Words",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de data manipulation se pone en el diagrama con sus terminales",
+      "bloque": "swap-words",
+      "captura": "paletas/functions-numeric-data-manipulation.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.data-manipulation.byte-array-checksum",
+      "etiqueta": "Byte Array Checksum.vi",
+      "estado": "todo",
+      "labview": "Calcula el resumen (hash) de un array de bytes.",
+      "necesita": "bloques",
+      "captura": "paletas/functions-numeric-data-manipulation.png"
     },
     {
       "id": "palette.functions.programming.numeric.absolute-value",
@@ -1703,10 +2022,145 @@
     {
       "id": "palette.functions.programming.numeric.math-and-scientific-constants",
       "etiqueta": "Math & Scientific Constants",
-      "estado": "todo",
-      "labview": "Subpaleta: constantes matemáticas y físicas, como π o e.",
-      "necesita": "bloques",
-      "captura": "paletas/functions-numeric.png"
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada constante de math and scientific constants se pone en el diagrama y vale lo que en LabVIEW",
+      "captura": "paletas/functions-numeric-math-constants.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.math-and-scientific-constants.pi",
+      "etiqueta": "Pi",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada constante de math and scientific constants se pone en el diagrama y vale lo que en LabVIEW",
+      "bloque": "pi",
+      "captura": "paletas/functions-numeric-math-constants.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.math-and-scientific-constants.pi-multiplied-by-2",
+      "etiqueta": "Pi Multiplied By 2",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada constante de math and scientific constants se pone en el diagrama y vale lo que en LabVIEW",
+      "bloque": "pi-multiplied-by-2",
+      "captura": "paletas/functions-numeric-math-constants.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.math-and-scientific-constants.pi-divided-by-2",
+      "etiqueta": "Pi Divided By 2",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada constante de math and scientific constants se pone en el diagrama y vale lo que en LabVIEW",
+      "bloque": "pi-divided-by-2",
+      "captura": "paletas/functions-numeric-math-constants.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.math-and-scientific-constants.reciprocal-of-pi",
+      "etiqueta": "Reciprocal Of Pi",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada constante de math and scientific constants se pone en el diagrama y vale lo que en LabVIEW",
+      "bloque": "reciprocal-of-pi",
+      "captura": "paletas/functions-numeric-math-constants.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.math-and-scientific-constants.natural-logarithm-of-pi",
+      "etiqueta": "Natural Logarithm Of Pi",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada constante de math and scientific constants se pone en el diagrama y vale lo que en LabVIEW",
+      "bloque": "natural-logarithm-of-pi",
+      "captura": "paletas/functions-numeric-math-constants.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.math-and-scientific-constants.natural-logarithm-base",
+      "etiqueta": "Natural Logarithm Base",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada constante de math and scientific constants se pone en el diagrama y vale lo que en LabVIEW",
+      "bloque": "natural-logarithm-base",
+      "captura": "paletas/functions-numeric-math-constants.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.math-and-scientific-constants.reciprocal-of-e",
+      "etiqueta": "Reciprocal Of e",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada constante de math and scientific constants se pone en el diagrama y vale lo que en LabVIEW",
+      "bloque": "reciprocal-of-e",
+      "captura": "paletas/functions-numeric-math-constants.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.math-and-scientific-constants.base-10-logarithm-of-e",
+      "etiqueta": "Base 10 Logarithm Of e",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada constante de math and scientific constants se pone en el diagrama y vale lo que en LabVIEW",
+      "bloque": "base-10-logarithm-of-e",
+      "captura": "paletas/functions-numeric-math-constants.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.math-and-scientific-constants.natural-logarithm-of-10",
+      "etiqueta": "Natural Logarithm Of 10",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada constante de math and scientific constants se pone en el diagrama y vale lo que en LabVIEW",
+      "bloque": "natural-logarithm-of-10",
+      "captura": "paletas/functions-numeric-math-constants.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.math-and-scientific-constants.natural-logarithm-of-2",
+      "etiqueta": "Natural Logarithm Of 2",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada constante de math and scientific constants se pone en el diagrama y vale lo que en LabVIEW",
+      "bloque": "natural-logarithm-of-2",
+      "captura": "paletas/functions-numeric-math-constants.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.math-and-scientific-constants.plancks-constant",
+      "etiqueta": "Planck's Constant (J/Hz)",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada constante de math and scientific constants se pone en el diagrama y vale lo que en LabVIEW",
+      "bloque": "plancks-constant",
+      "captura": "paletas/functions-numeric-math-constants.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.math-and-scientific-constants.elementary-charge",
+      "etiqueta": "Elementary Charge (C)",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada constante de math and scientific constants se pone en el diagrama y vale lo que en LabVIEW",
+      "bloque": "elementary-charge",
+      "captura": "paletas/functions-numeric-math-constants.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.math-and-scientific-constants.speed-of-light-in-vacuum",
+      "etiqueta": "Speed Of Light In Vacuum (m/sec)",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada constante de math and scientific constants se pone en el diagrama y vale lo que en LabVIEW",
+      "bloque": "speed-of-light-in-vacuum",
+      "captura": "paletas/functions-numeric-math-constants.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.math-and-scientific-constants.gravitational-constant",
+      "etiqueta": "Gravitational Constant (N m2/kg2)",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada constante de math and scientific constants se pone en el diagrama y vale lo que en LabVIEW",
+      "bloque": "gravitational-constant",
+      "captura": "paletas/functions-numeric-math-constants.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.math-and-scientific-constants.avogadro-constant",
+      "etiqueta": "Avogadro Constant (1/mol)",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada constante de math and scientific constants se pone en el diagrama y vale lo que en LabVIEW",
+      "bloque": "avogadro-constant",
+      "captura": "paletas/functions-numeric-math-constants.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.math-and-scientific-constants.rydberg-constant",
+      "etiqueta": "Rydberg Constant (1/m)",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada constante de math and scientific constants se pone en el diagrama y vale lo que en LabVIEW",
+      "bloque": "rydberg-constant",
+      "captura": "paletas/functions-numeric-math-constants.png"
+    },
+    {
+      "id": "palette.functions.programming.numeric.math-and-scientific-constants.molar-gas-constant",
+      "etiqueta": "Molar Gas Constant (J/(mol K))",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada constante de math and scientific constants se pone en el diagrama y vale lo que en LabVIEW",
+      "bloque": "molar-gas-constant",
+      "captura": "paletas/functions-numeric-math-constants.png"
     },
     {
       "id": "palette.functions.programming.numeric.range-limits-for-type",
@@ -2588,10 +3042,9 @@
     {
       "id": "context.numeric-constant",
       "etiqueta": "Numeric Constant",
-      "estado": "todo",
-      "labview": "El menú de clic derecho de una constante numérica. La captura lo corta tras Replace: lo que sigue no está declarado.",
-      "necesita": "menus-contextuales",
-      "captura": "block-diagram/numeric-menu-constante.png"
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-constante-completo.png"
     },
     {
       "id": "context.numeric-constant.visible-items",
@@ -2675,6 +3128,165 @@
       "labview": "Cambia la constante por otro objeto.",
       "necesita": "menus-contextuales",
       "captura": "block-diagram/numeric-menu-constante.png"
+    },
+    {
+      "id": "context.numeric-constant.data-operations",
+      "etiqueta": "Data Operations",
+      "estado": "todo",
+      "labview": "Cortar, copiar y pegar datos, y guardar el valor actual como el valor por defecto.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/numeric-menu-constante-representacion.png"
+    },
+    {
+      "id": "context.numeric-constant.advanced",
+      "etiqueta": "Advanced",
+      "estado": "todo",
+      "labview": "Opciones avanzadas del objeto.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/numeric-menu-constante-representacion.png"
+    },
+    {
+      "id": "context.numeric-constant.adapt-to-entered-data",
+      "etiqueta": "Adapt To Entered Data",
+      "estado": "todo",
+      "labview": "Marcada, la constante cambia de representación al escribirle un número que no cabe en la actual (una I32 que recibe 3,7 pasa a DBL).",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/numeric-menu-constante-representacion.png",
+      "separado": true
+    },
+    {
+      "id": "context.numeric-constant.representation",
+      "etiqueta": "Representation",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-constante-representacion.png"
+    },
+    {
+      "id": "context.numeric-constant.representation.ext",
+      "etiqueta": "EXT",
+      "estado": "todo",
+      "labview": "Precisión extendida, de 80 bits.",
+      "necesita": "tipos-numericos",
+      "captura": "block-diagram/numeric-menu-constante-representacion.png"
+    },
+    {
+      "id": "context.numeric-constant.representation.dbl",
+      "etiqueta": "DBL",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-constante-representacion.png"
+    },
+    {
+      "id": "context.numeric-constant.representation.sgl",
+      "etiqueta": "SGL",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-constante-representacion.png"
+    },
+    {
+      "id": "context.numeric-constant.representation.fxp",
+      "etiqueta": "FXP",
+      "estado": "todo",
+      "labview": "Punto fijo, con la palabra y la parte entera que se elijan.",
+      "necesita": "tipos-numericos",
+      "captura": "block-diagram/numeric-menu-constante-representacion.png"
+    },
+    {
+      "id": "context.numeric-constant.representation.i64",
+      "etiqueta": "I64",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-constante-representacion.png"
+    },
+    {
+      "id": "context.numeric-constant.representation.i32",
+      "etiqueta": "I32",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-constante-representacion.png"
+    },
+    {
+      "id": "context.numeric-constant.representation.i16",
+      "etiqueta": "I16",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-constante-representacion.png"
+    },
+    {
+      "id": "context.numeric-constant.representation.i8",
+      "etiqueta": "I8",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-constante-representacion.png"
+    },
+    {
+      "id": "context.numeric-constant.representation.u64",
+      "etiqueta": "U64",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-constante-representacion.png"
+    },
+    {
+      "id": "context.numeric-constant.representation.u32",
+      "etiqueta": "U32",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-constante-representacion.png"
+    },
+    {
+      "id": "context.numeric-constant.representation.u16",
+      "etiqueta": "U16",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-constante-representacion.png"
+    },
+    {
+      "id": "context.numeric-constant.representation.u8",
+      "etiqueta": "U8",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-constante-representacion.png"
+    },
+    {
+      "id": "context.numeric-constant.representation.cxt",
+      "etiqueta": "CXT",
+      "estado": "todo",
+      "labview": "Complejo de precisión extendida.",
+      "necesita": "tipos-numericos",
+      "captura": "block-diagram/numeric-menu-constante-representacion.png"
+    },
+    {
+      "id": "context.numeric-constant.representation.cdb",
+      "etiqueta": "CDB",
+      "estado": "todo",
+      "labview": "Complejo de doble precisión.",
+      "necesita": "tipos-numericos",
+      "captura": "block-diagram/numeric-menu-constante-representacion.png"
+    },
+    {
+      "id": "context.numeric-constant.representation.csg",
+      "etiqueta": "CSG",
+      "estado": "todo",
+      "labview": "Complejo de precisión simple.",
+      "necesita": "tipos-numericos",
+      "captura": "block-diagram/numeric-menu-constante-representacion.png"
+    },
+    {
+      "id": "context.numeric-constant.display-format",
+      "etiqueta": "Display Format...",
+      "estado": "todo",
+      "labview": "Cómo se escribe el número: cifras, notación, separador…",
+      "necesita": "propiedades",
+      "captura": "block-diagram/numeric-menu-constante-representacion.png"
+    },
+    {
+      "id": "context.numeric-constant.properties",
+      "etiqueta": "Properties",
+      "estado": "todo",
+      "labview": "Abre el diálogo de propiedades del objeto.",
+      "necesita": "propiedades",
+      "captura": "block-diagram/numeric-menu-constante-representacion.png",
+      "separado": true
     },
 
     {
@@ -2802,11 +3414,120 @@
     {
       "id": "context.numeric-control.representation",
       "etiqueta": "Representation",
-      "estado": "todo",
-      "labview": "Cambia la representación numérica: I32, DBL, U8…",
-      "necesita": "menus-contextuales",
-      "captura": "block-diagram/numeric-menu-control.png",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-control-representacion.png",
       "separado": true
+    },
+    {
+      "id": "context.numeric-control.representation.ext",
+      "etiqueta": "EXT",
+      "estado": "todo",
+      "labview": "Precisión extendida, de 80 bits.",
+      "necesita": "tipos-numericos",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
+    },
+    {
+      "id": "context.numeric-control.representation.dbl",
+      "etiqueta": "DBL",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
+    },
+    {
+      "id": "context.numeric-control.representation.sgl",
+      "etiqueta": "SGL",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
+    },
+    {
+      "id": "context.numeric-control.representation.fxp",
+      "etiqueta": "FXP",
+      "estado": "todo",
+      "labview": "Punto fijo, con la palabra y la parte entera que se elijan.",
+      "necesita": "tipos-numericos",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
+    },
+    {
+      "id": "context.numeric-control.representation.i64",
+      "etiqueta": "I64",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
+    },
+    {
+      "id": "context.numeric-control.representation.i32",
+      "etiqueta": "I32",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
+    },
+    {
+      "id": "context.numeric-control.representation.i16",
+      "etiqueta": "I16",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
+    },
+    {
+      "id": "context.numeric-control.representation.i8",
+      "etiqueta": "I8",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
+    },
+    {
+      "id": "context.numeric-control.representation.u64",
+      "etiqueta": "U64",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
+    },
+    {
+      "id": "context.numeric-control.representation.u32",
+      "etiqueta": "U32",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
+    },
+    {
+      "id": "context.numeric-control.representation.u16",
+      "etiqueta": "U16",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
+    },
+    {
+      "id": "context.numeric-control.representation.u8",
+      "etiqueta": "U8",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
+    },
+    {
+      "id": "context.numeric-control.representation.cxt",
+      "etiqueta": "CXT",
+      "estado": "todo",
+      "labview": "Complejo de precisión extendida.",
+      "necesita": "tipos-numericos",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
+    },
+    {
+      "id": "context.numeric-control.representation.cdb",
+      "etiqueta": "CDB",
+      "estado": "todo",
+      "labview": "Complejo de doble precisión.",
+      "necesita": "tipos-numericos",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
+    },
+    {
+      "id": "context.numeric-control.representation.csg",
+      "etiqueta": "CSG",
+      "estado": "todo",
+      "labview": "Complejo de precisión simple.",
+      "necesita": "tipos-numericos",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
     },
     {
       "id": "context.numeric-control.properties",
@@ -2951,10 +3672,120 @@
     {
       "id": "context.numeric-indicator.representation",
       "etiqueta": "Representation",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-control-representacion.png",
+      "separado": true
+    },
+    {
+      "id": "context.numeric-indicator.representation.ext",
+      "etiqueta": "EXT",
       "estado": "todo",
-      "labview": "Cambia la representación numérica: I32, DBL, U8…",
-      "necesita": "menus-contextuales",
-      "captura": "block-diagram/numeric-menu-indicador.png"
+      "labview": "Precisión extendida, de 80 bits.",
+      "necesita": "tipos-numericos",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
+    },
+    {
+      "id": "context.numeric-indicator.representation.dbl",
+      "etiqueta": "DBL",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
+    },
+    {
+      "id": "context.numeric-indicator.representation.sgl",
+      "etiqueta": "SGL",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
+    },
+    {
+      "id": "context.numeric-indicator.representation.fxp",
+      "etiqueta": "FXP",
+      "estado": "todo",
+      "labview": "Punto fijo, con la palabra y la parte entera que se elijan.",
+      "necesita": "tipos-numericos",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
+    },
+    {
+      "id": "context.numeric-indicator.representation.i64",
+      "etiqueta": "I64",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
+    },
+    {
+      "id": "context.numeric-indicator.representation.i32",
+      "etiqueta": "I32",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
+    },
+    {
+      "id": "context.numeric-indicator.representation.i16",
+      "etiqueta": "I16",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
+    },
+    {
+      "id": "context.numeric-indicator.representation.i8",
+      "etiqueta": "I8",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
+    },
+    {
+      "id": "context.numeric-indicator.representation.u64",
+      "etiqueta": "U64",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
+    },
+    {
+      "id": "context.numeric-indicator.representation.u32",
+      "etiqueta": "U32",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
+    },
+    {
+      "id": "context.numeric-indicator.representation.u16",
+      "etiqueta": "U16",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
+    },
+    {
+      "id": "context.numeric-indicator.representation.u8",
+      "etiqueta": "U8",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::representation cambia el tipo de una constante, un control y un indicador",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
+    },
+    {
+      "id": "context.numeric-indicator.representation.cxt",
+      "etiqueta": "CXT",
+      "estado": "todo",
+      "labview": "Complejo de precisión extendida.",
+      "necesita": "tipos-numericos",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
+    },
+    {
+      "id": "context.numeric-indicator.representation.cdb",
+      "etiqueta": "CDB",
+      "estado": "todo",
+      "labview": "Complejo de doble precisión.",
+      "necesita": "tipos-numericos",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
+    },
+    {
+      "id": "context.numeric-indicator.representation.csg",
+      "etiqueta": "CSG",
+      "estado": "todo",
+      "labview": "Complejo de precisión simple.",
+      "necesita": "tipos-numericos",
+      "captura": "block-diagram/numeric-menu-control-representacion.png"
     },
     {
       "id": "context.numeric-indicator.properties",

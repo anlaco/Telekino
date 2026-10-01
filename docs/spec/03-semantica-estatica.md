@@ -92,6 +92,27 @@ entero, saturando; entre enteros, extendiendo o truncando los bits.)*
 > la coma flotante al entero; luego, la representación con más bits; con los
 > mismos bits, la sin signo. Sin nada cableado, `N` es DBL.
 
+> **Regla 2g — representación de un terminal.** Una constante, un control o un
+> indicador numérico tiene la representación que se le pone (Representation):
+> es su tipo. Al cambiarla, su valor se lleva a la nueva: un entero se redondea
+> al más cercano y, en un empate, al par (3,7 → 4; 2,5 → 2), y se satura en su
+> rango; un SGL pierde la precisión que no cabe en 32 bits. Los cables se
+> conservan y los tipos se resuelven de nuevo. Comprobado en LabVIEW 2026 Q3 para
+> DBL → I32 y DBL → SGL; la saturación entre enteros, sin comprobar.
+
+> **Regla 2h — Expression Node.** Su salida tiene el tipo de su entrada. La
+> fórmula se calcula en DBL y el resultado vuelve a ese tipo redondeando al par
+> (con un I32: 3/2 → 2, 5/2 → 2, 5·2,7 → 14). La sintaxis es la del Formula
+> Node, la de C: `**` es la potencia (asociativa por la derecha y más fuerte que
+> el menos de delante: −x\*\*2 = −(x\*\*2)); `^` es el o exclusivo, más débil que
+> `+` y `−`, y con una entrada no entera el VI no compila (*Integer type
+> required*); `%`, `mod` y `rem` dan el resto truncado (−2,5 % 2 = −0,5). Las
+> funciones son las 39 de su ayuda contextual; `sinc(x)` es sin(x)/x, `int`
+> redondea al par, `intrz` trunca y `getexp`/`getman` parten en base 2.
+> Comprobado en LabVIEW 2026 Q3. Sin hacer: la coma como operador (`x*2,7` da 7
+> en LabVIEW), las comparaciones, los operadores lógicos y `sizeOfDim`, que
+> espera a los arrays.
+
 ### 3.3 Los tipos compuestos llevan su forma dentro
 
 Un tipo es **una cadena** si es escalar y **un objeto** si es compuesto:

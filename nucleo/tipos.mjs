@@ -35,6 +35,9 @@ export const esNumerico = (t) => (typeof t === "string" && t in NUMERICOS) || es
 
 export const esEntero = (t) => esNumerico(t) && NUMERICOS[representacion(t)].entero;
 
+/** La representación que nombra una abreviatura de LabVIEW, en minúsculas: `dbl` → `number`, `i32` → `i32`. */
+export const POR_ABREVIATURA = Object.fromEntries(Object.entries(NUMERICOS).map(([t, r]) => [r.abrev.toLowerCase(), t]));
+
 /**
  * El tipo común de dos numéricos, el que toma una función que espera sus
  * entradas del mismo tipo. Regla de NI («Numeric Conversion»): gana la
@@ -118,6 +121,43 @@ const RANGOS = {
   i8: [-128, 127], i16: [-32768, 32767], i32: [-2147483648, 2147483647], i64: [-(2 ** 63), 2 ** 63 - 1],
   u8: [0, 255], u16: [0, 65535], u32: [0, 4294967295], u64: [0, 2 ** 64 - 1],
 };
+
+/**
+ * Los límites de una representación, los que da Range Limits For Type: los de un
+ * entero, de 0 al último valor de un enum, y ±Inf para la coma flotante (un
+ * DBL da +Inf, comprobado en LabVIEW 2026 Q3; el mínimo y el SGL, por simetría).
+ * Los enteros van como BigInt: I64 y U64 no caben en un número.
+ */
+export function limites(t) {
+  if (esEnum(t)) return { min: 0n, max: BigInt(Math.max(0, t.enum.length - 1)) };
+  if (esEntero(t)) {
+    const [min, max] = { i8: [-128n, 127n], i16: [-32768n, 32767n], i32: [-(2n ** 31n), 2n ** 31n - 1n], i64: [-(2n ** 63n), 2n ** 63n - 1n], u8: [0n, 255n], u16: [0n, 65535n], u32: [0n, 2n ** 32n - 1n], u64: [0n, 2n ** 64n - 1n] }[t];
+    return { min, max };
+  }
+  return { min: -Infinity, max: Infinity };
+}
+
+/** Redondea al entero más cercano y, en un empate, al par: 2,5 → 2 y 3,5 → 4, como LabVIEW (comprobado en 2026 Q3). */
+const alPar = (x) => {
+  const r = Math.round(x);
+  return Math.abs(x % 1) === 0.5 && r % 2 !== 0 ? r - 1 : r;
+};
+
+/**
+ * El valor de una constante o de un control al cambiarle la representación: un
+ * entero se redondea al más cercano y se satura en su rango, un SGL pierde la
+ * precisión que no cabe en 32 bits. 3,7 pasa a 4 en una I32; 300 pasa a 255 en
+ * una U8 (la saturación entre enteros está sin comprobar en LabVIEW).
+ */
+export function convertirValor(valor, tipo) {
+  const v = Number(valor);
+  if (esEntero(tipo)) {
+    if (Number.isNaN(v)) return 0;
+    const [min, max] = RANGOS[representacion(tipo)];
+    return Math.min(max, Math.max(min, alPar(v))) || 0;
+  }
+  return tipo === "sgl" ? Math.fround(v) : v;
+}
 
 /**
  * Cómo enseña una constante su valor. La coma flotante, con seis cifras

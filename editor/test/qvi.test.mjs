@@ -37,6 +37,8 @@ function viCompleto() {
   g = Gr.fijarSitioEtiqueta(g, indicador, "panel", 12, -40);
   g = Gr.fijarSitioEtiqueta(g, indicador, "diagrama", 45, 3);
   g = Gr.alternarIcono(g, control);
+  // Representation: el control es U8 y el indicador, I16.
+  g = Gr.fijarRepresentacion(Gr.fijarRepresentacion(g, control, "u8"), indicador, "i16");
   // Constantes de los tres tipos y funciones de Numeric y Boolean.
   const i32 = poner("num-const", 40, 200, { value: 7, type: "i32" });
   const dbl = poner("const", 40, 260, { value: 2.5 });
@@ -70,6 +72,7 @@ test("un vi guardado cumple el esquema del qvi", () => {
   assert.ok(validar(vi), errores());
   // El programa y la presentación, separados.
   assert.deepEqual(vi["front-panel"].map((i) => [i.name, i.role]), [["control_1", "control"], ["indicator_1", "indicator"]]);
+  assert.deepEqual(vi["front-panel"].map((i) => i.type), ["u8", "i16"], "la representación del panel va en el fichero");
   assert.equal(vi.layout.panel.indicator_1.label.text, "Resultado\nen voltios");
   assert.deepEqual(vi.layout.wires["add_1.b"].bends, [150, 140, 190]);
   assert.equal(vi.layout.diagram.control_1["view-as-icon"], false);

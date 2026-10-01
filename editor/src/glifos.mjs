@@ -3,6 +3,8 @@
 // Se calca dónde está cada botón y qué hace, no su dibujo (DT-035 §1): los
 // iconos de LabVIEW son de NI. Cada glifo se dibuja en una rejilla de 16 × 16.
 
+import { CONSTANTES_MATEMATICAS } from "../../nucleo/constantes.mjs";
+
 const TINTA = "#141414";
 const f = (n) => Number(n.toFixed(2));
 
@@ -785,3 +787,122 @@ Object.assign(CAJAS, {
   "true-constant": [12, 13.5, 36, 34.5],
   "false-constant": [12, 13.5, 36, 34.5],
 });
+
+// ——— Representation ———
+//
+// Los iconos del submenú Representation: una caja de 32 × 32 con el rótulo de
+// la representación y, debajo, su palabra de bits. Medidas de
+// capturas-labview/block-diagram/numeric-menu-constante-representacion.png, a
+// escala 1:1; el dibujo es propio.
+
+const rotuloRep = (t) =>
+  `<text x="16" y="8.6" text-anchor="middle" dominant-baseline="central" font-family="'Courier New',Courier,monospace" font-size="10.5" font-weight="700" fill="#000">${t}</text>`;
+const cifraRep = (x, y, t, ancla = "middle") =>
+  `<text x="${x}" y="${y}" text-anchor="${ancla}" dominant-baseline="central" font-family="'Courier New',Courier,monospace" font-size="6.5" fill="#000">${t}</text>`;
+/** Una fila de puntos de x0 a x1, de dos en dos píxeles. */
+const puntosRep = (x0, x1, y) =>
+  Array.from({ length: Math.floor((x1 - x0) / 2) + 1 }, (_, i) => `<rect x="${x0 + i * 2}" y="${y}" width="1" height="1" fill="#000"/>`).join("");
+const cajaRep = (x0, y0, x1, y1) => `<rect x="${x0}" y="${y0}" width="${f(x1 - x0)}" height="${f(y1 - y0)}" fill="none" stroke="#000" stroke-width="1"/>`;
+const iconoRep = (rotulo, cuerpo) =>
+  svg(`<rect x="0.5" y="0.5" width="31" height="31" fill="#f0f0f0" stroke="#000" stroke-width="1"/>${rotuloRep(rotulo)}${cuerpo}`, "0 0 32 32");
+
+/** Un entero: el rango de bits arriba (`63` … `0`) y su palabra, entera o recortada, abajo. */
+const enteroRep = (rotulo, alto, ancho) => {
+  const x0 = 28 - ancho;
+  const sobra = ancho < 23 ? puntosRep(4, x0 - 1.5, 22) : "";
+  const cuerpo = ancho === 23 ? puntosRep(7, 26, 21) : puntosRep(x0 + 3, 25, 21);
+  return iconoRep(
+    rotulo,
+    cifraRep(ancho === 23 ? 6 : x0 - 0.5, 15.5, alto, ancho === 23 ? "middle" : "end") + cifraRep(27, 15.5, "0", "end") + sobra + cajaRep(x0 + 0.5, 18.5, 27.5, 24.5) + cuerpo,
+  );
+};
+
+export const REPRESENTACIONES = {
+  ext: iconoRep("EXT", cajaRep(4.5, 18.5, 27.5, 27.5) + puntosRep(8, 26, 21) + puntosRep(8, 26, 25)),
+  dbl: iconoRep("DBL", cajaRep(4.5, 18.5, 27.5, 24.5) + `<rect x="6" y="20" width="3" height="3" fill="#000"/>` + puntosRep(12, 26, 21)),
+  sgl: iconoRep("SGL", cajaRep(4.5, 18.5, 27.5, 22.5) + `<rect x="6" y="19.5" width="2" height="2" fill="#000"/>`),
+  fxp: iconoRep("FXP", cajaRep(3.5, 20.5, 13.5, 24.5) + cajaRep(16.5, 20.5, 28.5, 24.5) + `<rect x="14" y="23" width="2" height="2" fill="#000"/>` + puntosRep(6, 11, 22) + puntosRep(19, 26, 22)),
+  i64: enteroRep("I64", "63", 23),
+  i32: enteroRep("I32", "31", 23),
+  i16: enteroRep("I16", "15", 12),
+  i8: enteroRep("I8", "7", 6),
+  u64: enteroRep("U64", "63", 23),
+  u32: enteroRep("U32", "31", 23),
+  u16: enteroRep("U16", "15", 12),
+  u8: enteroRep("U8", "7", 6),
+  cxt: iconoRep("CXT", cajaRep(4.5, 16.5, 27.5, 27.5) + puntosRep(8, 26, 20) + puntosRep(8, 26, 24)),
+  cdb: iconoRep("CDB", cajaRep(4.5, 17.5, 27.5, 27.5) + puntosRep(8, 26, 20) + puntosRep(8, 26, 24)),
+  csg: iconoRep("CSG", cajaRep(4.5, 18.5, 27.5, 26.5) + `<line x1="4.5" y1="22.5" x2="27.5" y2="22.5" stroke="#000"/>`),
+};
+
+// ——— La subpaleta Conversion ———
+//
+// Cada conversión es la misma caja plana de Boolean To (0,1), con su rótulo.
+
+const CONVERSIONES = {
+  "to-double-precision-float": "DBL",
+  "to-single-precision-float": "SGL",
+  "to-quad-integer": "I64",
+  "to-long-integer": "I32",
+  "to-word-integer": "I16",
+  "to-byte-integer": "I8",
+  "to-unsigned-quad-integer": "U64",
+  "to-unsigned-long-integer": "U32",
+  "to-unsigned-word-integer": "U16",
+  "to-unsigned-byte-integer": "U8",
+};
+for (const [bloque, rotulo] of Object.entries(CONVERSIONES)) {
+  FUNCIONES[bloque] = conversionBooleana(rotulo);
+  CAJAS[bloque] = [4.5, 16, 44, 32.5];
+}
+
+// Las conversiones que Telekino aún no tiene o no tendrá: se ven en su sitio,
+// en gris, con un rótulo corto (el dibujo de NI no se copia).
+Object.assign(FUNCIONES, {
+  "to-extended-precision-float": conversionBooleana("EXT"),
+  "to-fixed-point": conversionBooleana("FXP"),
+  "to-extended-precision-complex": conversionBooleana("CXT"),
+  "to-double-precision-complex": conversionBooleana("CDB"),
+  "to-single-precision-complex": conversionBooleana("CSG"),
+  "coerce-to-type": conversionBooleana("→T"),
+  "to-time-stamp": conversionBooleana("→TS"),
+  "string-to-byte-array": conversionBooleana("s→[ ]"),
+  "byte-array-to-string": conversionBooleana("[ ]→s"),
+  "convert-unit": conversionBooleana("UNIT"),
+  "cast-unit-bases": conversionBooleana("[U]"),
+  "color-to-rgb": conversionBooleana("RGB"),
+  "rgb-to-color": conversionBooleana("→RGB"),
+  "enum-to-array-of-enums": conversionBooleana("E[ ]"),
+});
+
+// ——— La subpaleta Data Manipulation ———
+//
+// Cajas cuadradas con un rótulo corto: el dibujo de NI no se copia.
+
+const cajaDatos = (rotulo, tam = 9) => svg48(caja(8, 8, 40, 40, PRIM, 1.5, BORDE) + texto48(24, 24.4, rotulo, tam, TINTA, 700));
+Object.assign(FUNCIONES, {
+  "split-number": cajaDatos("hi|lo", 8.5),
+  "join-numbers": cajaDatos("hi.lo", 8.5),
+  "swap-bytes": cajaDatos("8↔8", 9.5),
+  "swap-words": cajaDatos("16↔16", 7.5),
+  rotate: cajaDatos("⟲", 17),
+  "logical-shift": cajaDatos("<<", 13),
+  "rotate-left-with-carry": cajaDatos("c⟲", 12),
+  "rotate-right-with-carry": cajaDatos("⟳c", 12),
+  "mantissa-and-exponent": cajaDatos("m·2ᵉ", 9),
+  "type-cast": cajaDatos("(T)", 11),
+  "flatten-to-string": cajaDatos("→abc", 8.5),
+  "unflatten-from-string": cajaDatos("abc→", 8.5),
+  "byte-array-checksum": cajaDatos("HASH", 8.5),
+});
+for (const b of ["split-number", "join-numbers", "swap-bytes", "swap-words", "rotate", "logical-shift", "rotate-left-with-carry", "rotate-right-with-carry", "mantissa-and-exponent"]) CAJAS[b] = [8, 8, 40, 40];
+
+// ——— Math & Scientific Constants ———
+//
+// Cajas naranjas con el símbolo de la constante, como las de la paleta.
+
+for (const [bloque, { simbolo }] of Object.entries(CONSTANTES_MATEMATICAS)) {
+  const mitad = simbolo.length <= 2 ? 11 : simbolo.length <= 4 ? 15 : 19;
+  FUNCIONES[bloque] = constante(24 - mitad, 14, 24 + mitad, 34, NARANJA, "#fff", simbolo, NARANJA, simbolo.length <= 2 ? 14 : 11);
+  CAJAS[bloque] = [24 - mitad - 1, 13, 24 + mitad + 1, 35];
+}

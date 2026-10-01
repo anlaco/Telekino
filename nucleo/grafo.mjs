@@ -11,7 +11,7 @@
 //
 // Módulo puro y sin mutaciones: cada operación devuelve un diagrama nuevo.
 
-import { DBL, comun, conversion, esArray, esEntero, esNumerico, nombre } from "./tipos.mjs";
+import { DBL, NUMERICOS, comun, convertirValor, conversion, esArray, esEntero, esNumerico, nombre } from "./tipos.mjs";
 
 /** El catálogo de bloques, `docs/schema/blocks.json`. */
 export function cargarCatalogo(datos) {
@@ -149,6 +149,23 @@ export const fijarUnion = (g, id, union) => ({ ...g, cables: g.cables.map((c) =>
 export const fijarValor = (g, id, value, type) =>
   cambiarNodo(g, id, (n) => ({ ...n, config: { ...n.config, value, ...(type !== undefined ? { type } : {}) } }));
 
+/**
+ * Representation: cambia el tipo numérico de una constante, un control o un
+ * indicador y lleva su valor a ese tipo. La constante DBL de la paleta es la
+ * numérica general con la representación puesta, así que al cambiarla pasa a
+ * serlo. Los cables se conservan: lo que ya no encaje, se romperá o llevará un
+ * punto de coerción al resolver los tipos.
+ */
+export const fijarRepresentacion = (g, id, tipo) =>
+  cambiarNodo(g, id, (n) => {
+    if (n.tipo === "const" && tipo === DBL) return n;
+    return {
+      ...n,
+      tipo: n.tipo === "const" ? "num-const" : n.tipo,
+      config: { ...n.config, type: tipo, value: convertirValor(n.config?.value ?? 0, tipo) },
+    };
+  });
+
 /** Cambia campos de la configuración de un nodo: el modo de Compound Arithmetic, sus entradas invertidas… */
 export const fijarConfig = (g, id, cambios) => cambiarNodo(g, id, (n) => ({ ...n, config: { ...n.config, ...cambios } }));
 
@@ -282,6 +299,12 @@ function sustituir(t, vars) {
       const v = vars[t.num] ?? DBL;
       return t.flotante && esEntero(v) ? DBL : v;
     }
+    // Las funciones que parten o juntan números: la mitad o el doble de bits, sin signo.
+    if ("mitad" in t || "doble" in t) {
+      const v = vars[t.mitad ?? t.doble];
+      if (!esNumerico(v)) return undefined;
+      return `u${Math.min(64, Math.max(8, NUMERICOS[v].bits * ("mitad" in t ? 0.5 : 2)))}`;
+    }
     if ("logico" in t) {
       // Sin nada cableado, booleano; con coma flotante, el entero de sus mismos bits.
       const v = vars[t.logico] ?? "boolean";
@@ -296,12 +319,27 @@ function sustituir(t, vars) {
   return t;
 }
 
+/**
+ * Lleva un tipo a lo que admite la variable que lo declara: `entero` (la coma
+ * flotante pasa al entero de sus mismos bits, como en los modos bit a bit),
+ * `min` y `max` (los bits, para Split Number y Join Numbers).
+ */
+function restringir(t, decl) {
+  if (!esNumerico(t)) return t;
+  if (decl.entero && !esEntero(t)) t = t === "sgl" ? "i32" : "i64";
+  const { bits, signo } = NUMERICOS[typeof t === "string" ? t : "u16"];
+  const con = (n) => `${signo ? "i" : "u"}${n}`;
+  if (decl.min && bits < decl.min) return con(decl.min);
+  if (decl.max && bits > decl.max) return con(decl.max);
+  return t;
+}
+
 /** Liga las variables de un tipo declarado con el tipo que le llega por el cable. */
 function ligar(declarado, llega, vars) {
   if (!declarado || typeof declarado !== "object" || llega === undefined) return;
   if ("num" in declarado) {
     if (!esNumerico(llega)) return;
-    vars[declarado.num] = vars[declarado.num] === undefined ? llega : comun(vars[declarado.num], llega);
+    vars[declarado.num] = restringir(vars[declarado.num] === undefined ? llega : comun(vars[declarado.num], llega), declarado);
   } else if ("logico" in declarado) {
     // Booleano o numérico: lo que llega primero decide; lo otro, después, rompe el cable.
     if (llega !== "boolean" && !esNumerico(llega)) return;
@@ -331,12 +369,20 @@ export function tipos(g, cat) {
     const b = cat.bloque(n.tipo);
     const { in: ins, out: outs } = cat.puertos(n);
     const vars = {};
-    if (b["type-from"] === "config" && n.config?.type) {
-      for (const p of outs) if (p.type?.var) vars[p.type.var] = n.config.type;
+    // El tipo de un nodo que lo toma de su configuración: el suyo o, si no lo
+    // tiene escrito, el que declara el catálogo (un control sin tocar es DBL).
+    const tipoConfig = b["type-from"] === "config" ? (n.config?.type ?? b.config?.default?.type) : undefined;
+    if (tipoConfig) {
+      for (const p of [...outs, ...ins]) if (p.type?.var) vars[p.type.var] = tipoConfig;
     }
     for (const p of ins) {
       const c = llegaA.get(`${n.id}.${p.name}`);
       if (c && !enCiclo.has(c.de.nodo)) ligar(p.type, salidas.get(`${c.de.nodo}.${c.de.puerto}`), vars);
+    }
+    // Sin nada cableado, una variable con `defecto` toma ese tipo (Split Number es U32).
+    for (const p of ins) {
+      const d = p.type;
+      if (d && typeof d === "object" && "num" in d && d.defecto && vars[d.num] === undefined) vars[d.num] = d.defecto;
     }
     // En los modos bit a bit (AND, OR, XOR de Compound Arithmetic) la operación
     // es entera: la coma flotante pasa al entero de sus mismos bits.

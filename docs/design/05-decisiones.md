@@ -479,8 +479,11 @@ Conversion») y es la que su público espera.
    entradas que la comparten. Con `"flotante": true`, un resultado entero pasa a
    DBL: es lo que hacen Divide, Square Root y Reciprocal con enteros. Sin nada
    cableado, la variable vale DBL, que es lo que enseña LabVIEW.
-5. **Fuera:** EXT (80 bits: WebAssembly no lo tiene), los complejos (CSG, CDB,
-   CXT) y el punto fijo (FXP). Sus subpaletas siguen siendo huecos.
+5. **Fuera, por ahora:** EXT (80 bits: WebAssembly no lo tiene), los complejos
+   (CSG, CDB, CXT) y el punto fijo (FXP). Sus subpaletas siguen siendo huecos.
+   *(2026-10-01: ya no se declaran `never` sino `todo` —pendientes—, a petición
+   de quien desarrolla; sigue sin decidirse cómo se representarían. Esa decisión,
+   que toca el compilador y el catálogo de tipos, está por tomar.)*
 
 ### Consecuencias
 

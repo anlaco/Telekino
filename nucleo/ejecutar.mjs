@@ -7,6 +7,7 @@
 // igual el worker del editor y la línea de órdenes, en Node.
 
 import { NUMERICOS, representacion } from "./tipos.mjs";
+import { FUNCIONES } from "./expresion.mjs";
 import { tipoWasm } from "./compilador.mjs";
 
 /** El valor de un control, en la forma que espera el módulo. */
@@ -27,6 +28,13 @@ function deWasm(v, tipo) {
   return NUMERICOS[r]?.entero ? v | 0 : v;
 }
 
+/** Las funciones del Expression Node que el compilador importa. */
+const funcionesMath = Object.fromEntries(
+  Object.entries(FUNCIONES)
+    .filter(([, f]) => f.js)
+    .map(([n, f]) => [`fn_${n}`, f.js]),
+);
+
 /**
  * Ejecuta el VI compilado. `valores` da el valor de cada control por su id de
  * nodo; devuelve el de cada indicador escrito, también por id.
@@ -43,7 +51,7 @@ export async function ejecutar(compilado, valores = {}) {
     panel[`leer_${vt}`] = leer;
     panel[`escribir_${vt}`] = escribir;
   }
-  const { instance } = await WebAssembly.instantiate(bytes, { panel, math: { random: Math.random, pow: Math.pow } });
+  const { instance } = await WebAssembly.instantiate(bytes, { panel, math: { random: Math.random, pow: Math.pow, ...funcionesMath } });
   instance.exports.run();
   return escritos;
 }

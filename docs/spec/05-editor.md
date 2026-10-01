@@ -221,7 +221,11 @@ Front Panel y Block Diagram son dos vistas del **mismo** VI, no dos documentos.
 > cualquiera de los dos lo borra del otro, con sus cables. Cada ventana tiene su
 > copia del grafo y se la manda a la otra por un `BroadcastChannel` cada vez que
 > queda quieta. Crear un control desde el diagrama (Create ▸ Control) sigue
-> siendo un hueco. La regla 40 espera a Representation.
+> siendo un hueco. La regla 40 está hecha a medias: Representation (2026-10-01,
+> menú de clic derecho de constantes, controles e indicadores numéricos) cambia
+> el tipo del terminal y vuelve a resolver los cables, pero entre numéricos un
+> cable nunca se rompe —gana un punto de coerción—, así que el aviso previo
+> espera a los tipos que no convierten.
 
 *(El acoplamiento entre los dos lienzos es del dominio, no deuda técnica: son una
 unidad 1:1. Lo que sí es deuda es cómo se implementaba —un modelo global mutado

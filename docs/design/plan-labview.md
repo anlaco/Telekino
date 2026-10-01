@@ -33,29 +33,28 @@ Cuando quien desarrolla diga «sigue»:
   todo el §3. Primero lo que hace falta para programar (tipos, funciones,
   estructuras); después lo que organiza programas (subVIs, proyectos, clases).
 
-## 2. Dónde estamos (2026-09-30)
+## 2. Dónde estamos (2026-10-01)
 
 **El circuito completo funciona:** se construye un VI, se guarda en `.qvi`, se
 abre igual y Run lo compila a WebAssembly y enseña el resultado en el panel.
-109 tests en verde.
+130 tests en verde.
 
 | Pieza | Estado |
 |-------|--------|
 | Ventanas del VI (Front Panel, Block Diagram) | Calcadas; menús: sólo File tiene contenido (Open, Save, Save As, Exit hechos). Barra: Run y Enter Text hechos |
-| Paleta Functions ▸ Programming | Numeric: 32 funciones puestas y cableables. Boolean: 16. Las demás categorías, huecos |
+| Paleta Functions ▸ Programming | Numeric: 32 funciones puestas y cableables, más Conversion (13), Data Manipulation (9) y Math & Scientific Constants (17). Boolean: 16. Las demás categorías, huecos |
 | Paleta Controls ▸ Modern | Numeric Control y Numeric Indicator hechos; 19 controles de Numeric y 11 carpetas, huecos |
 | Edición del diagrama | Colocar, mover, cablear (también en rama desde otro cable), codos, selección, borrar, deshacer, constantes editables, Compound Arithmetic completo, View As Icon, etiquetas |
 | Edición del panel | Colocar controles, etiquetas en los dos lienzos, valor escrito y con las flechas, borrar sincronizado con el diagrama |
-| Tipos | DBL, SGL, enteros de 8 a 64 bits con y sin signo, booleano, con coerción (DT-038) y el tipo lógico de Boolean. Sin cadenas, arrays ni clusters en el compilador |
+| Tipos | DBL, SGL, enteros de 8 a 64 bits con y sin signo, booleano, con coerción (DT-038) y el tipo lógico de Boolean; constantes, controles e indicadores cambian de representación con el menú Representation. Sin cadenas, arrays ni clusters en el compilador |
 | `.qvi` | Lectura y escritura con round-trip exacto (`nucleo/qvi.mjs`) |
-| Compilador | Numeric y Boolean sobre escalares, controles e indicadores numéricos (`nucleo/compilador.mjs`). `nucleo/cli.mjs run|wat|check` |
+| Compilador | Numeric (con Conversion, Data Manipulation, constantes, Enum, Ring, Range Limits y Expression Node) y Boolean sobre escalares, controles e indicadores numéricos (`nucleo/compilador.mjs`). `nucleo/cli.mjs run|wat|check` |
 
 **Bloques del catálogo que el compilador aún no emite:** cadenas (`str-*`,
 `concat`, `str-length`, `to-string`), arrays (`arr-*`, `build-array`,
 `index-array`, `array-size`, `array-subset`, `add/multiply-array-elements`,
 `and/or-array-elements`, `number-to-boolean-array`, `boolean-array-to-number`),
-clusters (`bundle`, `unbundle`, `cluster-*`), `enum-const`, `ring-const`,
-`range-limits-for-type`, `expression-node`, `bool-control`, `bool-indicator`,
+clusters (`bundle`, `unbundle`, `cluster-*`), `bool-control`, `bool-indicator`,
 comparaciones (`gt-op`, `lt-op`, `eq-op`), estructuras (`while-loop`,
 `for-loop`, `case-structure`), `subvi` y TCP.
 
@@ -78,23 +77,114 @@ como las estructuras— está terminado cuando:
 6. **Guardado:** lo nuevo entra en el `.qvi` y sale igual (round-trip).
 7. **Probado y escrito:** tests de todo lo anterior; reglas nuevas en `spec/`.
 
+## 3b. Prioridad: primero un lenguaje que programe (decidido 2026-10-01)
+
+Antes de pulir cada módulo, se busca un **lenguaje visual básico completo**: que
+con lo hecho se pueda escribir un programa de verdad —datos, decisiones y
+bucles— y ejecutarlo. Lo que sólo ahorra clics o completa menús se aplaza.
+
+Orden de trabajo, que sustituye al de los módulos mientras dure:
+
+1. **Lo básico de Numeric**: las subpaletas Conversion y Data Manipulation, las
+   constantes de Math & Scientific Constants, Enum, Ring, Range Limits y
+   Expression Node (M1).
+2. **Boolean de verdad**: controles e indicadores booleanos en el panel y sus
+   terminales en el diagrama, con la acción mecánica (M2).
+3. **Comparison** sobre números y booleanos (M5, sin cadenas todavía).
+4. **Estructuras**: While Loop y For Loop con shift registers, y Case
+   Structure (M4). Pide antes la decisión escrita de cómo se ejecuta mientras
+   corre (indicadores vivos y Abort); la propone Opus.
+5. **String y Array/Cluster** (M3 y M6), con la decisión técnica de WasmGC
+   delante (Opus).
+
+**Aplazado**, sin olvidarlo: Create ▸ Constant / Control / Indicator y Change to
+… (capturado a medias, ver M1), el conmutador *Adapt To Entered Data*, los
+menús de clic derecho del panel y los 19 controles que faltan de Numeric.
+
 ## 4. Los módulos, en orden
 
 ### M1 — Numeric, entero
 
-- [ ] Menú **Representation** de constantes, controles e indicadores: cambiar
+- [x] Menú **Representation** de constantes, controles e indicadores: cambiar
   entre I8…U64, SGL y DBL, con el color y la coerción que corresponden.
+  *(2026-10-01.)* La rejilla de 15 iconos, capturada en LabVIEW; EXT, FXP y los
+  complejos van en gris (DT-038 §5). El valor se redondea al par y se satura;
+  controles e indicadores llevan su representación al `.qvi` y al compilador.
+  Queda aparte: el menú de clic derecho del *panel* (último paso de M1), el
+  conmutador *Adapt To Entered Data* (hoy siempre activo) y comprobar en LabVIEW
+  la saturación entre enteros y cuántas cifras enseña una SGL (3,7 salió como
+  «3,700000047684»).
 - [ ] **Create ▸ Constant / Control / Indicator** sobre un terminal, y **Change
   to Control / Indicator / Constant**.
-- [ ] Subpaleta **Conversion** (To Byte Integer … To Double Precision Float, y
-  el resto que enseñe): capturar, catálogo, compilar.
-- [ ] Subpaleta **Data Manipulation** (Split Number, Join Numbers, Rotate,
-  Logical Shift, Swap Bytes…): capturar, catálogo, compilar.
-- [ ] Subpaleta **Math & Scientific Constants**: capturar y compilar.
-- [ ] **Enum** y **Ring**: el tipo enum (como U16 al convertir, DT-038), su
-  constante editable y su compilación.
-- [ ] **Range Limits For Type** y **Expression Node** (analizar la expresión y
-  compilarla).
+  *Capturado a medias (2026-10-01), sin implementar.* En una función (Add), el
+  clic derecho da el mismo menú en un terminal de entrada, en el cuerpo y en la
+  salida; no hay menú por terminal. Su submenú **Create** trae: Constant,
+  Control, Indicator, Channel Writer…, | All Controls and Indicators, All
+  Constants (`numeric-funcion-create.png`). **Create ▸ Control** sobre Add creó
+  un control DBL a la izquierda, cableado a la entrada `x`, con la etiqueta «x»
+  en edición (`numeric-funcion-create-control.png`). Repetido, creó otro control
+  etiquetado «x+y» —el nombre de la salida— y sin cablear: *no se sabe a qué
+  terminal apunta Create cuando el clic no es sobre un terminal*. Falta capturar
+  Constant e Indicator, All Controls and Indicators / All Constants, y Change to
+  Control / Indicator / Constant (qué pasa con el panel y con los cables).
+- [x] Subpaleta **Conversion** (To Byte Integer … To Double Precision Float, y
+  el resto que enseñe): capturar, catálogo, compilar. *(2026-10-01.)* La
+  subpaleta entera, 27 elementos en 4 columnas. Hechas las 10 conversiones
+  numéricas (terminales `number` → «32bit integer», «double precision float»…,
+  del Context Help) y las tres de Boolean que también viven ahí; EXT, FXP y los
+  complejos, `todo` como todo lo demás (antes `never`, DT-038 §5; reabierto el
+  2026-10-01 sin decidir cómo): Coerce To Type, To Time
+  Stamp, cadenas/bytes, unidades, colores y Enum to Array of Enums. Redondea al
+  par y satura al salir de float a entero; entre enteros se conservan los bits
+  bajos, **sin comprobar en LabVIEW**. Su menú de clic derecho trae filas que
+  la función normal no tiene (*Conversion Palette*, *Replace Conversion*;
+  `numeric-menu-conversion.png`): sin declarar.
+- [x] Subpaleta **Data Manipulation** (Split Number, Join Numbers, Rotate,
+  Logical Shift, Swap Bytes…): capturar, catálogo, compilar. *(2026-10-01.)* 13
+  elementos en 4 columnas; hechos 9: Mantissa & Exponent, Rotate Left/Right With
+  Carry, Logical Shift, Rotate, Split Number, Join Numbers, Swap Bytes y Swap
+  Words, con los terminales del Context Help. Pendientes (`todo`): Type Cast,
+  Flatten To String, Unflatten From String (esperan al tipo cadena, M3) y Byte
+  Array Checksum.vi. Los tipos del catálogo ganan `entero`, `min`/`max`,
+  `defecto`, `mitad` y `doble`. **Comprobado en LabVIEW:** el menú de clic
+  derecho del nodo (*Data Manipulation Palette* en vez de *Conversion Palette*),
+  y que un Split Number sin cablear es de enteros (azul) con U16 en sus salidas,
+  es decir, de U32. **De la ayuda de NI, sin comprobar en la VM:** Split Number
+  da enteros sin signo de la mitad de bits y admite 16, 32 y 64; Join Numbers
+  admite 8, 16 y 32; Mantissa & Exponent da mantisa y exponente con la
+  representación del número. **Sin comprobar:** el tipo por defecto de Rotate,
+  Logical Shift y Rotate With Carry sin cablear (puesto I32, y y I16), qué hace
+  Logical Shift con un y fuera del ancho (aquí, cero), y la mantisa de un
+  subnormal.
+- [x] Subpaleta **Math & Scientific Constants**: capturar y compilar.
+  *(2026-10-01.)* 17 constantes DBL en 4 columnas, con nombre, símbolo y valor de
+  su ayuda contextual (`nucleo/constantes.mjs`): π y sus derivados, e, los
+  logaritmos y las físicas (h, e, c, G, N_A, R∞, R). Se pintan en el diagrama
+  como cajas con su símbolo.
+- [~] **Enum** y **Ring**: el tipo enum (como U16 al convertir, DT-038), su
+  constante editable y su compilación. *(2026-10-01.)* Compilan: `enum-const`
+  y `ring-const` emiten su valor como U16, y el compilador admite el tipo enum.
+  **Falta** la edición: el diálogo *Edit Items…* y el desplegable para elegir
+  valor, que no están capturados (sin ellos, una constante enum o ring nueva no
+  tiene elementos). Se retoma con los controles de Ring & Enum.
+- [x] **Range Limits For Type** y **Expression Node** (analizar la expresión y
+  compilarla). *(2026-10-01.)* Range Limits da los límites del tipo cableado;
+  comprobado en LabVIEW que con un DBL el máximo es +Inf y el mínimo −Inf (un
+  enum da su último valor, según su ayuda; SGL, por simetría). Expression
+  Node: la expresión se escribe dentro del nodo (24 × 17 px con «x», medido en
+  LabVIEW), con doble clic; una sola variable, con el nombre que se quiera
+  (`nucleo/expresion.mjs`). **Comprobado en LabVIEW** (2026-10-01, regla 2h de
+  `spec/03`): la sintaxis es la de C, con `**` de potencia y `^` de o
+  exclusivo (sólo con enteros: con un DBL, *Integer type required*); `%`, `mod`
+  y `rem` truncan; las 39 funciones de su ayuda contextual, también las de dos
+  argumentos (max, min, mod, rem) y rand(); con un entero se calcula en DBL y se
+  redondea al par. Sus terminales se llaman `input` y `output`, y Create sobre
+  el nodo crea controles «Numeric N», no con el nombre de la variable. Su menú
+  de clic derecho, capturado y sin declarar: Visible Items, Help, Examples,
+  Description and Tip…, Add Breakpoint, Numeric Palette, Create, Replace, Remove
+  and Rewire, Properties. **Sin hacer:** la coma como operador,
+  comparaciones y lógicos (sin comprobar si LabVIEW los admite) y `sizeOfDim`,
+  que espera a los arrays.
 - [ ] **Controls ▸ Numeric**: los 19 controles que faltan (deslizadores, mandos,
   diales, medidores, depósito, termómetro, barras). Time Stamp espera al tipo
   timestamp: se declara pendiente con su motivo.
@@ -176,3 +266,12 @@ de errores, las sondas y el resaltado de ejecución.
 ## 5. Registro
 
 - 2026-09-30 — Plan escrito. Rebanada vertical cerrada: guardar, abrir y Run.
+- 2026-10-01 — M1, primer paso: Representation. Capturado el submenú (rejilla de
+  4 columnas a 48 px) y el menú completo de la constante; comprobado que 3,7 →
+  I32 da 4 y 2,5 → 2. Controles e indicadores pasan a tomar su tipo de la
+  configuración (`type-from: config`).
+- 2026-10-01 — Nueva prioridad (§3b): lenguaje básico que programe antes que los atajos de Create/Change.
+- 2026-10-01 — M1: subpaleta Conversion, capturada y compilada (10 conversiones numéricas).
+- 2026-10-01 — M1: subpaleta Data Manipulation, capturada y compilada (9 funciones).
+- 2026-10-01 — M1: Math & Scientific Constants, Range Limits For Type y Expression Node hechos; Enum y Ring compilan, sin su edición.
+- 2026-10-01 — M1: Expression Node comprobado en LabVIEW y corregido (`**` es la potencia, `^` el o exclusivo; 39 funciones). Range Limits con DBL: −Inf/+Inf. Cerrada la parte de M1 que pide el §3b; lo aplazado sigue sin marcar. Siguiente: M2, Boolean de verdad.

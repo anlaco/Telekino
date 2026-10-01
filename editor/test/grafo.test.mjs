@@ -5,9 +5,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { contexto, glifosPorBloque, terminales } from "../src/diagrama.mjs";
+import { CONSTANTES, contexto, glifosPorBloque, terminales } from "../src/diagrama.mjs";
+import { CONSTANTES_MATEMATICAS } from "../../nucleo/constantes.mjs";
 import * as G from "../src/glifos.mjs";
-import { borrar, conectar, crearNodo, ejecutable, nuevo, orden, tipos } from "../../nucleo/grafo.mjs";
+import { borrar, conectar, crearNodo, ejecutable, fijarConfig, nuevo, orden, tipos } from "../../nucleo/grafo.mjs";
 import { esHueco, ultimo } from "../src/inventario.mjs";
 import { CAT, INV } from "./comun.mjs";
 
@@ -31,7 +32,7 @@ const ent = (nodo, puerto) => ({ nodo, puerto, dir: "in" });
 // Regla 56: lo que la paleta da por hecho tiene su bloque en el catálogo, su
 // glifo, su caja y un terminal por cada puerto del catálogo.
 test("cada función de numeric se pone en el diagrama con sus terminales", () => {
-  const hechas = INV.hijos(NUMERIC).filter((e) => !esHueco(e));
+  const hechas = INV.hijos(NUMERIC).filter((e) => !esHueco(e) && e.bloque);
   assert.equal(hechas.length, 32);
   for (const e of hechas) {
     assert.ok(CAT.tiene(e.bloque), `${e.id}: su bloque ${e.bloque} no está en el catálogo`);
@@ -187,4 +188,101 @@ test("las funciones lógicas operan con booleanos o bit a bit con enteros", () =
   g = conectar(g, CAT, sal(ids[0]), ent(ids[1], "value-0")).g;
   g = { ...g, nodos: g.nodos.map((n) => (n.id === ids[1] ? { ...n, config: { ...n.config, mode: "and" } } : n)) };
   assert.equal(tipos(g, CAT).salidas.get(`${ids[1]}.result`), "boolean");
+});
+
+// La subpaleta Conversion, capturada en LabVIEW 2026 Q3 (paletas/functions-numeric-
+// conversion.png): una entrada `number` y una salida con el nombre de su tipo.
+test("cada función de conversion se pone en el diagrama con sus terminales", () => {
+  const CONVERSION = "palette.functions.programming.numeric.conversion";
+  const hechas = INV.hijos(CONVERSION).filter((e) => !esHueco(e));
+  assert.equal(hechas.length, 13);
+  for (const e of hechas) {
+    assert.ok(CAT.tiene(e.bloque), `${e.id}: su bloque ${e.bloque} no está en el catálogo`);
+    assert.ok(G.FUNCIONES[ultimo(e.id)] && G.CAJAS[ultimo(e.id)], `${e.id}: sin glifo o sin caja`);
+    const { g, ids } = con(e.bloque);
+    const ts = terminales(g.nodos.find((n) => n.id === ids[0]), CTX);
+    const { in: ins, out: outs } = CAT.puertos(g.nodos[0]);
+    assert.deepEqual(ts.map((t) => t.puerto), [...ins, ...outs].map((p) => p.name), e.id);
+    tipos(g, CAT);
+  }
+  // Una entrada sin cablear es DBL; la salida es la del nombre de la función.
+  const tipoSalida = (bloque) => {
+    const { g, ids } = con(bloque);
+    return tipos(g, CAT).salidas.get(`${ids[0]}.result`);
+  };
+  assert.deepEqual(
+    ["to-double-precision-float", "to-single-precision-float", "to-quad-integer", "to-long-integer", "to-word-integer", "to-byte-integer", "to-unsigned-quad-integer", "to-unsigned-long-integer", "to-unsigned-word-integer", "to-unsigned-byte-integer"].map(tipoSalida),
+    ["number", "sgl", "i64", "i32", "i16", "i8", "u64", "u32", "u16", "u8"],
+  );
+  assert.equal(CAT.puertos({ tipo: "to-long-integer" }).out[0].label, "32bit integer");
+});
+
+// La subpaleta Data Manipulation, capturada en LabVIEW 2026 Q3 (paletas/functions-
+// numeric-data-manipulation.png). Los tipos: Split Number da dos enteros sin
+// signo de la mitad de bits (U32 → U16 sin cablear, observado), Join Numbers
+// el doble, y el resto devuelve el tipo de lo que se le cablea.
+test("cada función de data manipulation se pone en el diagrama con sus terminales", () => {
+  const DATOS = "palette.functions.programming.numeric.data-manipulation";
+  const hechas = INV.hijos(DATOS).filter((e) => !esHueco(e));
+  assert.equal(hechas.length, 9);
+  for (const e of hechas) {
+    assert.ok(CAT.tiene(e.bloque), `${e.id}: su bloque ${e.bloque} no está en el catálogo`);
+    assert.ok(G.FUNCIONES[ultimo(e.id)] && G.CAJAS[ultimo(e.id)], `${e.id}: sin glifo o sin caja`);
+    const { g, ids } = con(e.bloque);
+    const ts = terminales(g.nodos.find((n) => n.id === ids[0]), CTX);
+    const { in: ins, out: outs } = CAT.puertos(g.nodos[0]);
+    assert.deepEqual(ts.map((t) => t.puerto), [...ins, ...outs].map((p) => p.name), e.id);
+    tipos(g, CAT);
+  }
+  const sin = (bloque) => {
+    const { g, ids } = con(bloque);
+    const t = tipos(g, CAT);
+    return Object.fromEntries(CAT.puertos(g.nodos[0]).out.map((p) => [p.name, t.salidas.get(`${ids[0]}.${p.name}`)]));
+  };
+  assert.deepEqual(sin("split-number"), { hi: "u16", lo: "u16" });
+  assert.deepEqual(sin("join-numbers"), { result: "u32" });
+  assert.deepEqual(sin("swap-bytes"), { result: "u32" });
+  assert.deepEqual(sin("rotate"), { result: "i32" });
+  assert.deepEqual(sin("rotate-left-with-carry"), { "carry-out": "boolean", "value-out": "i32" });
+  assert.deepEqual(sin("mantissa-and-exponent"), { mantissa: "number", exponent: "number" });
+
+  // Con algo cableado: el tipo sigue al cable, con el ancho que admite cada función.
+  const con1 = (bloque, tipo, puerto) => {
+    let { g, ids } = con("num-const", bloque);
+    g = fijarConfig(g, ids[0], { type: tipo });
+    g = conectar(g, CAT, sal(ids[0]), ent(ids[1], puerto)).g;
+    const t = tipos(g, CAT);
+    return CAT.puertos(g.nodos[1]).out.map((p) => t.salidas.get(`${ids[1]}.${p.name}`));
+  };
+  assert.deepEqual(con1("split-number", "i64", "x"), ["u32", "u32"]);
+  assert.deepEqual(con1("split-number", "u8", "x"), ["u8", "u8"], "un byte sube a 16 bits antes de partirse");
+  assert.deepEqual(con1("split-number", "number", "x"), ["u32", "u32"], "un DBL pasa al entero de 64 bits");
+  assert.deepEqual(con1("join-numbers", "u8", "hi"), ["u16"]);
+  assert.deepEqual(con1("join-numbers", "i64", "hi"), ["u64"], "como mucho 32 bits por mitad");
+  assert.deepEqual(con1("rotate", "u8", "x"), ["u8"]);
+});
+
+// Math & Scientific Constants, capturada en LabVIEW 2026 Q3 (paletas/functions-
+// numeric-math-constants.png): 17 constantes DBL, con los valores de su ayuda.
+test("cada constante de math and scientific constants se pone en el diagrama y vale lo que en LabVIEW", () => {
+  const RAIZ = "palette.functions.programming.numeric.math-and-scientific-constants";
+  const hechas = INV.hijos(RAIZ).filter((e) => !esHueco(e));
+  assert.equal(hechas.length, 17);
+  for (const e of hechas) {
+    assert.ok(CAT.tiene(e.bloque), `${e.id}: su bloque no está en el catálogo`);
+    assert.ok(G.FUNCIONES[ultimo(e.id)] && G.CAJAS[ultimo(e.id)], `${e.id}: sin glifo o sin caja`);
+    const { g, ids } = con(e.bloque);
+    assert.equal(tipos(g, CAT).salidas.get(`${ids[0]}.result`), "number", "todas son DBL");
+    assert.ok(CONSTANTES[e.bloque], `${e.id}: no se pinta como constante`);
+    assert.ok(CONSTANTES_MATEMATICAS[e.bloque].valor > 0);
+  }
+  // Los valores que enseña la ayuda contextual.
+  const v = (n) => CONSTANTES_MATEMATICAS[n].valor;
+  assert.equal(v("pi"), 3.141592653589793);
+  assert.equal(v("natural-logarithm-base"), 2.718281828459045);
+  assert.equal(v("speed-of-light-in-vacuum"), 299792458);
+  assert.equal(v("plancks-constant"), 6.62607015e-34);
+  assert.equal(v("rydberg-constant"), 10973731.56816);
+  assert.equal(v("molar-gas-constant"), 8.314462618);
+  assert.equal(v("natural-logarithm-of-10"), 2.302585092994046);
 });

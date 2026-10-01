@@ -98,7 +98,7 @@ test("una carpeta con contenido abre su subpaleta al lado", () => {
 
 test("una carpeta de una subpaleta sin contenido explica lo que falta", () => {
   const abierta = clic(conPaleta(), INV, "palette.functions.programming.numeric", AQUI);
-  const id = "palette.functions.programming.numeric.conversion";
+  const id = "palette.functions.programming.numeric.scaling";
   const e = clic(abierta, INV, id, AQUI, 1);
   assert.equal(e.abierta.id, id);
   assert.equal(e.paleta.cascada.length, 1, "la subpaleta sigue abierta");

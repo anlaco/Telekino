@@ -359,7 +359,7 @@ addEventListener("mousedown", (ev) => {
   // no el evento dblclick, que se pierde si el primer clic repinta.
   if (ev.detail >= 2 && sobreDiagrama.tipo === "etiqueta") return cambiarDiagrama(ED.editarEtiqueta(dia, sobreDiagrama.id));
   const id = ev.detail >= 2 && nodoDe(sobreDiagrama);
-  if (id && D.CONSTANTES[dia.g.nodos.find((n) => n.id === id)?.tipo]?.editable) return cambiarDiagrama(ED.editar(dia, ctx, id));
+  if (id && (D.CONSTANTES[dia.g.nodos.find((n) => n.id === id)?.tipo]?.editable || dia.g.nodos.find((n) => n.id === id)?.tipo === "expression-node")) return cambiarDiagrama(ED.editar(dia, ctx, id));
   cambiarDiagrama(ED.pulsar(dia, ctx, sobreDiagrama, punto(ev), ev.shiftKey));
 });
 

@@ -143,3 +143,205 @@ test("lo que no se puede compilar se explica", () => {
   const cadena = vi([["s", "str-const"], ["l", "str-length"], ["r", "indicator"]], [["s.result", "l.a"], ["l.result", "r.value"]]);
   assert.match(compilar(cadena.g, CAT).errores[0].motivo, /tipo que el compilador aún no sabe emitir/);
 });
+
+test("un control y un indicador con otra representación pasan su valor tal cual", async () => {
+  let g = Gr.nuevo();
+  const par = (tipoControl, tipoIndicador) => {
+    let r = Gr.crearEnPanel(g, CAT, "control", 0, 0, "Numeric");
+    const c = r.id;
+    r = Gr.crearEnPanel(r.g, CAT, "indicator", 0, 0, "Numeric");
+    g = Gr.fijarRepresentacion(Gr.fijarRepresentacion(r.g, c, tipoControl), r.id, tipoIndicador);
+    g = Gr.conectar(g, CAT, { nodo: c, puerto: "result", dir: "out" }, { nodo: r.id, puerto: "value", dir: "in" }).g;
+    return [c, r.id];
+  };
+  const [c1, i1] = par("u8", "i32");
+  const [c2, i2] = par("u32", "u32");
+  const [c3, i3] = par("i8", "sgl");
+  const compilado = compilar(g, CAT);
+  assert.ok(!compilado.errores, JSON.stringify(compilado.errores));
+  assert.ok(WebAssembly.validate(compilado.bytes));
+  const escritos = await ejecutar(compilado, { [c1]: 200, [c2]: 4000000000, [c3]: -5 });
+  assert.deepEqual([escritos[i1], escritos[i2], escritos[i3]], [200, 4000000000, -5]);
+});
+
+// «To Long Integer»: «rounds all floating-point … to the nearest integer», que
+// es el redondeo al par (LabVIEW 2026 Q3, 2,5 → 2); satura al salir de rango.
+test("las conversiones de numeric redondean y cambian de tipo", async () => {
+  const caso = async (bloque, valor, tipoControl = "number") => {
+    let g = Gr.nuevo();
+    let r = Gr.crearEnPanel(g, CAT, "control", 0, 0, "Numeric");
+    const c = r.id;
+    g = Gr.fijarRepresentacion(r.g, c, tipoControl);
+    r = Gr.crearNodo(g, CAT, bloque, 0, 0);
+    const f = r.id;
+    r = Gr.crearEnPanel(r.g, CAT, "indicator", 0, 0, "Numeric");
+    g = Gr.fijarRepresentacion(r.g, r.id, { "to-long-integer": "i32", "to-byte-integer": "i8", "to-unsigned-byte-integer": "u8", "to-single-precision-float": "sgl", "to-double-precision-float": "number" }[bloque]);
+    g = Gr.conectar(g, CAT, { nodo: c, puerto: "result", dir: "out" }, { nodo: f, puerto: "number", dir: "in" }).g;
+    g = Gr.conectar(g, CAT, { nodo: f, puerto: "result", dir: "out" }, { nodo: r.id, puerto: "value", dir: "in" }).g;
+    const compilado = compilar(g, CAT);
+    assert.ok(!compilado.errores, JSON.stringify(compilado.errores));
+    assert.ok(WebAssembly.validate(compilado.bytes));
+    return (await ejecutar(compilado, { [c]: valor }))[r.id];
+  };
+  assert.equal(await caso("to-long-integer", 3.7), 4);
+  assert.equal(await caso("to-long-integer", 2.5), 2, "al par");
+  assert.equal(await caso("to-long-integer", -3.5), -4);
+  assert.equal(await caso("to-byte-integer", 300.2), 127, "satura");
+  assert.equal(await caso("to-unsigned-byte-integer", -5.5), 0);
+  assert.equal(await caso("to-single-precision-float", 3.7), Math.fround(3.7));
+  assert.equal(await caso("to-double-precision-float", 42, "i32"), 42);
+  assert.equal(await caso("to-long-integer", 1e12), 2147483647);
+});
+
+// La subpaleta Data Manipulation (nombres y terminales de la ayuda de LabVIEW
+// 2026 Q3; el ancho de los resultados, de la ayuda de NI: Split Number da
+// enteros sin signo de la mitad de bits). Cada caso se ejecuta de verdad.
+const K = (valor, type) => ["num-const", { value: valor, type }];
+async function bits(nodos, cables, tipos) {
+  const todos = [...nodos, ...Object.keys(tipos).map((n) => [n, "indicator", { type: tipos[n] }])];
+  return correr(vi(todos.map(([n, b, c]) => [n, b, c]), cables));
+}
+
+test("split number parte un entero en sus dos mitades sin signo", async () => {
+  const caso = async (valor, tipo, salida) =>
+    bits([["x", "num-const", { value: valor, type: tipo }], ["s", "split-number"]], [["x.result", "s.x"], ["s.hi", "h.value"], ["s.lo", "l.value"]], { h: salida, l: salida });
+  assert.deepEqual(await caso(0xabcd1234, "u32", "u16"), { h: 0xabcd, l: 0x1234 });
+  assert.deepEqual(await caso(-2, "i16", "u8"), { h: 255, l: 254 });
+  assert.deepEqual(await caso(4294967298, "u64", "u32"), { h: 1, l: 2 });
+  assert.deepEqual(await caso(-1, "i32", "u16"), { h: 65535, l: 65535 }, "un entero con signo también se parte sin signo");
+});
+
+test("join numbers junta dos enteros en uno sin signo del doble de bits", async () => {
+  const caso = async (hi, lo, tipo, salida) =>
+    bits([["h", ...K(hi, tipo)], ["l", ...K(lo, tipo)], ["j", "join-numbers"]], [["h.result", "j.hi"], ["l.result", "j.lo"], ["j.result", "r.value"]], { r: salida });
+  assert.deepEqual(await caso(0xab, 0xcd, "u8", "u16"), { r: 0xabcd });
+  assert.deepEqual(await caso(0x1234, 0x5678, "u16", "u32"), { r: 0x12345678 });
+  assert.deepEqual(await caso(0xdeadbeef | 0, 0xcafebabe | 0, "i32", "u64"), { r: Number(0xdeadbeefcafebaben) });
+});
+
+test("swap bytes y swap words cambian el orden dentro de cada palabra", async () => {
+  const caso = async (bloque, valor, tipo) =>
+    bits([["x", ...K(valor, tipo)], ["s", bloque]], [["x.result", "s.data"], ["s.result", "r.value"]], { r: tipo });
+  assert.deepEqual(await caso("swap-bytes", 0x1234, "u16"), { r: 0x3412 });
+  assert.deepEqual(await caso("swap-bytes", 0x12345678, "u32"), { r: 0x34127856 }, "cada palabra de 16 bits por separado");
+  assert.deepEqual(await caso("swap-bytes", 0x12, "u8"), { r: 0x12 });
+  assert.deepEqual(await caso("swap-bytes", -32767, "i16"), { r: 0x0180 });
+  assert.deepEqual(await caso("swap-words", 0x12345678, "u32"), { r: 0x56781234 });
+  assert.deepEqual(await caso("swap-words", 0x1234, "u16"), { r: 0x1234 });
+});
+
+test("rotate y logical shift mueven los bits del ancho del tipo", async () => {
+  const caso = async (bloque, valor, tipo, y) =>
+    (await bits([["x", ...K(valor, tipo)], ["y", ...K(y, "i16")], ["s", bloque]], [["x.result", "s.x"], ["y.result", "s.y"], ["s.result", "r.value"]], { r: tipo })).r;
+  assert.equal(await caso("rotate", 0b10010001, "u8", 1), 0b00100011);
+  assert.equal(await caso("rotate", 0b10010001, "u8", -1), 0b11001000);
+  assert.equal(await caso("rotate", 0x8001, "u16", 4), 0x0018);
+  assert.equal(await caso("rotate", 1, "i32", 31), -2147483648);
+  assert.equal(await caso("rotate", 1, "u64", 3), 8);
+  assert.equal(await caso("logical-shift", 0x81, "u8", 1), 0x02, "desborda por la izquierda");
+  assert.equal(await caso("logical-shift", 0x81, "u8", -1), 0x40, "con ceros por la izquierda");
+  assert.equal(await caso("logical-shift", 0x81, "u8", 8), 0, "un desplazamiento del ancho da cero");
+  assert.equal(await caso("logical-shift", 0x81, "u8", -9), 0);
+  assert.equal(await caso("logical-shift", -8, "i32", -1), 2147483644, "lógico, no aritmético");
+  assert.equal(await caso("logical-shift", -1, "i8", -4), 15);
+  assert.equal(await caso("logical-shift", 3, "u64", 40), 3298534883328);
+});
+
+test("rotate with carry saca el bit que sale y mete el acarreo", async () => {
+  const caso = async (bloque, valor, tipo, acarreo) =>
+    bits(
+      [["x", ...K(valor, tipo)], ["c", "bool-const", { value: acarreo }], ["s", bloque], ["b", "boolean-to-0-1"]],
+      [["x.result", "s.value"], ["c.result", "s.carry"], ["s.carry-out", "b.boolean"], ["b.result", "k.value"], ["s.value-out", "r.value"]],
+      { k: "i16", r: tipo },
+    );
+  assert.deepEqual(await caso("rotate-left-with-carry", 0x81, "u8", true), { k: 1, r: 0x03 });
+  assert.deepEqual(await caso("rotate-left-with-carry", 0x41, "u8", false), { k: 0, r: 0x82 });
+  assert.deepEqual(await caso("rotate-right-with-carry", 0x81, "u8", true), { k: 1, r: 0xc0 });
+  assert.deepEqual(await caso("rotate-right-with-carry", -2, "i16", false), { k: 0, r: 32767 });
+  assert.deepEqual(await caso("rotate-left-with-carry", -1, "i32", false), { k: 1, r: -2 });
+});
+
+test("mantissa and exponent cumple número = mantisa por dos elevado al exponente", async () => {
+  const caso = async (valor) =>
+    bits([["x", "const", { value: valor }], ["m", "mantissa-and-exponent"]], [["x.result", "m.number"], ["m.mantissa", "a.value"], ["m.exponent", "b.value"]], { a: "number", b: "number" });
+  assert.deepEqual(await caso(10), { a: 1.25, b: 3 });
+  assert.deepEqual(await caso(-8), { a: -1, b: 3 });
+  assert.deepEqual(await caso(0.1), { a: 1.6, b: -4 });
+  assert.deepEqual(await caso(0), { a: 0, b: 0 });
+});
+
+test("las constantes matemáticas se emiten con su valor", async () => {
+  const nombres = Object.keys((await import("../../nucleo/constantes.mjs")).CONSTANTES_MATEMATICAS);
+  const nodos = nombres.map((n) => [n, n]);
+  const ind = nombres.map((n) => [`i_${n}`, "indicator"]);
+  const r = await correr(vi([...nodos, ...ind], nombres.map((n) => [`${n}.result`, `i_${n}.value`])));
+  const { CONSTANTES_MATEMATICAS: K } = await import("../../nucleo/constantes.mjs");
+  for (const n of nombres) assert.equal(r[`i_${n}`], K[n].valor, n);
+});
+
+// Range Limits For Type, comprobado en LabVIEW 2026 Q3: con un DBL cableado, el
+// máximo es +Inf; con un enum, su último valor (ayuda contextual).
+test("range limits for type da los límites del tipo cableado", async () => {
+  const caso = async (tipo, salida = tipo) =>
+    bits([["x", "num-const", { value: 0, type: tipo }], ["r", "range-limits-for-type"]], [["x.result", "r.type"], ["r.maximum", "a.value"], ["r.minimum", "b.value"]], { a: salida, b: salida });
+  assert.deepEqual(await caso("i8"), { a: 127, b: -128 });
+  assert.deepEqual(await caso("u16"), { a: 65535, b: 0 });
+  assert.deepEqual(await caso("i32"), { a: 2147483647, b: -2147483648 });
+  assert.deepEqual(await caso("u32"), { a: 4294967295, b: 0 });
+  assert.deepEqual(await caso("i64"), { a: 2 ** 63, b: -(2 ** 63) }, "I64 pierde precisión al llegar como número de JavaScript");
+  assert.deepEqual(await caso("u64"), { a: 2 ** 64, b: 0 });
+  assert.deepEqual(await caso("number"), { a: Infinity, b: -Infinity });
+});
+
+test("las constantes enum y ring se emiten con su valor", async () => {
+  const r = await bits(
+    [["e", "enum-const", { type: { enum: ["a", "b", "c"] }, value: 2 }], ["r", "ring-const", { value: 5, items: ["x", "y"] }]],
+    [["e.result", "ie.value"], ["r.result", "ir.value"]],
+    { ie: "u16", ir: "u16" },
+  );
+  assert.deepEqual(r, { ie: 2, ir: 5 });
+  // Range Limits con un enum: de 0 a su último valor.
+  const l = await bits([["e", "enum-const", { type: { enum: ["a", "b", "c"] }, value: 0 }], ["rl", "range-limits-for-type"]], [["e.result", "rl.type"], ["rl.maximum", "a.value"], ["rl.minimum", "b.value"]], { a: "u16", b: "u16" });
+  assert.deepEqual(l, { a: 2, b: 0 });
+});
+
+test("un expression node calcula su fórmula", async () => {
+  const caso = async (expresion, valor, tipo = "number") =>
+    (await bits([["x", "num-const", { value: valor, type: tipo }], ["f", "expression-node", { expression: expresion }]], [["x.result", "f.x"], ["f.result", "r.value"]], { r: tipo })).r;
+  // Los resultados, medidos en LabVIEW 2026 Q3 (capturas-labview/expresion/).
+  assert.equal(await caso("x*2+1", 3), 7);
+  assert.equal(await caso("x**3", 2), 8, "la potencia es **");
+  assert.equal(await caso("-x**2", 2), -4, "el menos de delante pesa menos que la potencia");
+  assert.equal(await caso("x**3**2", 2), 512, "la potencia es asociativa por la derecha");
+  assert.equal(await caso("(x+1)*(x-1)", 5), 24);
+  assert.equal(await caso("sqrt(x)+pi", 4), 2 + Math.PI);
+  assert.equal(await caso("abs(x)", -2.5), 2.5);
+  assert.ok(Math.abs((await caso("sin(x)**2+cos(x)**2", 1.234)) - 1) < 1e-12);
+  assert.ok(Math.abs((await caso("sin(x)+sign(x)", 2)) - 1.9093) < 1e-4);
+  assert.ok(Math.abs((await caso("sinc(x)", -2.5)) - 0.239389) < 1e-6, "sinc(x) = sin(x)/x");
+  assert.equal(await caso("ln(exp(x))", 2), 2);
+  assert.equal(await caso("log(1000)", 0), 3);
+  assert.equal(await caso("max(x,5)", 2), 5);
+  assert.equal(await caso("x%2", -2.5), -0.5, "% trunca, como fmod");
+  assert.equal(await caso("mod(x,3)", -2.5), -2.5);
+  assert.equal(await caso("rem(x,1.5)", -2.5), -1);
+  assert.equal(await caso("int(x)", -2.5), -2, "int redondea al par");
+  assert.equal(await caso("intrz(x)", -2.5), -2);
+  assert.equal(await caso("getexp(x)", -2.5), 1);
+  assert.equal(await caso("getman(x)", -2.5), -1.25);
+  assert.ok((await caso("rand()+x", 0)) < 1);
+  assert.equal(await caso("a*a", 6), 36, "la variable puede llamarse como se quiera");
+  // Con un entero se calcula en DBL y se redondea al par al volver al tipo.
+  assert.equal(await caso("x/2", 3, "i32"), 2);
+  assert.equal(await caso("x/2", 5, "i32"), 2);
+  assert.equal(await caso("x*2.7", 5, "i32"), 14);
+  assert.equal(await caso("sqrt(x)", 5, "i32"), 2);
+  assert.equal(await caso("x%3", 5, "i32"), 2);
+  assert.equal(await caso("x^1", 5, "i32"), 4, "^ es el o exclusivo");
+  // Con un DBL, ^ no compila: LabVIEW dice «Integer type required».
+  const xor = vi([["k", "const", { value: 1 }], ["f", "expression-node", { expression: "x^3" }]], [["k.result", "f.x"]]);
+  assert.match(compilar(xor.g, CAT).errores[0].motivo, /Integer type required/);
+  // Una expresión que no vale es un error de compilación, con su motivo.
+  const malo = vi([["k", "const", { value: 1 }], ["f", "expression-node", { expression: "x+y" }]], [["k.result", "f.x"]]);
+  assert.match(compilar(malo.g, CAT).errores[0].motivo, /sólo cabe una variable/);
+});

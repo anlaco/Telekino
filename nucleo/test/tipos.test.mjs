@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { COLORES, aspecto, comun, conversion, nombre } from "../tipos.mjs";
+import { COLORES, POR_ABREVIATURA, aspecto, comun, conversion, convertirValor, nombre } from "../tipos.mjs";
 
 // «Numeric Conversion», en la ayuda de NI: gana la representación con más
 // bits; con los mismos, la sin signo. La coma flotante gana al entero.
@@ -51,4 +51,30 @@ test("una constante enseña su valor como LabVIEW y lee lo que se escribe", asyn
   assert.deepEqual(leerNumero("32", "number"), { valor: 32, tipo: "number" }, "un entero no cambia una DBL");
   assert.deepEqual(leerNumero("300", "u8"), { valor: 255, tipo: "u8" }, "se satura");
   assert.equal(leerNumero("abc", "i32"), null);
+});
+
+// Representation, comprobado en LabVIEW 2026 Q3 con una constante DBL: 3,7 pasa a
+// 4 y 2,5 pasa a 2 al cambiarla a I32 (capturas-labview/block-diagram/
+// numeric-representacion-*). La saturación entre enteros no se ha comprobado.
+test("convertir un valor a otra representación redondea al par y satura", () => {
+  assert.equal(convertirValor(3.7, "i32"), 4);
+  assert.equal(convertirValor(2.5, "i32"), 2, "en un empate, al par");
+  assert.equal(convertirValor(3.5, "i32"), 4);
+  assert.equal(convertirValor(-2.5, "i32"), -2);
+  assert.equal(convertirValor(-3.5, "i32"), -4);
+  assert.equal(convertirValor(300, "u8"), 255, "satura por arriba");
+  assert.equal(convertirValor(-5, "u8"), 0, "y por abajo");
+  assert.equal(convertirValor(-200, "i8"), -128);
+  assert.equal(convertirValor(NaN, "i16"), 0);
+  assert.equal(convertirValor(Infinity, "i32"), 2147483647);
+  assert.equal(convertirValor(3.7, "number"), 3.7);
+  assert.equal(convertirValor(3.7, "sgl"), Math.fround(3.7), "un SGL pierde lo que no cabe en 32 bits");
+  assert.ok(Object.is(convertirValor(-0.2, "i32"), 0), "sin cero negativo");
+});
+
+test("cada abreviatura de Representation nombra su tipo", () => {
+  assert.equal(POR_ABREVIATURA.dbl, "number");
+  assert.equal(POR_ABREVIATURA.sgl, "sgl");
+  assert.equal(POR_ABREVIATURA.u16, "u16");
+  assert.equal(POR_ABREVIATURA.ext, undefined, "EXT, FXP y los complejos aún no son tipos (DT-038 §5)");
 });

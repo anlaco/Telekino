@@ -22,7 +22,7 @@
 
 import * as Et from "./etiquetas.mjs";
 import * as Gr from "../../nucleo/grafo.mjs";
-import { formatear, leerNumero } from "../../nucleo/tipos.mjs";
+import { convertirValor, formatear, leerNumero } from "../../nucleo/tipos.mjs";
 
 export const inicial = (g = Gr.nuevo()) => ({ g, seleccion: [], accion: null, edicion: null });
 
@@ -84,7 +84,8 @@ const INCREMENTADOR = `<div class="incrementador"><svg viewBox="0 0 16 25" aria-
  * El valor de un control o indicador, como lo enseña su casilla: el que le dejó
  * el último Run, si lo hay, o el suyo por defecto.
  */
-const textoValor = (n, ctx, valores) => formatear(valores?.[n.id] ?? n.config?.value ?? 0, "number", ctx.separador);
+const tipoDe = (n) => n.config?.type ?? "number";
+const textoValor = (n, ctx, valores) => formatear(valores?.[n.id] ?? n.config?.value ?? 0, tipoDe(n), ctx.separador);
 
 function objeto(n, ctx, elegido, edicion, valores) {
   const k = caja(n);
@@ -262,7 +263,7 @@ export function editarValor(p, ctx, id, todo) {
 /** Una flecha del incrementador: el valor sube o baja 1. */
 function pasoValor(g, id, paso) {
   const n = g.nodos.find((m) => m.id === id);
-  return Gr.fijarValor(g, id, (n.config?.value ?? 0) + paso);
+  return Gr.fijarValor(g, id, convertirValor((n.config?.value ?? 0) + paso, tipoDe(n)));
 }
 
 /**
@@ -276,8 +277,10 @@ export function confirmar(p) {
   if (!e.valor) return { ...p, g: Gr.fijarEtiqueta(p.g, e.nodo, e.texto), edicion: null };
   const leido = leerNumero(e.texto, "number");
   if (!leido) return { ...p, edicion: null };
+  // El tipo de un control no cambia al escribirle: el valor se lleva a su representación.
+  const n = p.g.nodos.find((m) => m.id === e.nodo);
   const { [e.nodo]: _, ...valores } = p.valores ?? {};
-  return { ...p, g: Gr.fijarValor(p.g, e.nodo, leido.valor), valores, edicion: null };
+  return { ...p, g: Gr.fijarValor(p.g, e.nodo, convertirValor(leido.valor, tipoDe(n))), valores, edicion: null };
 }
 
 // ——— Teclado ———

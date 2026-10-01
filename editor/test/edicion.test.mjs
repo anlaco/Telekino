@@ -7,6 +7,7 @@ import { test } from "node:test";
 
 import { MEDIDAS_COMPUESTO, caja, contenido, contexto, extremos, glifosPorBloque, ruta, terminales } from "../src/diagrama.mjs";
 import * as ED from "../src/edicion.mjs";
+import * as Gr from "../../nucleo/grafo.mjs";
 import { tipos } from "../../nucleo/grafo.mjs";
 import * as H from "../src/historial.mjs";
 import { CAT, INV } from "./comun.mjs";
@@ -394,3 +395,54 @@ test("un cable que acaba en otro cable sale de él como una rama", () => {
 function D_contenido(d) {
   return contenido(d, CTX, tipos(d.g, CAT));
 }
+
+// numeric-menu-constante-representacion.png y numeric-menu-control-
+// representacion.png: la rejilla de Representation cambia el tipo del objeto.
+test("representation cambia el tipo de una constante, un control y un indicador", () => {
+  let d = poner(poner(ED.inicial(), "const", { x: 0, y: 0 }), "control", { x: 100, y: 0 });
+  d = poner(d, "indicator", { x: 200, y: 0 });
+  const [c, k, i] = ids(d);
+  const cambiar = (d, id, raiz, abrev) => ED.orden(ED.abrirMenu(d, raiz, id, 0, 0), `${raiz}.representation.${abrev}`, CTX);
+
+  // Una constante DBL con 3,7 pasa a I32 y el valor se lleva a su tipo.
+  d = { ...d, g: Gr.fijarValor(d.g, c, 3.7) };
+  d = cambiar(d, c, "context.numeric-constant", "i32");
+  const k0 = d.g.nodos.find((n) => n.id === c);
+  assert.deepEqual([k0.tipo, k0.config.type, k0.config.value], ["num-const", "i32", 4], "la DBL de la paleta pasa a la numérica general");
+  assert.ok(ED.marcados(ED.abrirMenu(d, "context.numeric-constant", c, 0, 0)).has("context.numeric-constant.representation.i32"));
+  d = cambiar(d, c, "context.numeric-constant", "dbl");
+  assert.equal(d.g.nodos.find((n) => n.id === c).config.type, "number");
+
+  // Un control y un indicador cambian el tipo del terminal y del cable.
+  d = cambiar(d, k, "context.numeric-control", "u8");
+  d = cambiar(d, i, "context.numeric-indicator", "i16");
+  d = { ...d, g: Gr.conectar(d.g, CAT, { nodo: k, puerto: "result", dir: "out" }, { nodo: i, puerto: "value", dir: "in" }).g };
+  const t = tipos(d.g, CAT);
+  assert.equal(t.salidas.get(`${k}.result`), "u8");
+  assert.equal(t.entradas.get(`${i}.value`), "i16");
+  assert.equal(t.cables.values().next().value.coercion, true, "U8 a I16 lleva punto de coerción");
+  assert.match(D_contenido(d), />U8</);
+  assert.ok(ED.marcados(ED.abrirMenu(d, "context.numeric-control", k, 0, 0)).has("context.numeric-control.representation.u8"));
+  assert.ok(!ED.marcados(ED.abrirMenu(d, "context.numeric-control", k, 0, 0)).has("context.numeric-control.representation.dbl"));
+
+  // Lo que LabVIEW tiene y Telekino no (EXT, FXP y los complejos) no actúa.
+  const antes = d.g;
+  d = ED.orden(ED.abrirMenu(d, "context.numeric-control", k, 0, 0), "context.numeric-control.representation.csg", CTX);
+  assert.equal(d.g, antes);
+});
+
+// Expression Node: la expresión se escribe dentro del propio nodo, que se ensancha
+// con el texto (block-diagram/numeric-expression-node.png).
+test("el texto de un expression node se edita en su sitio y el nodo se ensancha", () => {
+  let d = poner(ED.inicial(), "expression-node", { x: 100, y: 100 });
+  const [id] = ids(d);
+  const ancho0 = caja(d.g.nodos[0], CTX).ancho;
+  assert.ok(Math.abs(ancho0 - 24) < 2, `con «x» mide 24 px en LabVIEW; aquí ${ancho0}`);
+  d = ED.editar(d, CTX, id);
+  assert.deepEqual(d.edicion, { nodo: id, texto: "x", todo: true });
+  for (const t of "x*2+sqrt(x)") d = ED.teclear(d, t);
+  assert.ok(caja(d.g.nodos[0], CTX, d.edicion).ancho > ancho0 + 30, "crece mientras se escribe");
+  d = ED.confirmar(d, CTX);
+  assert.equal(d.g.nodos[0].config.expression, "x*2+sqrt(x)");
+  assert.match(D_contenido(d), /class="texto-expresion"><span>x\*2\+sqrt\(x\)<\/span>/);
+});

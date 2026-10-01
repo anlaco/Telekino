@@ -12,7 +12,9 @@
 // como error, con el nodo; no se emite nada a medias.
 
 import { ejecutable, orden, tipos } from "./grafo.mjs";
-import { NUMERICOS, esEntero, esEnum, esNumerico, representacion } from "./tipos.mjs";
+import { CONSTANTES_MATEMATICAS } from "./constantes.mjs";
+import { FUNCIONES, analizar } from "./expresion.mjs";
+import { NUMERICOS, esEntero, esNumerico, limites, representacion } from "./tipos.mjs";
 import { codificar } from "./wasm.mjs";
 
 /** El tipo de WebAssembly con que se representa un tipo de Telekino. */
@@ -36,6 +38,10 @@ const IMPORTACIONES = [
   ...VT.map((vt) => ({ modulo: "panel", nombre: `escribir_${vt}`, params: ["i32", vt], results: [] })),
   { modulo: "math", nombre: "random", params: [], results: ["f64"] },
   { modulo: "math", nombre: "pow", params: ["f64", "f64"], results: ["f64"] },
+  // Las funciones del Expression Node que WebAssembly no trae, con su número de argumentos.
+  ...Object.entries(FUNCIONES)
+    .filter(([, f]) => f.js)
+    .map(([nombre, f]) => ({ modulo: "math", nombre: `fn_${nombre}`, params: Array(f.args).fill("f64"), results: ["f64"] })),
 ];
 const idImport = (nombre) => IMPORTACIONES.findIndex((i) => i.nombre === nombre);
 
@@ -45,7 +51,7 @@ const ins = (op, arg) => (arg === undefined ? { op } : { op, arg });
 function constante(t, v) {
   const vt = tipoWasm(t);
   if (vt === "f64" || vt === "f32") return [ins(`${vt}.const`, Number(v))];
-  if (vt === "i64") return [ins("i64.const", BigInt(Math.trunc(Number(v))))];
+  if (vt === "i64") return [ins("i64.const", typeof v === "bigint" ? BigInt.asIntN(64, v) : BigInt(Math.trunc(Number(v))))];
   return [ins("i32.const", Number(v) | 0)];
 }
 
@@ -90,6 +96,187 @@ export function convertir(desde, hacia) {
   return [...r, ...estrechar(hacia)];
 }
 
+
+// ——— Data Manipulation: operaciones sobre los bits de un entero ———
+//
+// Un entero de menos de 32 bits vive en un i32 con su signo (o ceros) extendido;
+// los de 64, en un i64. Cada operación trabaja con los bits del ancho del tipo y
+// vuelve a dejar el resultado en esa forma (`estrechar`).
+
+/** Una constante entera del tipo de valor `vt` («i32» o «i64»). */
+const kte = (vt, n) => ins(`${vt}.const`, vt === "i64" ? BigInt(n) : Number(n));
+/** Los `bits` bajos a uno (sólo para anchos de menos de 32 bits). */
+const mascara = (bits) => (1n << BigInt(bits)) - 1n;
+
+/** Swap Bytes: los dos bytes de cada palabra de 16 bits. */
+function intercambiarBytes(e) {
+  const t = e.tIn(0);
+  const [w, vt] = [bits(t), tipoWasm(t)];
+  if (w === 8) return e.entrada(0);
+  const m = w === 16 ? 0xff : w === 32 ? 0x00ff00ff : 0x00ff00ff00ff00ffn;
+  const x = e.temporal(vt);
+  return [
+    ...e.entrada(0), ins("local.tee", x), kte(vt, m), ins(`${vt}.and`), kte(vt, 8), ins(`${vt}.shl`),
+    ins("local.get", x), kte(vt, 8), ins(`${vt}.shr_u`), kte(vt, m), ins(`${vt}.and`), ins(`${vt}.or`),
+    ...estrechar(t),
+  ];
+}
+
+/** Swap Words: las dos palabras de 16 bits de cada entero largo. */
+function intercambiarPalabras(e) {
+  const t = e.tIn(0);
+  const [w, vt] = [bits(t), tipoWasm(t)];
+  if (w <= 16) return e.entrada(0);
+  if (w === 32) return [...e.entrada(0), kte("i32", 16), ins("i32.rotl")];
+  const x = e.temporal("i64");
+  const m = 0x0000ffff0000ffffn;
+  return [
+    ...e.entrada(0), ins("local.tee", x), kte(vt, m), ins("i64.and"), kte(vt, 16), ins("i64.shl"),
+    ins("local.get", x), kte(vt, 16), ins("i64.shr_u"), kte(vt, m), ins("i64.and"), ins("i64.or"),
+  ];
+}
+
+/** El desplazamiento `y`, ya como i32. */
+const desplazamiento = (e) => [...e.entrada(1), ...convertir(e.tIn(1), "i32")];
+
+/** Rotate: x rotado a la izquierda y bits; con y negativo, a la derecha. */
+function rotar(e) {
+  const t = e.tIn(0);
+  const w = bits(t);
+  if (w === 32) return [...e.entrada(0), ...desplazamiento(e), ins("i32.rotl")];
+  if (w === 64) return [...e.entrada(0), ...desplazamiento(e), ins("i64.extend_i32_s"), ins("i64.rotl")];
+  const [v, n] = [e.temporal("i32"), e.temporal("i32")];
+  const m = Number(mascara(w));
+  return [
+    ...e.entrada(0), kte("i32", m), ins("i32.and"), ins("local.set", v),
+    ...desplazamiento(e), kte("i32", w - 1), ins("i32.and"), ins("local.set", n),
+    ins("local.get", v), ins("local.get", n), ins("i32.shl"),
+    ins("local.get", v), kte("i32", w), ins("local.get", n), ins("i32.sub"), ins("i32.shr_u"),
+    ins("i32.or"), kte("i32", m), ins("i32.and"), ...estrechar(t),
+  ];
+}
+
+/** Logical Shift: x << y, con ceros; a la derecha si y es negativo; cero si y se sale del ancho. */
+function desplazar(e) {
+  const t = e.tIn(0);
+  const [w, vt] = [bits(t), tipoWasm(t)];
+  const [v, y] = [e.temporal(vt), e.temporal("i32")];
+  const ext = vt === "i64" ? [ins("i64.extend_i32_s")] : [];
+  const enteroMascara = w < 32 ? [kte("i32", Number(mascara(w))), ins("i32.and")] : [];
+  return [
+    ...e.entrada(0), ...enteroMascara, ins("local.set", v),
+    ...desplazamiento(e), ins("local.set", y),
+    // Dentro de rango: -(w-1) <= y <= w-1  ⇔  (y + w-1) <u 2w-1.
+    ins("local.get", v), ins("local.get", y), ...ext, ins(`${vt}.shl`),
+    ins("local.get", v), kte("i32", 0), ins("local.get", y), ins("i32.sub"), ...ext, ins(`${vt}.shr_u`),
+    ins("local.get", y), kte("i32", -1), ins("i32.gt_s"), ins("select"),
+    kte(vt, 0),
+    ins("local.get", y), kte("i32", w - 1), ins("i32.add"), kte("i32", 2 * w - 1), ins("i32.lt_u"), ins("select"),
+    ...estrechar(t),
+  ];
+}
+
+/** Rotate Left / Right With Carry: sale [acarreo, valor]. */
+const rotarConAcarreo = (haciaLaIzquierda) => (e) => {
+  const t = e.tIn(1);
+  const [w, vt] = [bits(t), tipoWasm(t)];
+  const [x, c] = [e.temporal(vt), e.temporal("i32")];
+  const aVt = vt === "i64" ? [ins("i64.extend_i32_u")] : [];
+  const aI32 = vt === "i64" ? [ins("i32.wrap_i64")] : [];
+  const entra = [...e.entrada(1), ...(haciaLaIzquierda || w >= 32 ? [] : [kte("i32", Number(mascara(w))), ins("i32.and")]), ins("local.set", x), ...e.entrada(0), ins("local.set", c)];
+  if (haciaLaIzquierda) {
+    return [
+      ...entra,
+      ins("local.get", x), kte(vt, w - 1), ins(`${vt}.shr_u`), ...aI32, kte("i32", 1), ins("i32.and"),
+      ins("local.get", x), kte(vt, 1), ins(`${vt}.shl`), ins("local.get", c), ...aVt, ins(`${vt}.or`), ...estrechar(t),
+    ];
+  }
+  return [
+    ...entra,
+    ins("local.get", x), kte(vt, 1), ins(`${vt}.and`), ...aI32,
+    ins("local.get", x), kte(vt, 1), ins(`${vt}.shr_u`), ins("local.get", c), ...aVt, kte(vt, w - 1), ins(`${vt}.shl`), ins(`${vt}.or`), ...estrechar(t),
+  ];
+};
+
+/** Split Number: [hi, lo], cada uno sin signo y de la mitad de bits. */
+function partirNumero(e) {
+  const t = e.tIn(0);
+  const [w, vt] = [bits(t), tipoWasm(t)];
+  const x = e.temporal(vt);
+  const mitad = w / 2;
+  if (w === 64) return [...e.entrada(0), ins("local.set", x), ins("local.get", x), kte("i64", 32), ins("i64.shr_u"), ins("i32.wrap_i64"), ins("local.get", x), ins("i32.wrap_i64")];
+  const m = Number(mascara(mitad));
+  return [
+    ...e.entrada(0), ins("local.set", x),
+    ins("local.get", x), kte("i32", mitad), ins("i32.shr_u"), kte("i32", m), ins("i32.and"),
+    ins("local.get", x), kte("i32", m), ins("i32.and"),
+  ];
+}
+
+/** Join Numbers: (hi.lo), sin signo y del doble de bits. */
+function juntarNumeros(e) {
+  const t = e.tIn(0);
+  const w = bits(t);
+  if (w === 32) return [...e.entrada(0), ins("i64.extend_i32_u"), kte("i64", 32), ins("i64.shl"), ...e.entrada(1), ins("i64.extend_i32_u"), ins("i64.or")];
+  const m = Number(mascara(w));
+  return [
+    ...e.entrada(0), kte("i32", m), ins("i32.and"), kte("i32", w), ins("i32.shl"),
+    ...e.entrada(1), kte("i32", m), ins("i32.and"), ins("i32.or"),
+  ];
+}
+
+/** Mantissa & Exponent: número = mantisa * 2^exponente, con 1 <= |mantisa| < 2; 0 da (0, 0). */
+function mantisaYExponente(e) {
+  const t = e.tOut(0);
+  const f32 = tipoWasm(t) === "f32";
+  const [vt, ft] = f32 ? ["i32", "f32"] : ["i64", "f64"];
+  const [desp, anchoExp, sesgo] = f32 ? [23, 0xff, 127] : [52, 0x7ff, 1023];
+  const [x, ex] = [e.temporal(vt), e.temporal(vt)];
+  const aVt = f32 ? [ins("i32.reinterpret_f32")] : [ins("i64.reinterpret_f64")];
+  const deVt = f32 ? [ins("f32.reinterpret_i32")] : [ins("f64.reinterpret_i64")];
+  const cero = [ins(`${ft}.const`, 0)];
+  const exponente = [ins("local.get", x), kte(vt, desp), ins(`${vt}.shr_u`), kte(vt, anchoExp), ins(`${vt}.and`), ins("local.set", ex)];
+  const esCero = [ins("local.get", ex), ins(`${vt}.eqz`)];
+  const exp0 = [ins("local.get", ex), kte(vt, sesgo), ins(`${vt}.sub`), ins(f32 ? "f32.convert_i32_s" : "f64.convert_i64_s")];
+  // La mantisa: los bits del número con el exponente puesto a 0 (el sesgo).
+  const limpia = [ins("local.get", x), kte(vt, f32 ? ~(0xff << 23) : ~(0x7ffn << 52n)), ins(`${vt}.and`), kte(vt, f32 ? sesgo << 23 : BigInt(sesgo) << 52n), ins(`${vt}.or`), ...deVt];
+  // `select` devuelve el primero si la condición es verdadera: con exponente 0, el cero.
+  return [
+    ...e.entrada(0), ...aVt, ins("local.set", x), ...exponente,
+    ...cero, ...limpia, ...esCero, ins("select"),
+    ...cero, ...exp0, ...esCero, ins("select"),
+  ];
+}
+
+
+/**
+ * Expression Node: la fórmula se calcula en DBL y el resultado vuelve al tipo
+ * del terminal, redondeado al par (comprobado en LabVIEW: con un I32, 3/2 da 2,
+ * 5/2 da 2 y 5*2.7 da 14). `^` es el o exclusivo y sólo vale con enteros.
+ */
+function expresion(e) {
+  const r = analizar(e.nodo.config?.expression ?? "x");
+  if (r.error) throw new Error(`la expresión «${e.nodo.config?.expression}» no vale: ${r.error}`);
+  if (r.xor && !esEntero(e.tIn(0))) throw new Error("el o exclusivo «^» necesita un entero (Integer type required); la potencia es «**»");
+  const x = e.temporal("f64");
+  const aEntero = [ins("f64.nearest"), ins("i64.trunc_sat_f64_s")];
+  const emitirAst = (a) => {
+    if ("n" in a) return [ins("f64.const", a.n)];
+    if ("var" in a) return [ins("local.get", x)];
+    if ("neg" in a) return [...emitirAst(a.a), ins("f64.neg")];
+    if ("fn" in a) {
+      const f = FUNCIONES[a.fn];
+      return [...a.args.flatMap(emitirAst), f.wasm ? ins(f.wasm) : ins("call", idImport(`fn_${a.fn}`))];
+    }
+    const [ia, ib] = [emitirAst(a.a), emitirAst(a.b)];
+    if (a.op === "**") return [...ia, ...ib, ins("call", idImport("pow"))];
+    if (a.op === "%") return [...ia, ...ib, ins("call", idImport("fn_mod"))];
+    if (a.op === "^") return [...ia, ...aEntero, ...ib, ...aEntero, ins("i64.xor"), ins("f64.convert_i64_s")];
+    return [...ia, ...ib, ins({ "+": "f64.add", "-": "f64.sub", "*": "f64.mul", "/": "f64.div" }[a.op])];
+  };
+  return [...e.entrada(0), ...convertir(e.tIn(0), "number"), ins("local.set", x), ...emitirAst(r.ast), ...convertir("number", e.tOut(0))];
+}
+
 /**
  * Lo que emite cada bloque. Recibe `e`: `e.entrada(i)` deja en la pila la
  * entrada i ya en el tipo de su terminal, `e.tIn(i)` y `e.tOut(j)` son esos
@@ -100,9 +287,17 @@ const BLOQUES = {
   const: (e) => constante(e.tOut(0), e.nodo.config?.value ?? 0),
   "num-const": (e) => constante(e.tOut(0), e.nodo.config?.value ?? 0),
   "bool-const": (e) => [ins("i32.const", e.nodo.config?.value ? 1 : 0)],
+  "enum-const": (e) => constante(e.tOut(0), e.nodo.config?.value ?? 0),
+  "ring-const": (e) => constante(e.tOut(0), e.nodo.config?.value ?? 0),
+  // Range Limits For Type: sólo importa el tipo cableado, no su valor.
+  "range-limits-for-type": (e) => {
+    const { min, max } = limites(e.tIn(0));
+    return [...constante(e.tOut(0), max), ...constante(e.tOut(1), min)];
+  },
   "positive-infinity": () => [ins("f64.const", Infinity)],
   "negative-infinity": () => [ins("f64.const", -Infinity)],
   "machine-epsilon": () => [ins("f64.const", Number.EPSILON)],
+  ...Object.fromEntries(Object.entries(CONSTANTES_MATEMATICAS).map(([n, k]) => [n, () => [ins("f64.const", k.valor)]])),
   "not-a-number": () => [ins("f64.const", NaN)],
   "random-number": () => [ins("call", idImport("random"))],
   control: (e) => [ins("i32.const", e.indice), ins("call", idImport(`leer_${tipoWasm(e.tOut(0))}`))],
@@ -197,6 +392,23 @@ const BLOQUES = {
   "not-op": (e) => [...e.entrada(0), ...negar(e.tOut(0))],
   "implies-op": (e) => [...e.entrada(0), ...negar(e.tIn(0)), ...e.entrada(1), ins(`${tipoWasm(e.tOut(0))}.or`), ...estrechar(e.tOut(0))],
   "boolean-to-0-1": (e) => e.entrada(0),
+  "expression-node": expresion,
+  "split-number": partirNumero,
+  "join-numbers": juntarNumeros,
+  "swap-bytes": intercambiarBytes,
+  "swap-words": intercambiarPalabras,
+  rotate: rotar,
+  "logical-shift": desplazar,
+  "rotate-left-with-carry": rotarConAcarreo(true),
+  "rotate-right-with-carry": rotarConAcarreo(false),
+  "mantissa-and-exponent": mantisaYExponente,
+  // La subpaleta Conversion: el número llega en su tipo y sale en el de la función.
+  ...Object.fromEntries(
+    ["to-double-precision-float", "to-single-precision-float", "to-quad-integer", "to-long-integer", "to-word-integer", "to-byte-integer", "to-unsigned-quad-integer", "to-unsigned-long-integer", "to-unsigned-word-integer", "to-unsigned-byte-integer"].map((n) => [
+      n,
+      (e) => [...e.entrada(0), ...convertir(e.tIn(0), e.tOut(0))],
+    ]),
+  ),
 };
 
 function aritmetica(e, op) {
@@ -251,7 +463,7 @@ function compuesto(e) {
 }
 
 /** Los tipos que el compilador sabe llevar hoy por un cable: numéricos y booleanos. */
-const escalar = (t) => t === "boolean" || (esNumerico(t) && !esEnum(t));
+const escalar = (t) => t === "boolean" || esNumerico(t);
 
 /**
  * Compila un VI. Devuelve `{ bytes, modulo, controles, indicadores }`, con los
@@ -314,7 +526,12 @@ export function compilar(g, cat) {
     }
     const e = { nodo: n, cat, tIn, tOut, entrada, temporal: nuevoLocal, indice: controles.length };
     if (n.tipo === "control") controles.push({ nodo: id, name: n.name, tipo: tOut(0) });
-    cuerpo.push(...emitir(e));
+    try {
+      cuerpo.push(...emitir(e));
+    } catch (fallo) {
+      errores.push({ nodo: id, motivo: fallo.message });
+      continue;
+    }
     const locs = salidas.map((p, j) => {
       const l = nuevoLocal(tipoWasm(tOut(j)));
       valor.set(`${id}.${p.name}`, l);

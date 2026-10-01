@@ -26,7 +26,7 @@
 import { CONSTANTES, MEDIDAS_COMPUESTO, caja, cajaEtiqueta, codosPorDefecto, dentroDe, extremos, moverTramo, rama, terminales } from "./diagrama.mjs";
 import * as Et from "./etiquetas.mjs";
 import * as Gr from "../../nucleo/grafo.mjs";
-import { esEntero, leerNumero } from "../../nucleo/tipos.mjs";
+import { DBL, NUMERICOS, POR_ABREVIATURA, esEntero, leerNumero } from "../../nucleo/tipos.mjs";
 
 export const inicial = () => ({ g: Gr.nuevo(), seleccion: [], accion: null, aviso: null, sobre: null, edicion: null, menu: null });
 
@@ -236,6 +236,7 @@ export function sobrevolar(d, sobre) {
 /** Doble clic en una constante: se escribe en ella, con todo el texto seleccionado. */
 export function editar(d, ctx, id) {
   const n = d.g.nodos.find((k) => k.id === id);
+  if (n?.tipo === "expression-node") return { ...d, edicion: { nodo: id, texto: n.config?.expression ?? "x", todo: true }, seleccion: [id], accion: null, menu: null };
   if (!n || !CONSTANTES[n.tipo]?.editable) return d;
   return { ...d, edicion: { nodo: id, texto: CONSTANTES[n.tipo].texto(n, ctx), todo: true }, seleccion: [id], accion: null, menu: null };
 }
@@ -266,6 +267,8 @@ export function confirmar(d, ctx) {
   if (!e) return d;
   if (e.etiqueta) return { ...d, g: Gr.fijarEtiqueta(d.g, e.nodo, e.texto), edicion: null };
   const n = d.g.nodos.find((k) => k.id === e.nodo);
+  // Una expresión se guarda tal cual: si no vale, la dirá el compilador.
+  if (n.tipo === "expression-node") return { ...d, g: Gr.fijarConfig(d.g, n.id, { expression: e.texto }), edicion: null };
   const b = ctx.cat.bloque(n.tipo);
   const tipo = n.config?.type ?? b.config?.default?.type ?? "number";
   const leido = leerNumero(e.texto, tipo);
@@ -304,11 +307,12 @@ export function orden(d, id, ctx) {
   if (id.endsWith(".add-input")) return cerrar(Gr.anadirEntrada(d.g, ctx.cat, nodo, puerto));
   if (id.endsWith(".remove-input")) return cerrar(Gr.quitarEntrada(d.g, ctx.cat, nodo, puerto));
   if (id.includes(".change-mode.")) return cerrar(Gr.fijarConfig(d.g, nodo, { mode: ultimo }));
+  if (id.includes(".representation.") && POR_ABREVIATURA[ultimo]) return cerrar(Gr.fijarRepresentacion(d.g, nodo, POR_ABREVIATURA[ultimo]));
   if (id.endsWith(".create.constant")) return crearConstante({ ...d, menu: null }, ctx, nodo, puerto);
   return d;
 }
 
-/** Qué filas del menú llevan la marca: Terminals si el nodo los enseña, el modo actual, Invert si lo está. */
+/** Qué filas del menú llevan la marca: Terminals si el nodo los enseña, el modo actual, Invert si lo está, la representación de un número. */
 export function marcados(d) {
   const n = d.menu && d.g.nodos.find((k) => k.id === d.menu.nodo);
   if (!n) return new Set();
@@ -317,6 +321,8 @@ export function marcados(d) {
   if (n.vista?.terminales) m.add(`${r}.visible-items.terminals`);
   if (!n.vista?.compacto) m.add(`${r}.view-as-icon`);
   if (n.config?.mode) m.add(`${r}.change-mode.${n.config.mode}`);
+  const abrev = r.startsWith("context.numeric-") && NUMERICOS[n.config?.type ?? DBL]?.abrev;
+  if (abrev) m.add(`${r}.representation.${abrev.toLowerCase()}`);
   if ((n.config?.inverted ?? []).includes(d.menu.puerto ?? "result")) m.add(`${r}.invert`);
   return m;
 }

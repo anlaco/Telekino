@@ -132,3 +132,22 @@ test("los terminales del panel se ven como icono o compactos", () => {
   assert.equal(D.terminales(compacto, CTX)[0].y, compacto.y + 8.5);
   assert.ok(!ED.marcados(ED.abrirMenu(d, "context.numeric-control", ids[0], 0, 0)).has("context.numeric-control.view-as-icon"));
 });
+
+// numeric-menu-control-representacion.png y numeric-menu-constante-
+// representacion.png: no es una lista sino una rejilla de 4 columnas con los
+// iconos de EXT a CSG; la representación actual lleva un marco azul.
+test("representation se abre como una rejilla de iconos con la actual marcada", () => {
+  const { g, ids } = con("control");
+  let d = ED.abrirMenu({ ...ED.inicial(), g }, "context.numeric-control", ids[0], 0, 0);
+  d = ED.sobreMenu(d, "context.numeric-control.representation", true);
+  const html = D.menuContextual(INV, d.menu, ED.marcados(d));
+  assert.match(html, /<div class="menu-contextual rejilla" data-menu="context\.numeric-control\.representation"/);
+  const celdas = [...html.matchAll(/class="item-menu celda-rep([^"]*)" data-id="context\.numeric-control\.representation\.(\w+)" style="left:([\d.]+)px;top:([\d.]+)px"/g)];
+  assert.deepEqual(celdas.map((c) => c[2]), ["ext", "dbl", "sgl", "fxp", "i64", "i32", "i16", "i8", "u64", "u32", "u16", "u8", "cxt", "cdb", "csg"], "el orden de LabVIEW");
+  const R = D.MEDIDAS_REJILLA;
+  assert.deepEqual(celdas.slice(0, 5).map((c) => [Number(c[3]), Number(c[4])]), [[10, 25], [58, 25], [106, 25], [154, 25], [10, 73]], "cuatro columnas, a 48 px");
+  assert.deepEqual(celdas.filter((c) => c[1].includes("hueco")).map((c) => c[2]), ["ext", "fxp", "cxt", "cdb", "csg"], "lo que Telekino no tiene va en gris");
+  assert.deepEqual(celdas.filter((c) => c[1].includes("marcado")).map((c) => c[2]), ["dbl"]);
+  assert.equal(html.slice(html.indexOf("menu-contextual rejilla")).match(/<svg/g).length, 15, "un icono por celda");
+  assert.equal(R.caja, 32);
+});

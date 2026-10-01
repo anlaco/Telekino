@@ -10,6 +10,7 @@
 import * as Et from "./etiquetas.mjs";
 import * as G from "./glifos.mjs";
 import { esHueco, ultimo } from "./inventario.mjs";
+import { CONSTANTES_MATEMATICAS } from "../../nucleo/constantes.mjs";
 import { aspecto, formatear, nombre } from "../../nucleo/tipos.mjs";
 
 const px = (n) => `${Number(n.toFixed(2))}px`;
@@ -48,6 +49,7 @@ export const CONSTANTES = {
   const: { editable: true, texto: (n, ctx) => formatear(n.config?.value ?? 0, "number", ctx.separador) },
   "positive-infinity": { texto: () => "+Inf" },
   "negative-infinity": { texto: () => "-Inf" },
+  ...Object.fromEntries(Object.entries(CONSTANTES_MATEMATICAS).map(([n, k]) => [n, { texto: () => k.simbolo }])),
   "enum-const": { texto: () => "", selector: true },
   "ring-const": { texto: () => "", selector: true },
 };
@@ -79,6 +81,15 @@ export const MEDIDAS_COMPUESTO = {
   asa: 4,
 };
 const esCompuesto = (n, ctx) => ctx.cat.bloque(n.tipo).in === "dynamic:compound-inputs";
+
+/**
+ * Expression Node: tres celdas, el terminal de entrada, el texto y el de salida
+ * (block-diagram/numeric-expression-node.png: 24 × 17 px con «x»; 7,5 px a cada
+ * lado). El ancho sigue al texto.
+ */
+export const MEDIDAS_EXPRESION = { alto: 17, lado: 7.5, minimoTexto: 8.7, relleno: 2 };
+const esExpresion = (n) => n.tipo === "expression-node";
+const textoExpresion = (n, edicion) => (edicion?.nodo === n.id ? edicion.texto : (n.config?.expression ?? "x"));
 
 /** El texto que enseña una constante: el que se está escribiendo, si es ella. */
 function textoConstante(n, ctx, edicion) {
@@ -119,6 +130,10 @@ export function caja(n, ctx, edicion) {
   if (esDelPanel(n, ctx)) {
     const M = medidasPanel(n);
     return { x: n.x, y: n.y, ancho: M.ancho, alto: M.alto };
+  }
+  if (esExpresion(n)) {
+    const M = MEDIDAS_EXPRESION;
+    return { x: n.x, y: n.y, ancho: 2 * M.lado + Math.max(M.minimoTexto, anchoTexto(textoExpresion(n, edicion)) + M.relleno), alto: M.alto };
   }
   if (esCompuesto(n, ctx)) {
     const M = MEDIDAS_COMPUESTO;
@@ -376,6 +391,8 @@ function nodo(n, d, ctx, resueltos, elegido) {
     const control = ctx.cat.puertos(n).out.length > 0;
     const glifo = (n.vista?.compacto ? G.terminalPanelCompacto : G.terminalPanelIcono)(control, aspecto(tipo).color, nombre(tipo));
     cuerpo = `<div class="glifo-terminal-panel">${glifo}</div>`;
+  } else if (esExpresion(n)) {
+    cuerpo = expresion(n, k, ctx, resueltos, d.edicion);
   } else if (esCompuesto(n, ctx)) {
     cuerpo = compuesto(n, k, ctx);
   } else if (n.vista?.terminales && resueltos) {
@@ -406,6 +423,19 @@ function nodo(n, d, ctx, resueltos, elegido) {
     .join("");
   const escribiendo = d.edicion?.nodo === n.id && !d.edicion.etiqueta;
   return `<div class="nodo${elegido || escribiendo ? " seleccionado" : ""}${editable}" data-nodo="${esc(n.id)}" style="left:${px(k.x)};top:${px(k.y)};width:${px(k.ancho)};height:${px(k.alto)}">${cuerpo}${circulos}${zonas}${asas}</div>`;
+}
+
+/** Expression Node: las celdas de los terminales, del color de su tipo, y la expresión en medio. */
+function expresion(n, k, ctx, resueltos, edicion) {
+  const M = MEDIDAS_EXPRESION;
+  const tipo = resueltos?.salidas.get(`${n.id}.result`) ?? "number";
+  const color = aspecto(tipo).color;
+  const ed = edicion?.nodo === n.id ? edicion : null;
+  const texto = esc(textoExpresion(n, edicion));
+  const valor = ed ? (ed.todo ? `<span class="texto-elegido">${texto}</span>` : `<span>${texto}</span><span class="caret"></span>`) : `<span>${texto}</span>`;
+  const flecha = (x0, x1) => `<polygon points="${f2(x0)},${f2(M.alto / 2 - 4)} ${f2(x1)},${f2(M.alto / 2)} ${f2(x0)},${f2(M.alto / 2 + 4)}" fill="${color}"/>`;
+  const lados = `<svg class="expresion-lados" viewBox="0 0 ${f2(k.ancho)} ${f2(k.alto)}"><rect x="0" y="0" width="${M.lado}" height="${f2(k.alto)}" class="celda"/><rect x="${f2(k.ancho - M.lado)}" y="0" width="${M.lado}" height="${f2(k.alto)}" class="celda"/>${flecha(1.5, M.lado - 1.5)}${flecha(k.ancho - M.lado + 1.5, k.ancho - 1.5)}</svg>`;
+  return `<div class="expresion${ed ? " editando" : ""}" style="padding:0 ${M.lado}px">${lados}<div class="texto-expresion">${valor}</div></div>`;
 }
 
 function compuesto(n, k, ctx) {
@@ -476,6 +506,14 @@ export function menuDe(n, puerto) {
 const CON_SUBMENU = ["visible-items", "numeric-palette", "create", "replace", "change-to-shared-variable-node", "change-mode", "data-operations", "advanced", "representation"];
 
 /**
+ * El submenú Representation no es una lista: es una rejilla de iconos de 4
+ * columnas, a 48 px de paso, con cajas de 32 px (numeric-menu-constante-
+ * representacion.png, a escala 1:1). `izquierda` y `arriba` cuentan desde el
+ * borde del submenú.
+ */
+export const MEDIDAS_REJILLA = { columnas: 4, paso: 48, caja: 32, izquierda: 10, arriba: 25, ancho: 206, alto: 220 };
+
+/**
  * Medidas de un menú de clic derecho, de numeric-menu-funcion.png y
  * numeric-menu-constante.png: filas de 28,5 px del vídeo, separadores que
  * añaden 13, la flecha de los submenús a 21 del borde derecho. El ancho se
@@ -502,7 +540,20 @@ export function menuContextual(inv, menu, marcados = new Set(), medir = anchoMen
     const atajos = anchoAtajos(padre);
     return M.texto + anchoTextos(padre) + (atajos ? M.antesAtajo + atajos + M.trasAtajo : M.derecha);
   };
+  const rejilla = (padre, x, y) => {
+    const R = MEDIDAS_REJILLA;
+    const celdas = inv
+      .hijos(padre)
+      .map((e, i) => {
+        const [fila, col] = [Math.floor(i / R.columnas), i % R.columnas];
+        const clases = `item-menu celda-rep${esHueco(e) ? " hueco" : ""}${marcados.has(e.id) ? " marcado" : ""}`;
+        return `<div class="${clases}" data-id="${esc(e.id)}" style="left:${px(R.izquierda + col * R.paso)};top:${px(R.arriba + fila * R.paso)}">${G.REPRESENTACIONES[ultimo(e.id)] ?? ""}</div>`;
+      })
+      .join("");
+    return `<div class="menu-contextual rejilla" data-menu="${esc(padre)}" style="left:${px(x)};top:${px(y)};width:${px(R.ancho)};height:${px(R.alto)}">${celdas}</div>`;
+  };
   const lista = (padre, x, y) => {
+    if (ultimo(padre) === "representation") return rejilla(padre, x, y);
     const ancho = anchoDe(padre);
     let top = M.arriba;
     let filas = "";

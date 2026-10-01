@@ -262,6 +262,12 @@ svg { display: block; overflow: visible; }
   font-size: var(--fuente); line-height: 1; white-space: nowrap;
 }
 .constante.editando { cursor: text; }
+/* Expression Node: celdas de terminal y la expresión en medio, de block-diagram/numeric-expression-node.png. */
+.expresion { position: relative; box-sizing: border-box; width: 100%; height: 100%; background: #fff; border: 1px solid #000; display: flex; align-items: center; justify-content: center; font-size: 11px; white-space: nowrap; }
+.expresion .expresion-lados { position: absolute; left: -1px; top: -1px; width: calc(100% + 2px); height: calc(100% + 2px); pointer-events: none; }
+.expresion .expresion-lados .celda { fill: #ffffcc; stroke: #000; stroke-width: 1; }
+.expresion .texto-expresion { position: relative; }
+.expresion.editando { cursor: text; }
 /* Al editar, el texto sale seleccionado: blanco sobre negro. */
 .texto-elegido { background: #000; color: #fff; padding: 0 0.5px; }
 .caret { width: 1px; height: 11px; background: #000; animation: parpadeo 1s steps(1) infinite; }
@@ -299,6 +305,13 @@ svg { display: block; overflow: visible; }
 .item-menu .flecha-menu svg { width: 4px; height: 7.2px; }
 .item-menu.marcado::before { content: "✓"; position: absolute; left: 6px; top: 50%; transform: translateY(-50%); }
 .separador-menu { position: absolute; left: 5px; right: 5px; height: 1px; background: #bdbdbd; }
+/* La rejilla de Representation: iconos de 32 px, la actual con un marco azul de 3 px que sobresale uno. */
+.menu-contextual.rejilla { background: #f8f8f8; }
+.item-menu.celda-rep { right: auto; width: 32px; height: 32px; }
+.item-menu.celda-rep svg { display: block; width: 32px; height: 32px; }
+.item-menu.celda-rep:hover, .item-menu.celda-rep.activo { background: none; }
+.item-menu.celda-rep.marcado::before { content: ""; left: -1px; top: -1px; width: 34px; height: 34px; transform: none; box-shadow: inset 0 0 0 3px #0078d7; }
+.item-menu.celda-rep.hueco svg { opacity: 0.45; }
 /* El tip strip de LabVIEW: el nombre de lo que hay bajo el ratón. */
 /* En el vídeo sale 22 px por debajo del ratón, con el texto centrado en una
    caja alta: «x» ocupa 17 × 30 px. */
