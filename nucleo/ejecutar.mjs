@@ -176,9 +176,16 @@ export async function ejecutar(compilado, valores = {}, opciones = {}) {
       return presupuesto;
     });
   });
+  // Un subplan: los clumps de un cuerpo con varios nodos largos, a la vez (DT-041).
+  let correrClump = null;
+  const correr_plan = suspendible(async (p) => {
+    await planificar(compilado.planes[p], (i) => correrClump(`p${p}c${i}`, compilado.planes[p][i].largo), senal);
+    return 0;
+  });
   const tiempo = {
     reloj,
     ceder,
+    correr_plan,
     esperar: suspendible(async (ms) => {
       await dormir(ms);
       return reloj();
@@ -190,8 +197,17 @@ export async function ejecutar(compilado, valores = {}, opciones = {}) {
   };
   const { instance } = await WebAssembly.instantiate(bytes, { panel, tiempo, math: { random: Math.random, pow: Math.pow, ...funcionesMath } });
   const ex = instance.exports;
+  const prometidas = new Map();
+  correrClump = (nombre, largo) => {
+    if (!largo) return ex[nombre]();
+    if (!prometidas.has(nombre)) prometidas.set(nombre, WebAssembly.promising(ex[nombre]));
+    return prometidas.get(nombre)();
+  };
+  if (clumps.some((k) => k.largo) || compilado.planes?.length) {
+    if (!conJSPI) throw new Error("Este VI espera (Wait…) y este motor de JavaScript no trae JSPI. En Node: node --experimental-wasm-jspi.");
+  }
   try {
-    await planificar(clumps, (i) => (clumps[i].largo ? WebAssembly.promising(ex[`c${i}`])() : ex[`c${i}`]()), senal);
+    await planificar(clumps, (i) => correrClump(`c${i}`, clumps[i].largo), senal);
   } finally {
     canalCeder?.port1.close();
   }

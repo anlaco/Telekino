@@ -28,6 +28,12 @@ export function cargarCatalogo(datos) {
   function puertos(nodo) {
     const b = bloque(nodo.tipo);
     const lista = (dir) => {
+      // El túnel de salida de un Case: una entrada por marco, de ese marco (DT-041).
+      if (b[dir] === "dynamic:case-frames") {
+        const n = nodo.config?.marcos ?? b.config.marcos.value;
+        const conDefecto = nodo.config?.["use-default"] ? { default: 0 } : {};
+        return Array.from({ length: n }, (_, i) => ({ name: `x-${i}`, label: "", type: { escalar: "C" }, lado: "dentro", marco: i, dir, ...conDefecto }));
+      }
       if (b[dir] === "dynamic:compound-inputs") {
         const { prefijo, label, type } = b.entradas;
         const n = nodo.config?.inputs ?? b.config.inputs.value;
@@ -176,6 +182,13 @@ export function ambitoDe(g, cat, nodo, puerto, dir) {
   return n.dentro;
 }
 
+/** El marco de un Case en que está un puerto, o `undefined` si no es de ningún marco (DT-041). */
+export function marcoDe(g, cat, nodo, puerto, dir) {
+  const n = nodoDe(g, nodo);
+  if (n.marco !== undefined) return n.marco;
+  return cat.puertos(n)[dir].find((q) => q.name === puerto)?.marco;
+}
+
 /**
  * Pone una estructura en (x, y) con su tamaño, y dentro sus terminales: el de
  * iteración abajo a la izquierda, el de condición abajo a la derecha y el de
@@ -188,7 +201,7 @@ export function crearEstructura(g, cat, tipo, x, y, ancho, alto) {
   let r = crearNodo(g, cat, tipo, x, y);
   const id = r.id;
   r = { g: cambiarNodo(r.g, id, (n) => ({ ...n, tam: { ancho, alto } })), id };
-  const sitio = { "loop-iteration": [x + 8, y + alto - 24], "loop-condition": [x + ancho - 24, y + alto - 24], "loop-count": [x + 8, y + 8] };
+  const sitio = { "loop-iteration": [x + 8, y + alto - 24], "loop-condition": [x + ancho - 24, y + alto - 24], "loop-count": [x + 8, y + 8], "case-selector": [x, y + alto / 2] };
   let g2 = r.g;
   for (const t of b.terminales ?? []) {
     const k = crearNodo(g2, cat, t, ...sitio[t]);
@@ -197,24 +210,58 @@ export function crearEstructura(g, cat, tipo, x, y, ancho, alto) {
   return { g: g2, id };
 }
 
-/** Mete nodos en el cuerpo de una estructura, o los saca al diagrama con `undefined`. Lo del borde no se mueve de la suya. */
-export function meter(g, cat, ids, estructura) {
+/**
+ * Mete nodos en el cuerpo de una estructura, o los saca al diagrama con
+ * `undefined`. En un Case, en el marco `marco` (de fábrica, el que se ve). Lo
+ * del borde no se mueve de la suya.
+ */
+export function meter(g, cat, ids, estructura, marco) {
   const mete = new Set(ids);
+  const s = estructura && nodoDe(g, estructura);
+  const k = s?.tipo === "case-structure" ? (marco ?? s.config?.activo ?? 0) : undefined;
   return {
     ...g,
     nodos: g.nodos.map((n) => {
       if (!mete.has(n.id) || cat.bloque(n.tipo).borde || n.id === estructura) return n;
-      const { dentro, ...resto } = n;
-      return estructura ? { ...resto, dentro: estructura } : resto;
+      const { dentro, marco: _, ...resto } = n;
+      if (!estructura) return resto;
+      return k === undefined ? { ...resto, dentro: estructura } : { ...resto, dentro: estructura, marco: k };
     }),
+  };
+}
+
+/**
+ * Cambia los marcos de un Case (`marcos`: la lista nueva, cada uno con su
+ * índice anterior en `de`, o sin él si es nuevo). Lo de un marco quitado se
+ * borra; los túneles de salida ganan o pierden sus entradas, que siguen a su
+ * marco.
+ */
+export function fijarMarcos(g, cat, caso, marcos) {
+  const antes = new Map(marcos.map((m, i) => [m.de, i]).filter(([d]) => d !== undefined));
+  const quitar = g.nodos.filter((n) => n.dentro === caso && n.marco !== undefined && !antes.has(n.marco)).map((n) => n.id);
+  g = borrar(g, quitar);
+  const limpios = marcos.map(({ de, ...m }) => m);
+  const tuneles = new Set(g.nodos.filter((n) => n.dentro === caso && n.tipo === "case-tunnel-out").map((n) => n.id));
+  return {
+    ...g,
+    nodos: g.nodos.map((n) => {
+      if (n.id === caso) return { ...n, config: { ...n.config, marcos: limpios, activo: Math.min(n.config?.activo ?? 0, limpios.length - 1) } };
+      if (n.dentro === caso && n.marco !== undefined) return { ...n, marco: antes.get(n.marco) };
+      if (tuneles.has(n.id)) return { ...n, config: { ...n.config, marcos: limpios.length } };
+      return n;
+    }),
+    cables: g.cables
+      .filter((c) => !tuneles.has(c.a.nodo) || antes.has(Number(c.a.puerto.slice(2))))
+      .map((c) => (tuneles.has(c.a.nodo) ? { ...c, a: { ...c.a, puerto: `x-${antes.get(Number(c.a.puerto.slice(2)))}` } } : c)),
   };
 }
 
 /** Un túnel en el borde de una estructura: de entrada en el izquierdo, de salida en el derecho, a la altura `y`. */
 export function crearTunel(g, cat, estructura, dir, y) {
   const s = nodoDe(g, estructura);
-  const r = crearNodo(g, cat, dir === "in" ? "tunnel-in" : "tunnel-out", dir === "in" ? s.x : s.x + s.tam.ancho, y);
-  return { g: cambiarNodo(r.g, r.id, (n) => ({ ...n, dentro: estructura })), id: r.id };
+  const caso = s.tipo === "case-structure";
+  const r = crearNodo(g, cat, dir === "in" ? "tunnel-in" : caso ? "case-tunnel-out" : "tunnel-out", dir === "in" ? s.x : s.x + s.tam.ancho, y);
+  return { g: cambiarNodo(r.g, r.id, (n) => ({ ...n, dentro: estructura, ...(caso && dir !== "in" ? { config: { ...n.config, marcos: s.config.marcos.length } } : {}) })), id: r.id };
 }
 
 /** Un shift register: su par de nodos en los bordes izquierdo y derecho, a la altura `y`. */
@@ -251,7 +298,10 @@ export function conectarCruzando(g, cat, t1, t2) {
   // Subir: un túnel de salida en cada estructura que se deja.
   for (const s of desde.slice(comun).reverse()) {
     const t = crearTunel(g, cat, s, "out", yDe);
-    const c = conectar(t.g, cat, actual, { nodo: t.id, puerto: "x", dir: "in" });
+    // En un Case, el cable entra por la entrada del marco de donde sale.
+    const k = marcoDe(t.g, cat, actual.nodo, actual.puerto, "out");
+    const puerto = nodoDe(t.g, t.id).tipo === "case-tunnel-out" ? `x-${k ?? 0}` : "x";
+    const c = conectar(t.g, cat, actual, { nodo: t.id, puerto, dir: "in" });
     if (c.motivo) return c;
     g = c.g;
     ids.push(c.id);
@@ -402,6 +452,8 @@ export function conectar(g, cat, t1, t2, codos) {
   // DT-041: un cable no cruza el borde de una estructura; para eso están los túneles (conectarCruzando).
   if (ambitoDe(g, cat, de.nodo, de.puerto, "out") !== ambitoDe(g, cat, a.nodo, a.puerto, "in"))
     return { g, motivo: "Los dos terminales están a distinto lado del borde de una estructura: el cable tiene que pasar por un túnel." };
+  const [m1, m2] = [marcoDe(g, cat, de.nodo, de.puerto, "out"), marcoDe(g, cat, a.nodo, a.puerto, "in")];
+  if (m1 !== undefined && m2 !== undefined && m1 !== m2) return { g, motivo: "Los dos terminales están en marcos distintos del Case." };
   const ya = g.cables.find((c) => c.de.nodo === de.nodo && c.de.puerto === de.puerto && c.a.nodo === a.nodo && c.a.puerto === a.puerto);
   if (ya) return { g, id: ya.id };
   // Regla 32: la entrada ocupada se queda con el cable nuevo.

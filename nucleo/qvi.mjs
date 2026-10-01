@@ -17,7 +17,7 @@
 // `registro.right` dentro y `bucle.registro` fuera, y `bucle.i`,
 // `bucle.condition` y `bucle.N` para los terminales del bucle.
 
-import { ambitoDe, crearEstructura, crearNodo, nuevo } from "./grafo.mjs";
+import { ambitoDe, crearEstructura, crearNodo, marcoDe, nuevo } from "./grafo.mjs";
 
 export const VERSION = 1;
 
@@ -55,14 +55,15 @@ export function escribir(g, cat) {
   const panel = [];
   const diagram = {};
   const placPanel = {};
-  const BORDE = new Set(["tunnel-in", "tunnel-out", "shift-register-left", "shift-register-right", "loop-iteration", "loop-condition", "loop-count"]);
-  // Un ámbito por estructura y otro para el diagrama del VI (clave "").
+  const BORDE = new Set(["tunnel-in", "tunnel-out", "case-tunnel-out", "shift-register-left", "shift-register-right", "loop-iteration", "loop-condition", "loop-count", "case-selector"]);
+  // Un ámbito por estructura (por marco, en un Case) y otro para el diagrama del VI (clave "").
   const ambitos = new Map([["", { nodes: [], wires: [], structures: [] }]]);
-  const ambito = (id) => {
-    if (!ambitos.has(id ?? "")) ambitos.set(id, { nodes: [], wires: [], structures: [] });
-    return ambitos.get(id ?? "");
+  const ambito = (id, marco) => {
+    const clave = id === undefined ? "" : marco === undefined ? id : `${id}#${marco}`;
+    if (!ambitos.has(clave)) ambitos.set(clave, { nodes: [], wires: [], structures: [] });
+    return ambitos.get(clave);
   };
-  const TERMINAL = { "loop-iteration": "i", "loop-condition": "condition", "loop-count": "N" };
+  const TERMINAL = { "loop-iteration": "i", "loop-condition": "condition", "loop-count": "N", "case-selector": "selector" };
   for (const n of g.nodos) {
     const b = cat.bloque(n.tipo);
     const etiqueta = n.label ? { text: n.label.text } : undefined;
@@ -75,25 +76,30 @@ export function escribir(g, cat) {
     }
     if (b.estructura) {
       const hijos = g.nodos.filter((k) => k.dentro === n.id);
-      const tunnels = hijos.filter((k) => k.tipo === "tunnel-in" || k.tipo === "tunnel-out").map((k) => ({ name: k.name, dir: k.tipo === "tunnel-in" ? "in" : "out" }));
+      const tunnels = hijos
+        .filter((k) => ["tunnel-in", "tunnel-out", "case-tunnel-out"].includes(k.tipo))
+        .map((k) => limpio({ name: k.name, dir: k.tipo === "tunnel-in" ? "in" : "out", "use-default": k.config?.["use-default"] || undefined }));
       const registros = hijos.filter((k) => k.tipo === "shift-register-left").map((k) => ({ name: k.name }));
       const modo = hijos.find((k) => k.tipo === "loop-condition")?.config?.mode;
-      ambito(n.dentro).structures.push(
+      const caso = n.tipo === "case-structure";
+      ambito(n.dentro, n.marco).structures.push(
         limpio({
           name: n.name,
           kind: n.tipo,
           "condition-mode": modo && modo !== "stop-if-true" ? modo : undefined,
           tunnels: tunnels.length ? tunnels : undefined,
           "shift-registers": registros.length ? registros : undefined,
-          body: ambito(n.id),
+          body: caso ? undefined : ambito(n.id),
+          frames: caso ? n.config.marcos.map((m, k) => limpio({ match: m.valores?.length ? m.valores : undefined, default: m.default || undefined, body: ambito(n.id, k) })) : undefined,
         }),
       );
-      diagram[n.name] = limpio({ x: n.x, y: n.y, w: n.tam.ancho, h: n.tam.alto, label: etiqueta, "label-offset": n.etiqueta });
+      const activo = caso && n.config?.activo ? n.config.activo : undefined;
+      diagram[n.name] = limpio({ x: n.x, y: n.y, w: n.tam.ancho, h: n.tam.alto, label: etiqueta, "label-offset": n.etiqueta, "active-frame": activo });
       continue;
     }
     const esPanel = !!b.panel;
     const config = esPanel ? undefined : aFichero(n.config);
-    ambito(n.dentro).nodes.push(limpio({ name: n.name, type: n.tipo, config }));
+    ambito(n.dentro, n.marco).nodes.push(limpio({ name: n.name, type: n.tipo, config }));
     diagram[n.name] = limpio({
       x: n.x,
       y: n.y,
@@ -114,7 +120,7 @@ export function escribir(g, cat) {
     const n = porId.get(id);
     const s = porId.get(n.dentro);
     if (TERMINAL[n.tipo]) return `${s.name}.${TERMINAL[n.tipo]}`;
-    if (n.tipo === "tunnel-in" || n.tipo === "tunnel-out") return `${s.name}.${n.name}`;
+    if (n.tipo === "tunnel-in" || n.tipo === "tunnel-out" || n.tipo === "case-tunnel-out") return `${s.name}.${n.name}`;
     if (n.tipo === "shift-register-left") return puerto === "init" ? `${s.name}.${n.name}` : `${n.name}.left`;
     if (n.tipo === "shift-register-right") {
       const izq = porId.get(n.config.par).name;
@@ -126,7 +132,8 @@ export function escribir(g, cat) {
   for (const c of g.cables) {
     const from = referencia(c.de.nodo, c.de.puerto);
     const to = referencia(c.a.nodo, c.a.puerto);
-    ambito(ambitoDe(g, cat, c.de.nodo, c.de.puerto, "out")).wires.push({ from, to });
+    const marco = marcoDe(g, cat, c.de.nodo, c.de.puerto, "out") ?? marcoDe(g, cat, c.a.nodo, c.a.puerto, "in");
+    ambito(ambitoDe(g, cat, c.de.nodo, c.de.puerto, "out"), marco).wires.push({ from, to });
     if (c.codos || c.union) recorridos[to] = limpio({ bends: c.codos, junction: c.union });
   }
   // Un ámbito sin nada no lleva listas vacías.
@@ -143,13 +150,14 @@ export function escribir(g, cat) {
     for (const n of a.nodes ?? []) poner(n.name);
     for (const e of a.structures ?? []) {
       poner(e.name);
-      for (const t of ["N", "i", "condition"]) poner(`${e.name}.${t}`);
+      for (const t of ["N", "i", "condition", "selector"]) poner(`${e.name}.${t}`);
       for (const t of e.tunnels ?? []) poner(t.name);
       for (const r of e["shift-registers"] ?? []) {
         poner(r.name);
         poner(`${r.name}.right`);
       }
       recorrer(e.body ?? {});
+      for (const f of e.frames ?? []) recorrer(f.body ?? {});
     }
   };
   recorrer(ambitos.get(""));
@@ -198,7 +206,7 @@ export function leer(datos, cat) {
   const registros = new Map(); // nombre del registro → { izq, der }
   const cablesPendientes = [];
 
-  function leerAmbito(a, dentro) {
+  function leerAmbito(a, dentro, marco) {
     for (const nodo of a.nodes ?? []) {
       if (!cat.tiene(nodo.type)) throw new ErrorQvi(`el bloque «${nodo.type}» de ${nodo.name} no está en el catálogo`);
       const d = lay.diagram?.[nodo.name] ?? {};
@@ -206,6 +214,7 @@ export function leer(datos, cat) {
       const n = retocar((n) => {
         n.name = nodo.name;
         if (dentro) n.dentro = dentro;
+        if (marco !== undefined) n.marco = marco;
         if (cat.bloque(nodo.type).panel) {
           // Un control guarda su tipo y su valor por defecto en el panel, que es donde son programa.
           const item = fp.get(nodo.name);
@@ -232,12 +241,17 @@ export function leer(datos, cat) {
       const d = lay.diagram?.[e.name] ?? {};
       const r = crearEstructura(g, cat, e.kind, d.x ?? 0, d.y ?? 0, d.w ?? 200, d.h ?? 150);
       g = r.g;
-      cambiar(r.id, (n) => limpio({ ...n, name: e.name, dentro, label: d.label ? { text: d.label.text } : undefined, etiqueta: d["label-offset"] }));
+      cambiar(r.id, (n) => limpio({ ...n, name: e.name, dentro, marco, label: d.label ? { text: d.label.text } : undefined, etiqueta: d["label-offset"] }));
+      const caso = e.kind === "case-structure";
+      if (caso) {
+        const marcos = (e.frames ?? []).map((f) => limpio({ valores: f.match ?? [], default: f.default || undefined }));
+        cambiar(r.id, (n) => ({ ...n, config: { ...n.config, marcos, activo: d["active-frame"] ?? 0 } }));
+      }
       const info = { id: r.id, miembros: new Map() };
       estructuras.set(e.name, info);
       // Sus terminales, con su sitio guardado y el modo de la condición.
       for (const n of g.nodos.filter((k) => k.dentro === r.id)) {
-        const t = { "loop-iteration": "i", "loop-condition": "condition", "loop-count": "N" }[n.tipo];
+        const t = { "loop-iteration": "i", "loop-condition": "condition", "loop-count": "N", "case-selector": "selector" }[n.tipo];
         info.miembros.set(t, n.id);
         const p = lay.diagram?.[`${e.name}.${t}`];
         cambiar(n.id, (k) => ({ ...k, ...(p ? { x: p.x, y: p.y } : {}), ...(t === "condition" && e["condition-mode"] ? { config: { ...k.config, mode: e["condition-mode"] } } : {}) }));
@@ -247,7 +261,12 @@ export function leer(datos, cat) {
         g = crearNodo(g, cat, tipo, p.x ?? 0, p.y ?? 0).g;
         return retocar((n) => ({ ...n, name: nombre, dentro: r.id }));
       };
-      for (const t of e.tunnels ?? []) info.miembros.set(t.name, enBorde(t.dir === "in" ? "tunnel-in" : "tunnel-out", t.name).id);
+      for (const t of e.tunnels ?? []) {
+        const tipo = t.dir === "in" ? "tunnel-in" : caso ? "case-tunnel-out" : "tunnel-out";
+        const n = enBorde(tipo, t.name);
+        if (tipo === "case-tunnel-out") cambiar(n.id, (k) => ({ ...k, config: { ...k.config, marcos: (e.frames ?? []).length, "use-default": !!t["use-default"] } }));
+        info.miembros.set(t.name, n.id);
+      }
       for (const sr of e["shift-registers"] ?? []) {
         const izq = enBorde("shift-register-left", sr.name);
         const der = enBorde("shift-register-right", `${sr.name}-right`, `${sr.name}.right`);
@@ -256,15 +275,16 @@ export function leer(datos, cat) {
         registros.set(sr.name, { izq: izq.id, der: der.id });
         info.miembros.set(sr.name, { izq: izq.id, der: der.id });
       }
-      leerAmbito(e.body ?? {}, r.id);
+      if (caso) (e.frames ?? []).forEach((f, k) => leerAmbito(f.body ?? {}, r.id, k));
+      else leerAmbito(e.body ?? {}, r.id);
     }
-    for (const w of a.wires ?? []) cablesPendientes.push(w);
+    for (const w of a.wires ?? []) cablesPendientes.push({ ...w, marco });
   }
   leerAmbito(bd, undefined);
 
   const porId = new Map(g.nodos.map((n) => [n.id, n]));
   /** De una referencia del fichero al puerto del grafo, según vaya de salida (`from`) o de entrada (`to`). */
-  const extremo = (ref, dir) => {
+  const extremo = (ref, dir, marco) => {
     const [nombre, puerto] = ref.split(".");
     const e = estructuras.get(nombre);
     if (e) {
@@ -272,8 +292,10 @@ export function leer(datos, cat) {
       if (m === undefined) throw new ErrorQvi(`«${ref}»: la estructura ${nombre} no tiene «${puerto}»`);
       if (typeof m === "object") return dir === "in" ? { nodo: m.izq, puerto: "init" } : { nodo: m.der, puerto: "result" };
       const n = porId.get(m);
-      const p = { "loop-iteration": "i", "loop-condition": "stop", "loop-count": "count" }[n.tipo];
+      const p = { "loop-iteration": "i", "loop-condition": "stop", "loop-count": "count", "case-selector": "selector" }[n.tipo];
       if (p) return { nodo: m, puerto: p };
+      // La entrada de un túnel de salida de Case es la del marco de donde viene el cable.
+      if (n.tipo === "case-tunnel-out" && dir === "in") return { nodo: m, puerto: `x-${marco ?? 0}` };
       return { nodo: m, puerto: dir === "in" ? "x" : "y" };
     }
     const sr = registros.get(nombre);
@@ -288,7 +310,7 @@ export function leer(datos, cat) {
     return { nodo: n.id, puerto };
   };
   const cables = cablesPendientes.map((w, i) => {
-    const c = { id: `c${g.siguiente + i}`, de: extremo(w.from, "out"), a: extremo(w.to, "in") };
+    const c = { id: `c${g.siguiente + i}`, de: extremo(w.from, "out", w.marco), a: extremo(w.to, "in", w.marco) };
     const codos = lay.wires?.[w.to]?.bends;
     if (codos) c.codos = codos;
     const union = lay.wires?.[w.to]?.junction;

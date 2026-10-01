@@ -347,10 +347,6 @@
           "type": "string",
           "enum": ["stop-if-true", "continue-if-true"]
         },
-        "selector": {
-          "description": "case-structure: puerto que elige el marco.",
-          "$ref": "#/$defs/endpoint"
-        },
 
         "shift-registers": {
           "type": "array",
@@ -375,6 +371,7 @@
             "properties": {
               "name": { "$ref": "#/$defs/structureMemberName" },
               "type": { "description": "Opcional: se deduce de los cables.", "$ref": "#/$defs/dataType" },
+              "use-default": { "description": "Túnel de salida de un Case: un marco que no lo cablea da el valor por defecto (Use Default If Unwired).", "type": "boolean" },
               "dir": {
                 "description": "`in`: entra un valor de fuera. `out`: sale un valor del cuerpo.",
                 "type": "string",
@@ -389,7 +386,7 @@
           "$ref": "#/$defs/scope"
         },
         "frames": {
-          "description": "Marcos de case-structure. Exactamente uno DEBE ser el marco por defecto (default: true).",
+          "description": "Marcos de case-structure, en el orden de LabVIEW. Como mucho uno es el Default, y puede tener además valores («0, Default»); un selector booleano no lo necesita. El selector se cablea: `estructura.selector` (DT-041).",
           "type": "array",
           "minItems": 1,
           "items": {
@@ -409,7 +406,7 @@
               "label": { "type": "string" },
               "body": { "$ref": "#/$defs/scope" }
             },
-            "oneOf": [
+            "anyOf": [
               { "required": ["match"] },
               { "required": ["default"] }
             ]
@@ -418,7 +415,7 @@
             "required": ["default"],
             "properties": { "default": { "const": true } }
           },
-          "minContains": 1,
+          "minContains": 0,
           "maxContains": 1
         }
       },
@@ -427,7 +424,7 @@
         {
           "if": { "properties": { "kind": { "const": "case-structure" } }, "required": ["kind"] },
           "then": {
-            "required": ["selector", "frames"],
+            "required": ["frames"],
             "not": { "anyOf": [
               { "required": ["condition-mode"] },
               { "required": ["body"] }

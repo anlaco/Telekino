@@ -20,8 +20,8 @@ import { CAT, leer as leerJson } from "./comun.mjs";
  */
 function construir(pasos) {
   const v = { g: Gr.nuevo(), id: {} };
-  const meterEn = (nombre, dentro) => {
-    if (dentro) v.g = Gr.meter(v.g, CAT, [v.id[nombre]], v.id[dentro]);
+  const meterEn = (nombre, dentro, marco) => {
+    if (dentro) v.g = Gr.meter(v.g, CAT, [v.id[nombre]], v.id[dentro], marco);
   };
   const api = {
     bucle(nombre, tipo, dentro) {
@@ -30,13 +30,16 @@ function construir(pasos) {
       v.id[nombre] = r.id;
       meterEn(nombre, dentro);
       // Sus terminales, por su nombre: «nombre:i», «nombre:stop», «nombre:N».
-      for (const n of v.g.nodos.filter((k) => k.dentro === r.id)) v.id[`${nombre}:${{ "loop-iteration": "i", "loop-condition": "stop", "loop-count": "N" }[n.tipo]}`] = n.id;
+      for (const n of v.g.nodos.filter((k) => k.dentro === r.id)) v.id[`${nombre}:${{ "loop-iteration": "i", "loop-condition": "stop", "loop-count": "N", "case-selector": "sel" }[n.tipo]}`] = n.id;
     },
-    nodo(nombre, bloque, config, dentro) {
+    nodo(nombre, bloque, config, dentro, marco) {
       const r = Gr.crearNodo(v.g, CAT, bloque, 0, 0);
       v.g = config ? Gr.fijarConfig(r.g, r.id, config) : r.g;
       v.id[nombre] = r.id;
-      meterEn(nombre, dentro);
+      meterEn(nombre, dentro, marco);
+    },
+    marcos(caso, marcos) {
+      v.g = Gr.fijarMarcos(v.g, CAT, v.id[caso], marcos);
     },
     registro(nombre, bucle) {
       const r = Gr.crearRegistro(v.g, CAT, v.id[bucle], 0);
@@ -346,4 +349,193 @@ test("un vi con bucles se guarda anidado, cumple el esquema y se abre igual", as
 test("el ejemplo while loop suma se abre y da 45", async () => {
   const g = leer(leerJson("docs/schema/ejemplos/while-loop-suma.qvi.json"), CAT);
   assert.deepEqual(Object.values(await ejecutar(compilar(g, CAT))), [45]);
+});
+
+// ——— Case Structure ———
+
+test("un case booleano corre el marco true o el false", async () => {
+  const v = construir((b) => {
+    b.bucle("c", "case-structure");
+    b.nodo("s", "bool-control");
+    b.nodo("uno", "const", { value: 1 }, "c", 0);
+    b.nodo("dos", "const", { value: 2 }, "c", 1);
+    b.tunel("t", "c", "out");
+    b.nodo("r", "indicator");
+    b.cable("s.result", "c:sel.selector");
+    b.cable("uno.result", "t.x-0");
+    b.cable("dos.result", "t.x-1");
+    b.cable("t.y", "r.value");
+  });
+  assert.deepEqual(await correr(v, { s: false }), { r: 1 });
+  assert.deepEqual(await correr(v, { s: true }), { r: 2 });
+});
+
+test("un case numerico con rango y default; un decimal se redondea al par", async () => {
+  const v = construir((b) => {
+    b.bucle("c", "case-structure");
+    b.marcos("c", [{ valores: [0], default: true }, { valores: [1] }, { valores: [{ min: 2, max: 4 }] }]);
+    b.nodo("x", "control");
+    for (const [k, valor] of [[0, 10], [1, 20], [2, 30]]) {
+      b.nodo(`k${k}`, "const", { value: valor }, "c", k);
+    }
+    b.tunel("t", "c", "out");
+    b.nodo("r", "indicator");
+    b.cable("x.result", "c:sel.selector");
+    b.cable("k0.result", "t.x-0");
+    b.cable("k1.result", "t.x-1");
+    b.cable("k2.result", "t.x-2");
+    b.cable("t.y", "r.value");
+  });
+  const r = async (x) => (await correr(v, { x })).r;
+  assert.deepEqual([await r(0), await r(1), await r(3), await r(4), await r(7), await r(-1)], [10, 20, 30, 30, 10, 10]);
+  assert.equal(await r(2.5), 30, "2,5 se redondea a 2");
+  assert.equal(await r(1.5), 30, "1,5 se redondea a 2, el par");
+});
+
+test("en un case solo corre el marco elegido", async () => {
+  const v = construir((b) => {
+    b.bucle("c", "case-structure");
+    b.nodo("s", "bool-const", { value: true });
+    b.nodo("cinco", "const", { value: 5 }, "c", 0);
+    b.nodo("en-falso", "indicator", null, "c", 0);
+    b.nodo("seis", "const", { value: 6 }, "c", 1);
+    b.nodo("en-cierto", "indicator", null, "c", 1);
+    b.cable("s.result", "c:sel.selector");
+    b.cable("cinco.result", "en-falso.value");
+    b.cable("seis.result", "en-cierto.value");
+  });
+  assert.deepEqual(await correr(v), { "en-cierto": 6 });
+});
+
+test("un tunel de salida sin cablear en un marco rompe el vi salvo con use default if unwired", async () => {
+  const v = construir((b) => {
+    b.bucle("c", "case-structure");
+    b.nodo("s", "bool-const", { value: false });
+    b.nodo("dos", "const", { value: 2 }, "c", 1);
+    b.tunel("t", "c", "out");
+    b.nodo("r", "indicator");
+    b.cable("s.result", "c:sel.selector");
+    b.cable("dos.result", "t.x-1");
+    b.cable("t.y", "r.value");
+  });
+  assert.ok(compilar(v.g, CAT).errores, "roto");
+  v.g = Gr.fijarConfig(v.g, v.id.t, { "use-default": true });
+  assert.deepEqual(await correr(v), { r: 0 }, "el marco False no lo cablea: sale el valor por defecto");
+});
+
+test("un case numerico sin default rompe el vi", () => {
+  const v = construir((b) => {
+    b.bucle("c", "case-structure");
+    b.marcos("c", [{ valores: [0] }, { valores: [1] }]);
+    b.nodo("k", "const", { value: 1 });
+    b.cable("k.result", "c:sel.selector");
+  });
+  assert.match(compilar(v.g, CAT).errores.map((e) => e.motivo).join(), /Default/);
+});
+
+test("un case dentro de un bucle elige en cada vuelta", async () => {
+  const v = construir((b) => {
+    b.bucle("w", "for-loop");
+    b.bucle("c", "case-structure", "w");
+    b.marcos("c", [{ valores: [0], default: true }, { valores: [1] }]);
+    b.nodo("n", "const", { value: 4 });
+    b.nodo("dos", "const", { value: 2 }, "w");
+    b.nodo("resto", "quotient-remainder", null, "w");
+    b.registro("sr", "w");
+    b.nodo("cero", "const", { value: 0 });
+    b.tunel("ti", "c", "in");
+    b.nodo("mas", "add", null, "c", 1);
+    b.nodo("diez", "const", { value: 10 }, "c", 1);
+    b.tunel("to", "c", "out");
+    b.nodo("r", "indicator");
+    b.cable("n.result", "w:N.count");
+    b.cable("w:i.i", "resto.x");
+    b.cable("dos.result", "resto.y");
+    b.cable("resto.remainder", "c:sel.selector");
+    b.cable("cero.result", "sr.izq.init");
+    b.cable("sr.izq.value", "ti.x");
+    b.cable("ti.y", "to.x-0");
+    b.cable("ti.y", "mas.a");
+    b.cable("diez.result", "mas.b");
+    b.cable("mas.result", "to.x-1");
+    b.cable("to.y", "sr.der.value");
+    b.cable("sr.der.result", "r.value");
+  });
+  // i = 0, 1, 2, 3: suma 10 en las impares.
+  assert.deepEqual(await correr(v), { r: 20 });
+});
+
+test("quitar un marco borra lo suyo y los tuneles siguen a sus marcos", () => {
+  const v = construir((b) => {
+    b.bucle("c", "case-structure");
+    b.marcos("c", [{ valores: [0], default: true }, { valores: [1] }, { valores: [2] }]);
+    b.nodo("a", "const", { value: 1 }, "c", 1);
+    b.nodo("b", "const", { value: 2 }, "c", 2);
+    b.tunel("t", "c", "out");
+    b.cable("a.result", "t.x-1");
+    b.cable("b.result", "t.x-2");
+  });
+  const g = Gr.fijarMarcos(v.g, CAT, v.id.c, [{ valores: [0], default: true, de: 0 }, { valores: [2], de: 2 }]);
+  assert.ok(!g.nodos.some((n) => n.id === v.id.a), "lo del marco 1 se va con él");
+  assert.equal(g.nodos.find((n) => n.id === v.id.b).marco, 1, "el marco 2 pasa a ser el 1");
+  assert.deepEqual(g.cables.map((c) => c.a.puerto), ["x-1"]);
+  assert.equal(CAT.puertos(g.nodos.find((n) => n.id === v.id.t)).in.length, 2);
+});
+
+test("un case se guarda con sus marcos, cumple el esquema y se abre igual", async () => {
+  const v = construir((b) => {
+    b.bucle("c", "case-structure");
+    b.marcos("c", [{ valores: [0], default: true }, { valores: [{ min: 2, max: 4 }] }]);
+    b.nodo("x", "const", { value: 3 });
+    b.nodo("dentro", "const", { value: 7 }, "c", 1);
+    b.tunel("ti", "c", "in");
+    b.tunel("t", "c", "out");
+    b.nodo("r", "indicator");
+    b.cable("x.result", "c:sel.selector");
+    b.cable("x.result", "ti.x");
+    b.cable("ti.y", "t.x-0");
+    b.cable("dentro.result", "t.x-1");
+    b.cable("t.y", "r.value");
+  });
+  v.g = Gr.fijarConfig(v.g, v.id.c, { activo: 1 });
+  v.g = Gr.fijarConfig(v.g, v.id.t, { "use-default": true });
+  const texto = aTexto(v.g, CAT);
+  const validar = new Ajv2020({ allErrors: true, strict: false }).compile(leerJson("docs/schema/qvi.schema.json"));
+  assert.ok(validar(JSON.parse(texto)), JSON.stringify(validar.errors));
+  const e = JSON.parse(texto)["block-diagram"].structures[0];
+  assert.deepEqual(e.frames.map((f) => [f.match, f.default]), [[[0], true], [[{ min: 2, max: 4 }], undefined]]);
+  const abierto = leer(texto, CAT);
+  assert.equal(aTexto(abierto, CAT), texto);
+  assert.deepEqual(Object.values(await ejecutar(compilar(abierto, CAT))), [7]);
+});
+
+// En LabVIEW, dos Wait en el mismo cuerpo se solapan: la vuelta dura lo que el
+// más largo, no la suma. El cuerpo se parte en un subplan (DT-041).
+test("dos esperas en el mismo cuerpo se solapan y lo de dentro ve i y el shift register", async () => {
+  const v = construir((b) => {
+    b.bucle("f", "for-loop");
+    b.nodo("n", "const", { value: 4 });
+    b.nodo("m1", "const", { value: 50 }, "f");
+    b.nodo("w1", "wait-ms", null, "f");
+    b.nodo("m2", "const", { value: 30 }, "f");
+    b.nodo("w2", "wait-ms", null, "f");
+    b.registro("sr", "f");
+    b.nodo("cero", "const", { value: 0 });
+    b.nodo("mas", "add", null, "f");
+    b.nodo("total", "indicator");
+    b.cable("n.result", "f:N.count");
+    b.cable("m1.result", "w1.ms");
+    b.cable("m2.result", "w2.ms");
+    b.cable("cero.result", "sr.izq.init");
+    b.cable("sr.izq.value", "mas.a");
+    b.cable("f:i.i", "mas.b");
+    b.cable("mas.result", "sr.der.value");
+    b.cable("sr.der.result", "total.value");
+  });
+  const c = compilar(v.g, CAT);
+  assert.equal(c.planes.length, 1, "el cuerpo va en un subplan");
+  const t0 = performance.now();
+  assert.deepEqual(await correr(v), { total: 0 + 1 + 2 + 3 });
+  const t = performance.now() - t0;
+  assert.ok(t >= 195 && t < 280, `4 vueltas de máx(50, 30) ms: ~200 ms, no 320 (${t} ms)`);
 });

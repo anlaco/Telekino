@@ -57,6 +57,9 @@ const IMPORTACIONES = [
   // Al final de una vuelta, cuando se acaba su presupuesto: deja correr a los
   // demás clumps y al panel si ha pasado un rato, y da el presupuesto siguiente.
   { modulo: "tiempo", nombre: "ceder", params: [], results: ["i32"] },
+  // Corre un subplan —los clumps de un cuerpo con varios nodos largos— y
+  // espera a que acaben todos (suspende quien lo llama).
+  { modulo: "tiempo", nombre: "correr_plan", params: ["i32"], results: ["i32"] },
 ];
 
 /** Los nodos que tardan: cada uno corre en su clump y cede mientras espera. */
@@ -642,7 +645,7 @@ function partir(g, ids, raiz, largo) {
   const entran = new Map(ids.map((id) => [id, []]));
   for (const c of g.cables) {
     const [de, a] = [raiz(c.de.nodo), raiz(c.a.nodo)];
-    if (de !== a) entran.get(a)?.push(de);
+    if (de !== a && entran.has(a) && entran.has(de)) entran.get(a).push(de);
   }
   const dependeDe = new Map(); // nodo → los nodos largos de los que depende
   const clumpDe = new Map();
@@ -661,7 +664,7 @@ function partir(g, ids, raiz, largo) {
   }
   for (const c of g.cables) {
     const [de, a] = [clumpDe.get(raiz(c.de.nodo)), clumpDe.get(raiz(c.a.nodo))];
-    if (de !== a) clumps[a].deps.add(de);
+    if (de !== undefined && a !== undefined && de !== a) clumps[a].deps.add(de);
   }
   return { clumpDe, clumps };
 }
@@ -690,6 +693,13 @@ export function compilar(g, cat) {
   const porId = new Map(g.nodos.map((n) => [n.id, n]));
   const llegaA = new Map(g.cables.map((c) => [`${c.a.nodo}.${c.a.puerto}`, c]));
   const esEstructura = (id) => !!cat.bloque(porId.get(id).tipo).estructura;
+  // Un bucle tarda; un Case, sólo si algo suyo tarda (si no, es instantáneo y va
+  // en el clump de lo que le rodea, como cualquier nodo).
+  const esLargo = (id) => {
+    const n = porId.get(id);
+    if (LARGOS.has(n.tipo) || n.tipo === "while-loop" || n.tipo === "for-loop") return true;
+    return esEstructura(id) && g.nodos.some((k) => k.dentro === id && esLargo(k.id));
+  };
   // El representante de un nodo en un ámbito: él mismo, o la estructura de ese
   // ámbito que lo contiene; `raiz`, en el diagrama del VI.
   const representante = (id, ambito) => {
@@ -701,9 +711,10 @@ export function compilar(g, cat) {
   // El diagrama del VI en orden, con cada estructura como un bloque: va después
   // de lo que entra por sus túneles y antes de lo que lee sus salidas.
   const arriba = ordenArriba(g, ids.filter((id) => !porId.get(id).dentro), raiz);
-  const { clumpDe: clumpRaiz, clumps } = partir(g, arriba, raiz, (id) => LARGOS.has(porId.get(id).tipo) || esEstructura(id));
+  const { clumpDe: clumpRaiz, clumps } = partir(g, arriba, raiz, esLargo);
   const clumpDe = (id) => clumpRaiz.get(raiz(id));
   const globales = [];
+  const planes = []; // los subplanes: por cada uno, sus clumps
   const valor = new Map(); // `${nodo}.${puerto}` → { local, global, clump }
   const controles = [];
   const indicadores = [];
@@ -725,6 +736,14 @@ export function compilar(g, cat) {
       const v = valor.get(`${c.de.nodo}.${c.de.puerto}`);
       // El nodo de origen ya dio un error: no hay valor, y el VI no se emitirá.
       if (!v) return [];
+      // Leído desde otra función —un clump de un subplan, o el bucle que lo
+      // llama—: el valor pasa a una global. Como cada salida se asigna una vez
+      // por ejecución, basta copiarla al final de lo que su función lleva
+      // emitido: en el bucle, eso queda antes de llamar al subplan.
+      if (v.clump !== k && v.global === undefined) {
+        v.global = globales.push(tipoWasm(t)) - 1;
+        v.clump.cuerpo.push(ins("local.get", v.local), ins("global.set", v.global));
+      }
       const leer = v.clump === k ? ins("local.get", v.local) : ins("global.get", v.global);
       return [leer, ...convertir(t, tIn(i))];
     };
@@ -816,7 +835,7 @@ export function compilar(g, cat) {
     c.push(ins("block"));
     if (n !== null) c.push(ins("local.get", n), ins("i32.const", 0), ins("i32.le_s"), ins("br_if", 0));
     c.push(ins("loop"));
-    for (const id of hijos) if (!BORDE.has(porId.get(id).tipo)) emitirEn(id, k);
+    emitirCuerpo(deAqui.filter((id) => !BORDE.has(porId.get(id).tipo)), sid, k);
     for (const t of salidas) c.push(...contexto(t.id, k).entrada(0), ins("local.set", t.l));
     for (const r of registros) c.push(...contexto(r.der, k).entrada(0), ins("local.set", r.nuevo));
     for (const id of de("loop-condition")) {
@@ -840,7 +859,109 @@ export function compilar(g, cat) {
     void s;
   }
 
-  const emitirEn = (id, k) => (esEstructura(id) ? emitirEstructura(id, k) : emitirNodo(id, k));
+  /**
+   * Un Case, en línea (DT-041): los túneles de entrada se leen una vez; el
+   * selector, redondeado a entero si es decimal, elige un marco por una cadena
+   * de if/else (sus valores y rangos, en orden; el Default, al final); sólo corre
+   * lo de ese marco, y cada túnel de salida toma lo que le llega en él, o el
+   * valor por defecto con Use Default If Unwired.
+   */
+  function emitirCase(sid, k) {
+    const s = porId.get(sid);
+    const marcos = s.config?.marcos ?? [];
+    const deAqui = ids.filter((id) => porId.get(id).dentro === sid);
+    const c = k.cuerpo;
+    const L = (vt) => k.locales.push(vt) - 1;
+    for (const id of deAqui.filter((x) => porId.get(x).tipo === "tunnel-in")) {
+      const x = contexto(id, k);
+      const l = L(tipoWasm(x.tOut(0)));
+      c.push(...x.entrada(0), ins("local.set", l));
+      valor.set(`${id}.y`, { local: l, clump: k });
+    }
+    const sel = L("i32");
+    // Lo que rompe la flecha de Run en LabVIEW: un selector numérico sin Default,
+    // uno booleano sin sus dos marcos, o un valor en dos marcos.
+    const nombre = s.label?.text ?? s.name;
+    const vistos = new Set();
+    for (const m of marcos) {
+      for (const v of m.valores ?? []) {
+        const clave = JSON.stringify(v);
+        if (vistos.has(clave)) errores.push({ nodo: sid, motivo: `En «${nombre}», el valor ${clave} está en dos marcos.` });
+        vistos.add(clave);
+      }
+    }
+    for (const id of deAqui.filter((x) => porId.get(x).tipo === "case-selector")) {
+      const x = contexto(id, k);
+      const t = x.tIn(0);
+      if (t === "boolean" && !(vistos.has("true") && vistos.has("false")) && !marcos.some((m) => m.default)) errores.push({ nodo: sid, motivo: `«${nombre}» necesita un marco True y otro False.` });
+      if (t !== "boolean" && !marcos.some((m) => m.default)) errores.push({ nodo: sid, motivo: `«${nombre}» necesita un marco Default: hay valores del selector que no tienen marco.` });
+      c.push(...x.entrada(0));
+      if (t !== "boolean") c.push(...convertir(t, "i32"));
+      c.push(ins("local.set", sel));
+    }
+    const salidas = deAqui.filter((x) => porId.get(x).tipo === "case-tunnel-out").map((id) => {
+      const x = contexto(id, k);
+      const l = L(tipoWasm(x.tOut(0)));
+      c.push(...constante(x.tOut(0), 0), ins("local.set", l));
+      return { id, l, x };
+    });
+    const marco = (m) => {
+      emitirCuerpo(deAqui.filter((id) => porId.get(id).marco === m), sid, k);
+      for (const t of salidas) {
+        if (!llegaA.has(`${t.id}.x-${m}`)) continue;
+        c.push(...t.x.entrada(m), ins("local.set", t.l));
+      }
+    };
+    const valorI32 = (v) => (v === true ? 1 : v === false ? 0 : Math.round(v));
+    const condicion = (valores) => {
+      const r = [];
+      valores.forEach((v, j) => {
+        if (v && typeof v === "object") {
+          const partes = [];
+          if (v.min !== undefined && v.min !== null) partes.push([ins("local.get", sel), ins("i32.const", v.min), ins("i32.ge_s")]);
+          if (v.max !== undefined && v.max !== null) partes.push([ins("local.get", sel), ins("i32.const", v.max), ins("i32.le_s")]);
+          r.push(...partes.flat(), ...(partes.length === 2 ? [ins("i32.and")] : partes.length ? [] : [ins("i32.const", 1)]));
+        } else r.push(ins("local.get", sel), ins("i32.const", valorI32(v)), ins("i32.eq"));
+        if (j) r.push(ins("i32.or"));
+      });
+      return r.length ? r : [ins("i32.const", 0)];
+    };
+    const conValores = marcos.map((m, i) => ({ m, i })).filter(({ m }) => m.valores?.length);
+    const porDefecto = marcos.findIndex((m) => m.default);
+    // if (marco 0) … else if (marco 1) … else (Default)
+    for (const { m, i } of conValores) {
+      // Un marco con valores que además es el Default: sus valores van al Default.
+      if (i === porDefecto) continue;
+      c.push(...condicion(m.valores), ins("if"));
+      marco(i);
+      c.push(ins("else"));
+    }
+    if (porDefecto >= 0) marco(porDefecto);
+    for (const { i } of conValores) if (i !== porDefecto) c.push(ins("end"));
+    for (const t of salidas) dejar(k, t.id, "y", t.l, tipoWasm(t.x.tOut(0)));
+  }
+
+  /**
+   * El cuerpo de una estructura (o de un marco). Con menos de dos nodos largos,
+   * en línea y en orden. Con más, como LabVIEW los corre a la vez —dos Wait en
+   * el mismo bucle se solapan—, se parte en clumps (un subplan): cada uno es una
+   * función, y la estructura llama a `correr_plan`, que los corre por flujo de
+   * datos y espera a todos (DT-041).
+   */
+  function emitirCuerpo(cuerpo, sid, k) {
+    const rep = (id) => representante(id, sid);
+    const orden = ordenArriba(g, cuerpo, rep);
+    if (orden.filter(esLargo).length < 2) {
+      for (const id of orden) emitirEn(id, k);
+      return;
+    }
+    const { clumpDe: deSub, clumps: sub } = partir(g, orden, rep, esLargo);
+    const p = planes.push(sub) - 1;
+    for (const id of orden) emitirEn(id, sub[deSub.get(id)]);
+    k.cuerpo.push(ins("i32.const", p), ins("call", idImport("correr_plan")), ins("drop"));
+  }
+
+  const emitirEn = (id, k) => (porId.get(id).tipo === "case-structure" ? emitirCase(id, k) : esEstructura(id) ? emitirEstructura(id, k) : emitirNodo(id, k));
   for (const id of arriba) emitirEn(id, clumps[clumpRaiz.get(id)]);
   if (errores.length) return { errores };
 
@@ -854,10 +975,13 @@ export function compilar(g, cat) {
   const modulo = {
     tipos: tiposF,
     importaciones: IMPORTACIONES.map((im) => ({ modulo: im.modulo, nombre: im.nombre, tipo: tipo(im.params, im.results) })),
-    funciones: clumps.map((k) => ({ tipo: tipo([], []), locales: k.locales, cuerpo: k.cuerpo })),
+    funciones: [...clumps, ...planes.flat()].map((k) => ({ tipo: tipo([], []), locales: k.locales, cuerpo: k.cuerpo })),
     globales,
-    exportaciones: clumps.map((_, i) => ({ nombre: `c${i}`, funcion: IMPORTACIONES.length + i })),
+    exportaciones: [
+      ...clumps.map((_, i) => `c${i}`),
+      ...planes.flatMap((sub, p) => sub.map((_, i) => `p${p}c${i}`)),
+    ].map((nombre, i) => ({ nombre, funcion: IMPORTACIONES.length + i })),
   };
-  const plan = clumps.map((k) => ({ deps: [...k.deps], largo: k.largo }));
-  return { bytes: codificar(modulo), modulo, controles, indicadores, clumps: plan };
+  const plan = (lista) => lista.map((k) => ({ deps: [...k.deps], largo: k.largo }));
+  return { bytes: codificar(modulo), modulo, controles, indicadores, clumps: plan(clumps), planes: planes.map(plan) };
 }
