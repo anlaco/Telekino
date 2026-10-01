@@ -58,6 +58,13 @@ const etiquetaNueva = (tipo, config) => estiloDe(tipo, config)?.etiqueta ?? CONT
  */
 export const MEDIDAS_PANEL = { casilla: 55, alto: 25, bisel: 4, incrementador: 16, solape: 4, separacion: 2 };
 
+/**
+ * Entre el pie de la etiqueta y un control booleano van 4 px (siete filas de
+ * píxeles vacías entre el texto y el dibujo, en boolean-todos-apagados.png:
+ * ocho de los nueve controles recién puestos, medidos desde el borde del dibujo).
+ */
+const SEPARACION_BOOLEANO = 4;
+
 const CLAVE_ETIQUETA = "#etiqueta";
 export const idEtiqueta = (nodo) => `${nodo}${CLAVE_ETIQUETA}`;
 const esEtiqueta = (id) => id.endsWith(CLAVE_ETIQUETA);
@@ -70,7 +77,7 @@ const inicioCasilla = (tipo) => (CONTROLES[tipo]?.incrementador ? MEDIDAS_PANEL.
 export function cajaObjeto(tipo, x, y, config) {
   const M = MEDIDAS_PANEL;
   const b = estiloDe(tipo, config);
-  if (b) return { x, y, ancho: b.ancho, alto: b.alto, casilla: 0 };
+  if (b) return { x, y, ancho: b.ancho, alto: b.alto, casilla: 0, separacion: SEPARACION_BOOLEANO };
   const casilla = inicioCasilla(tipo);
   return { x, y, ancho: casilla + M.casilla, alto: M.alto, casilla };
 }
@@ -78,7 +85,7 @@ export function cajaObjeto(tipo, x, y, config) {
 export const caja = (n) => cajaObjeto(n.tipo, n.panel.x, n.panel.y, n.config);
 
 /** Una etiqueta que nunca se ha movido va encima de la casilla, alineada con ella. */
-const etiquetaPorDefecto = (k, tam) => [k.casilla, -(tam.alto + MEDIDAS_PANEL.separacion)];
+const etiquetaPorDefecto = (k, tam) => [k.casilla, -(tam.alto + (k.separacion ?? MEDIDAS_PANEL.separacion))];
 
 /** La caja de la etiqueta de un objeto del panel. */
 export const cajaEtiqueta = (n, medir, edicion) => Et.caja(n, "panel", caja(n), etiquetaPorDefecto, medir, edicion);
@@ -136,7 +143,7 @@ export function contenido(p, ctx) {
     // del objeto y de su etiqueta, punteado.
     const k = cajaObjeto(accion.bloque, accion.x, accion.y, accion.config);
     const t = Et.tamano(etiquetaNueva(accion.bloque, accion.config), ctx.medir);
-    html += `<div class="contorno-colocar" style="left:${px(k.x + k.casilla)};top:${px(k.y - t.alto - MEDIDAS_PANEL.separacion)};width:${px(t.ancho)};height:${px(t.alto)}"></div>`;
+    html += `<div class="contorno-colocar" style="left:${px(k.x + k.casilla)};top:${px(k.y - t.alto - (k.separacion ?? MEDIDAS_PANEL.separacion))};width:${px(t.ancho)};height:${px(t.alto)}"></div>`;
     html += `<div class="contorno-colocar objeto" style="left:${px(k.x)};top:${px(k.y)};width:${px(k.ancho)};height:${px(k.alto)}"></div>`;
   }
   if (accion?.tipo === "rectangulo") {

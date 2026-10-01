@@ -206,8 +206,10 @@ menús de clic derecho del panel y los 19 controles que faltan de Numeric.
   **Mechanical Action**: de fábrica es Switch When Pressed (Push Button,
   interruptores, deslizadores), y Latch When Released en OK, Cancel y Stop.
   Sólo Switch When Pressed se puede elegir; las otras cinco, en gris
-  (`acciones-mecanicas`). Los dibujos de los controles son aproximados; falta
-  compararlos píxel a píxel con las capturas (sección 5 de `capturar-labview.md`).
+  (`acciones-mecanicas`). Los dibujos de los diez controles se compararon con
+  las capturas a 1:1, apagados y encendidos (sección 5 de `capturar-labview.md`),
+  y llevan sus medidas en `glifos.mjs`; los toggles son los que más se alejan
+  (su sombra y su perspectiva son un mapa de bits en LabVIEW).
 - [x] Terminales booleanos en el diagrama (`bool-control`, `bool-indicator`) y su
   compilación: el panel lee y escribe booleanos. *(2026-10-01.)* Terminal verde
   con «TF» (icono y compacto), cableable a las funciones de Boolean; `.qvi` con
@@ -220,10 +222,13 @@ menús de clic derecho del panel y los 19 controles que faltan de Numeric.
   (spec/05 regla 40b) y OK, Cancel y Stop se comportan como un interruptor.
 - [ ] Capturar el menú de Stop/OK/Cancel (lleva además *Release Text*), la
   etiqueta oculta de los Rocker y el menú del terminal de un indicador.
-- [ ] Revisar una medida: a escala 1:1 el terminal de icono de un control mide
-  38 × 38 px tanto en Boolean como en Numeric (que acaba de medirse otra vez), y
-  el compacto, 32 × 16; el código usa 36 × 36 y 33 × 17
-  (`MEDIDAS_TERMINAL_PANEL`), que salieron de una captura a 150 %. Sin tocar.
+- [x] Medida de los terminales del panel *(2026-10-01)*: a 1:1 el de icono
+  mide 38 × 38 px y el compacto, 32 × 16, en Numeric y en Boolean, control e
+  indicador (`MEDIDAS_TERMINAL_PANEL`; capturas `boolean-terminales-icono.png`,
+  `boolean-terminal-compacto.png` y `boolean-terminal-compacto-indicador.png`).
+  El cable sale por la punta de la flecha, a 19,5 px de arriba (icono) o 8,5
+  (compacto). Pendiente: el interior de un terminal numérico (casilla e
+  incrementador) sigue siendo el de la captura al 150 %, sólo desplazado.
 - [ ] Menú de la constante booleana y el de las funciones lógicas (capturar).
 - Las funciones sobre arrays de booleanos se compilan en M6.
 
@@ -302,3 +307,4 @@ de errores, las sondas y el resaltado de ejecución.
 - 2026-10-01 — M1: Math & Scientific Constants, Range Limits For Type y Expression Node hechos; Enum y Ring compilan, sin su edición.
 - 2026-10-01 — M1: Expression Node comprobado en LabVIEW y corregido (`**` es la potencia, `^` el o exclusivo; 39 funciones). Range Limits con DBL: −Inf/+Inf. Cerrada la parte de M1 que pide el §3b; lo aplazado sigue sin marcar. Siguiente: M2, Boolean de verdad.
 - 2026-10-01 — M2, primer paso: Controls ▸ Modern ▸ Boolean capturada (13 elementos, 3 columnas, menús y las 6 acciones mecánicas), 10 controles hechos con su terminal «TF» verde, `bool-control` y `bool-indicator` compilados (i32 0/1) y `.qvi` con clase y acción mecánica. Sólo Switch When Pressed es elegible; modo Run del panel y Latch, pendientes de la decisión de ejecución (M4).
+- 2026-10-01 — M2: dibujos de los diez controles booleanos comparados con LabVIEW a 1:1 (apagados y encendidos) y corregidos; terminales del panel a 38 × 38 (icono) y 32 × 16 (compacto), con la etiqueta de un booleano a 4 px del dibujo. Sin resolver: la caja exacta de los toggles y la posición de sus etiquetas.

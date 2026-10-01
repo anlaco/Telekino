@@ -684,36 +684,56 @@ export const CONTROLES = {
       [[18, 18, "#dc3c32"], [29, 18, "#f0be1e"], [18, 29, "#3cb43c"], [29, 29, AZUL_CONTROL]].map(([x, y, c]) => `<circle cx="${x}" cy="${y}" r="4" fill="${c}"/>`).join(""),)),
 };
 
+/** El tipo de un terminal (TF, DBL…): Arial en negrita, sin contorno, con un píxel entre letras. */
+const textoTerminal = (x, y, t, tam, color) =>
+  `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-family="Arial, 'Liberation Sans', sans-serif" font-size="${tam}" font-weight="700" letter-spacing="1" fill="${color}">${t}</text>`;
+
 /**
- * El terminal de un control o indicador numérico en el diagrama, en su vista de
- * icono: el control en pequeño, con su tipo abajo, y la flecha del lado por el
- * que sale (control) o entra (indicador) el dato. Rejilla de 36 × 36; el borde
- * es del color del tipo: doble y grueso en un control, fino en un indicador,
- * como en block-diagram/numeric-terminales-icono.png.
+ * El terminal de un control o indicador en el diagrama, en su vista de icono:
+ * el control en pequeño, con su tipo abajo, y la flecha del lado por el que sale
+ * (control) o entra (indicador) el dato. Mide 38 × 38 px, medidos con la
+ * herramienta de selección sobre block-diagram/boolean-terminales-icono.png
+ * (1:1, un control, un indicador y un OK Button, los tres de 38 × 38): un borde
+ * del color del tipo en tres capas, de fuera adentro, verde 2 + blanco 1 + verde 1
+ * en un control y verde 1 + blanco 2 + verde 1 en un indicador, y dentro 30 × 30
+ * de gris #e2. La pestaña del tipo, de 16 × 8, muerde el borde de abajo
+ * (columnas 11 a 26); la flecha, de 5 × 9 con el contorno negro y el relleno
+ * blanco, está a 19 px de arriba, en el borde de la derecha de un control y en el
+ * de la izquierda de un indicador.
  */
 export function terminalPanelIcono(control, color, tipo, dibujo) {
   const borde = control
-    ? `<rect x="1.25" y="1.25" width="33.5" height="33.5" fill="none" stroke="${color}" stroke-width="2.5"/>`
-    : `<rect x="0.75" y="0.75" width="34.5" height="34.5" fill="none" stroke="${color}" stroke-width="1.5"/>`;
-  const interior = `<rect x="4.25" y="4.25" width="27.5" height="27.5" fill="#e4e4e4" stroke="${color}" stroke-width="1.5"/>`;
+    ? `<rect x="1" y="1" width="36" height="36" fill="#fff" stroke="${color}" stroke-width="2"/>`
+    : `<rect x="0.5" y="0.5" width="37" height="37" fill="#fff" stroke="${color}" stroke-width="1"/>`;
+  const interior = `<rect x="3.5" y="3.5" width="31" height="31" fill="#e2e2e2" stroke="${color}" stroke-width="1"/>`;
   // `dibujo`: el del control, si no es un numérico (los booleanos).
-  const dentro = dibujo ?? (control ? incrementador(6, 9, 13) + casilla(12.5, 11, 29, 20, "1.23", "#fff", 6.5) : casilla(9, 11, 27.5, 20, "1.23", "#fff", 6.5));
-  const flechita = control ? poligono([[29, 13], [32.5, 15.5], [29, 18]], TINTA) : poligono([[4, 13], [7.5, 15.5], [4, 18]], TINTA);
-  const etiqueta = `<rect x="10" y="25" width="16" height="9" fill="#fff" stroke="${color}" stroke-width="1.2"/>` + texto48(18, 29.8, tipo, 6.5, color, 700);
-  return svg(borde + interior + dentro + flechita + etiqueta, "0 0 36 36");
+  const dentro = `<g transform="translate(1 1)">${dibujo ?? (control ? incrementador(6, 9, 13) + casilla(12.5, 11, 29, 20, "1.23", "#fff", 6.5) : casilla(9, 11, 27.5, 20, "1.23", "#fff", 6.5))}</g>`;
+  const flechita = control
+    ? `<path d="M32.5 15.5 V23.5 L36.5 19.5 Z" fill="#fff" stroke="#000" stroke-width="1"/>`
+    : `<path d="M2.5 15.5 V23.5 L6.5 19.5 Z" fill="#fff" stroke="#000" stroke-width="1"/>`;
+  const etiqueta = `<rect x="11.5" y="29.5" width="15" height="8" fill="#fff"/><polyline points="11.5,37 11.5,29.5 26.5,29.5 26.5,37" fill="none" stroke="${color}" stroke-width="1"/>` + textoTerminal(19, 33.3, tipo, 9.5, color);
+  return svg(borde + interior + dentro + flechita + etiqueta, "0 0 38 38");
 }
 
 /**
  * El mismo terminal sin vista de icono: una caja compacta con el tipo, de
- * 33 × 17, como en block-diagram/numeric-terminales.png.
+ * 32 × 16 (block-diagram/boolean-terminal-compacto.png, un control, y
+ * boolean-terminal-compacto-indicador.png). Un control: verde 2, blanco 1 y una
+ * caja interior de verde 1 desde la columna 3; un indicador: verde 1, blanco 2 y
+ * la caja. En el lado del dato, un bloque verde claro de 10 × 12 con la flecha
+ * gris oscura (#4c4c3d).
  */
 export function terminalPanelCompacto(control, color, tipo) {
   const borde = control
-    ? `<rect x="1" y="1" width="31" height="15" fill="#fff" stroke="${color}" stroke-width="2"/>`
-    : `<rect x="0.6" y="0.6" width="31.8" height="15.8" fill="#fff" stroke="${color}" stroke-width="1.2"/>`;
-  const interior = `<rect x="3.5" y="3.5" width="26" height="10" fill="#fff" stroke="${color}" stroke-width="1"/>`;
-  const flechita = control ? poligono([[25.5, 5.5], [28.5, 8.5], [25.5, 11.5]], "#4a4a3a") : poligono([[4.5, 5.5], [7.5, 8.5], [4.5, 11.5]], "#4a4a3a");
-  return svg(borde + interior + texto48(control ? 15 : 18, 8.7, tipo, 7.5, color, 700) + flechita, "0 0 33 17");
+    ? `<rect x="1" y="1" width="30" height="14" fill="#fff" stroke="${color}" stroke-width="2"/>`
+    : `<rect x="0.5" y="0.5" width="31" height="15" fill="#fff" stroke="${color}" stroke-width="1"/>`;
+  const caja = control
+    ? `<rect x="3.5" y="3.5" width="19" height="9" fill="#fff" stroke="${color}" stroke-width="1"/>`
+    : `<rect x="9.5" y="3.5" width="19" height="9" fill="#fff" stroke="${color}" stroke-width="1"/>`;
+  const bloque = control
+    ? `<rect x="22.5" y="2.5" width="9" height="11" fill="#b2d8b2" stroke="#4ca54c" stroke-width="1"/>` + poligono([[28, 5], [28, 11], [30.5, 8]], "#4c4c3d")
+    : `<rect x="0.5" y="2.5" width="9" height="11" fill="#b2d8b2" stroke="#4ca54c" stroke-width="1"/>` + poligono([[4, 5], [4, 11], [6.5, 8]], "#4c4c3d");
+  return svg(borde + caja + bloque + textoTerminal(16.5, 8.2, tipo, 8.4, color), "0 0 32 16");
 }
 
 // ——— La subpaleta Boolean ———
@@ -911,11 +931,14 @@ for (const [bloque, { simbolo }] of Object.entries(CONSTANTES_MATEMATICAS)) {
 // ——— Controls ▸ Modern ▸ Boolean ———
 //
 // Medidas y aspecto de capturas-labview/front-panel/boolean-todos-apagados.png
-// y boolean-todos-tras-clic.png (LabVIEW 2026 Q3, escala 1:1). `ancho` y `alto`
-// son la tinta del control, con su sombra; el dibujo es propio y de dos
-// estados, apagado (`false`) y encendido (`true`). `indicador`: LabVIEW pone
-// los LED como indicadores y los demás como controles; `mecanica`, la acción
-// mecánica de fábrica, que se leyó en el submenú Mechanical Action de cada uno.
+// y boolean-todos-tras-clic.png (LabVIEW 2026 Q3, escala 1:1), píxel a píxel
+// (el 2026-10-01, lado a lado con el editor a 1:1, ampliados). La LED redonda
+// encendida sale de una foto de la pantalla de la VM con ella en TRUE y la
+// cuadrada, de otra. `ancho` y `alto` son la caja del control, sombra incluida;
+// el dibujo es propio y de dos estados, apagado (`false`) y encendido (`true`).
+// `indicador`: LabVIEW pone los LED como indicadores y los demás como
+// controles; `mecanica`, la acción mecánica de fábrica, que se leyó en el
+// submenú Mechanical Action de cada uno.
 
 const SOMBRA = "#9a9a9a";
 const aro = (cx, cy, rx, ry, relleno, trazo = "#4a4a4a", grosor = 1.1) =>
@@ -937,47 +960,173 @@ const capsula = (w, h, izquierda, derecha, flecha, sombra) => {
 /** Gira un cuarto de vuelta un dibujo de alto `h`, para hacer la versión vertical con el código de la horizontal. */
 const girado = (h, cuerpo) => `<g transform="translate(${h} 0) rotate(90)">${cuerpo}</g>`;
 
-/** Un interruptor de palanca: horizontal (36 × 22) o vertical (22 × 26). */
-const palanca = (vertical, encendido) => {
-  const base = `<circle cx="${vertical ? 11 : 18}" cy="${vertical ? 14 : 10}" r="4.2" fill="#bdbdbd" stroke="#6a6a6a" stroke-width="0.9"/>`;
-  if (!vertical) {
-    const x0 = encendido ? 17 : 1;
-    const color = encendido ? "#d8d8d8" : "#303030";
-    return (
-      `<ellipse cx="${encendido ? 25 : 14}" cy="15" rx="10" ry="3" fill="${SOMBRA}" opacity="0.7"/>` + base +
-      `<rect x="${x0}" y="6.5" width="17" height="7" rx="3.5" fill="${color}" stroke="#555" stroke-width="0.9"/>`
-    );
-  }
-  const y0 = encendido ? 2 : 10;
-  const color = encendido ? "#303030" : "#d8d8d8";
-  return `<ellipse cx="16" cy="${encendido ? 14 : 19}" rx="3" ry="8" fill="${SOMBRA}" opacity="0.7"/>` + base + `<rect x="7.5" y="${y0}" width="7" height="14" rx="3.5" fill="${color}" stroke="#555" stroke-width="0.9"/>`;
-};
+const FUENTE = "Arial,'Liberation Sans',sans-serif";
+/** Un degradado lineal; `paradas` es [posición, color, opacidad?]. `eje`: x1 y1 x2 y2 en fracciones de la caja. */
+const degradado = (id, eje, paradas) =>
+  `<linearGradient id="${id}" x1="${eje[0]}" y1="${eje[1]}" x2="${eje[2]}" y2="${eje[3]}">${paradas.map(([o, c, a = 1]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join("")}</linearGradient>`;
+const radial = (id, cx, cy, r, paradas) =>
+  `<radialGradient id="${id}" cx="${cx}" cy="${cy}" r="${r}">${paradas.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join("")}</radialGradient>`;
+/** Un desenfoque, para las sombras y los brillos. */
+const difuso = (id, d) => `<filter id="${id}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${d}"/></filter>`;
+const defs = (...cosas) => `<defs>${cosas.join("")}</defs>`;
+const elipse = (cx, cy, rx, ry, extra) => `<ellipse cx="${f(cx)}" cy="${f(cy)}" rx="${f(rx)}" ry="${f(ry)}" ${extra}/>`;
 
-/** Un deslizador: su carril azulado y la tapa clara, a un extremo u otro. */
-const deslizador = (vertical, encendido) => {
-  const [w, h] = vertical ? [16, 46] : [46, 16];
-  const largo = vertical ? h : w;
-  const tapa = largo * 0.6;
-  const centro = (encendido ? largo - 0.5 - tapa / 2 : 0.5 + tapa / 2).toFixed(1);
-  const carril = aro(w / 2, h / 2, w / 2 - 0.5, h / 2 - 0.5, "#6b6b88", "#4a4a5a", 0.8);
-  return vertical
-    ? carril + `<ellipse cx="${w / 2}" cy="${centro}" rx="${w / 2 - 1.5}" ry="${tapa / 2}" fill="#d6d6d6" stroke="#6a6a6a" stroke-width="0.9"/>`
-    : carril + `<ellipse cx="${centro}" cy="${h / 2}" rx="${tapa / 2}" ry="${h / 2 - 1.5}" fill="#d6d6d6" stroke="#6a6a6a" stroke-width="0.9"/>`;
-};
+/**
+ * Push Button (50 × 22; boolean-todos-*.png, desde el píxel 671,486): óvalo de
+ * 48 × 19 con el contorno gris oscuro (#616161, más negro abajo, #4a4a4a) y un
+ * degradado vertical de #d5 a #a8 (apagado) o de #a6 a #8d (encendido); abajo a
+ * la derecha, la sombra gris apagado y un halo blanco encendido. La flecha, de
+ * 14 × 10 px, es verde oscuro (#3e5e28 a #23420d) o verde vivo (#71ff28 a #55f80d).
+ */
+const botonPulsador = (e) =>
+  defs(
+    degradado("pb-a", [0, 0, 0, 1], [[0, "#d6d6d6"], [0.2, "#c8c8c8"], [0.5, "#c0c0c0"], [0.85, "#bcbcbc"], [1, "#a0a0a0"]]),
+    degradado("pb-e", [0, 0, 0, 1], [[0, "#adadad"], [0.2, "#9c9c9c"], [0.6, "#969696"], [0.9, "#8d8d8d"], [1, "#707070"]]),
+    degradado("pf-a", [0, 0, 1, 0], [[0, "#3e5e28"], [1, "#23420d"]]),
+    degradado("pf-e", [0, 0, 1, 0], [[0, "#71ff28"], [1, "#55f80d"]]),
+    difuso("pb-d", 1.3),
+  ) +
+  (e ? elipse(26.5, 11.3, 23.5, 9.2, 'fill="#fff" opacity="0.9" filter="url(#pb-d)"') : elipse(26.8, 11.8, 23.5, 9, 'fill="#000" opacity="0.5" filter="url(#pb-d)"')) +
+  elipse(25, 9.6, 23.5, 9.25, `fill="url(#${e ? "pb-e" : "pb-a"})" stroke="#5c5c5c" stroke-width="1.1"`) +
+  `<path d="M14 18.8 Q25 20 36 18.8" fill="none" stroke="#3a3a3a" stroke-width="1.4"/>` +
+  elipse(14, 4, 8, 2.1, `fill="#fff" opacity="${e ? 0.3 : 0.65}" filter="url(#pb-d)"`) +
+  poligono([[31, 5.2], [44.6, 10], [31, 14.8]], `url(#${e ? "pf-e" : "pf-a"})`);
 
-/** Un botón con rótulo (OK, Cancel, Stop): marco oscuro y cara en relieve, que se hunde al encenderse. */
-const boton = (w, rotulo, color, encendido) =>
-  `<rect x="0.75" y="0.75" width="${w - 1.5}" height="18.5" fill="${encendido ? "#8d8d8d" : "#cfcfcf"}" stroke="#606060" stroke-width="1.5"/>` +
-  `<rect x="2.5" y="2.5" width="${w - 5}" height="15" fill="${encendido ? "#a2a2a2" : "#dedede"}"/>` +
-  `<text x="${w / 2}" y="10.4" text-anchor="middle" dominant-baseline="central" font-family="Arial,'Liberation Sans',sans-serif" font-size="${rotulo.length > 4 ? 9.5 : 11}" font-weight="700" fill="${color}">${rotulo}</text>`;
-
-/** Los LED: redondo, 21 × 21, y cuadrado, 30 × 14. */
+/**
+ * Round LED (18 × 18, desde 1138,290): esfera de 16 px de diámetro con un
+ * degradado radial desde el brillo arriba a la izquierda; apagada, verde
+ * muy oscuro (#3f6029 a #122903); encendida, #82ff3f a #38bf03. Un halo gris
+ * arriba a la izquierda y otro blanco abajo a la derecha, como la sombra de un
+ * bisel.
+ */
 const ledRedondo = (e) =>
-  `<circle cx="10.5" cy="10.5" r="9.6" fill="none" stroke="#fff" stroke-width="1.2"/><circle cx="10.5" cy="10.5" r="8.6" fill="${e ? "#3fe01f" : "#1b3f0b"}" stroke="${e ? "#5a8a50" : "#555"}" stroke-width="1"/>` +
-  (e ? `<ellipse cx="8.5" cy="7.8" rx="3.6" ry="2.6" fill="#b5ff9a" opacity="0.8"/>` : `<ellipse cx="8.5" cy="7.8" rx="3" ry="2" fill="#3a6a22" opacity="0.6"/>`);
-const ledCuadrado = (e) =>
-  `<rect x="0.5" y="0.5" width="29" height="13" fill="#bdbdbd" stroke="#8a8a8a" stroke-width="1"/><rect x="2.5" y="2.5" width="25" height="9" fill="${e ? "#2fdc2f" : "#1d4a0e"}"/>` +
-  `<rect x="2.5" y="2.5" width="25" height="3" fill="${e ? "#8dff8d" : "#3a6a22"}" opacity="0.55"/>`;
+  defs(
+    radial("rl-a", 0.38, 0.3, 0.78, [[0, "#5d8a3f"], [0.25, "#3b5f26"], [0.65, "#254a10"], [1, "#122903"]]),
+    radial("rl-e", 0.38, 0.3, 0.78, [[0, "#9bff6a"], [0.25, "#6bff15"], [0.7, "#4ce808"], [1, "#37bc03"]]),
+    difuso("rl-d", 0.7),
+  ) +
+  `<circle cx="9.9" cy="10" r="7.7" fill="none" stroke="#fff" stroke-width="1.6" filter="url(#rl-d)"/>` +
+  `<circle cx="8.9" cy="8.9" r="7.9" fill="none" stroke="#000" stroke-opacity="0.2" stroke-width="1.6" filter="url(#rl-d)"/>` +
+  `<circle cx="9.1" cy="9.1" r="7.4" fill="url(#${e ? "rl-e" : "rl-a"})" stroke="${e ? "#5f9a45" : "#4f6a40"}" stroke-width="0.8"/>` +
+  elipse(6.9, 5.7, 2.3, 1.6, `fill="#fff" opacity="${e ? 0.4 : 0.22}" filter="url(#rl-d)"`);
+
+/**
+ * Square LED (30 × 14, desde 980,420): bisel de 3 px (gris #d3, #c2, #b7 arriba
+ * y a la izquierda; blanco #ee, #f2, #ed abajo y a la derecha) alrededor de una
+ * ventana de 24 × 8 con degradado en diagonal, #52703e a #162f04 apagada y
+ * #7fff3a a #42d505 encendida, y un reflejo arriba a la izquierda.
+ */
+const ledCuadrado = (e) => {
+  const bisel = (colores, tl) =>
+    colores
+      .map((c, i) => `<polyline points="${tl ? `${i + 0.5},${13.5 - i} ${i + 0.5},${i + 0.5} ${29.5 - i},${i + 0.5}` : `${29.5 - i},${i + 0.5} ${29.5 - i},${13.5 - i} ${i + 0.5},${13.5 - i}`}" fill="none" stroke="${c}" stroke-width="1"/>`)
+      .join("");
+  return (
+    defs(
+      degradado("sl-a", [0, 0, 1, 1], [[0, "#4a6a34"], [0.35, "#3a5a25"], [0.7, "#21400c"], [1, "#162f04"]]),
+      degradado("sl-e", [0, 0, 0.3, 1], [[0, "#82ff3e"], [0.5, "#5cff13"], [1, "#42d505"]]),
+      difuso("sl-d", 0.9),
+    ) +
+    bisel(["#eeeeee", "#f2f2f2", "#ededed"], false) + bisel(["#d3d3d3", "#c2c2c2", "#b7b7b7"], true) +
+    `<rect x="3" y="3" width="24" height="8" fill="url(#${e ? "sl-e" : "sl-a"})"/>` +
+    elipse(9, 4.7, 4.5, 1.1, `fill="${e ? "#d8ffc0" : "#a8c89a"}" opacity="${e ? 0.35 : 0.5}" filter="url(#sl-d)"`)
+  );
+};
+
+/**
+ * Toggle horizontal (47 × 20, desde 1284,290). La palanca es una cápsula de
+ * 25 × 14 con la bola clara (#f0 con un brillo) y el vástago negro (#2a); apagado
+ * apunta a la izquierda y encendido, a la derecha y más abajo, con una sombra
+ * larga hacia la esquina. Tras ella, un aro gris de 12 px de diámetro.
+ */
+const palancaH = (e) =>
+  defs(
+    degradado("th-bola", [0, 0, 0, 1], [[0, "#f2f2f2"], [0.5, "#bdbdbd"], [1, "#7a7a7a"]]),
+    degradado("th-claro", [0, 0, 0, 1], [[0, "#e4e4e4"], [0.3, "#c4c4c4"], [0.75, "#8e8e8e"], [1, "#4a4a4a"]]),
+    degradado("th-vastago", [0, 0, 0, 1], [[0, "#5a5a5a"], [0.4, "#303030"], [1, "#1c1c1c"]]),
+    difuso("th-d", 1.4),
+  ) +
+  (e
+    ? `<rect x="24" y="6" width="24" height="8.5" rx="4.25" transform="rotate(21 24 10)" fill="#000" opacity="0.32" filter="url(#th-d)"/>` +
+      `<circle cx="17" cy="5.5" r="4.6" fill="#d4d4d4" opacity="0.7" stroke="#b0b0b0"/>` +
+      `<rect x="16" y="1" width="22" height="10.5" rx="5" fill="url(#th-claro)"/>` +
+      `<rect x="33.5" y="2" width="4.5" height="8.5" rx="2.2" fill="#2a2a2a"/>` +
+      elipse(31, 5, 1.8, 2.4, 'fill="#fff" opacity="0.7"') + elipse(18.5, 3.5, 1.8, 1.5, 'fill="#fff" opacity="0.8"')
+    : elipse(15.7, 14.7, 6, 4.7, 'fill="#000" opacity="0.28" filter="url(#th-d)"') +
+      `<circle cx="21" cy="5.5" r="6" fill="#c8c8c8" opacity="0.75" stroke="#a8a8a8"/>` +
+      `<rect x="0" y="1" width="22.5" height="10.5" rx="5" fill="url(#th-vastago)"/>` +
+      `<rect x="0" y="1" width="8" height="10.5" rx="5" fill="url(#th-bola)"/>` +
+      elipse(3.6, 4.4, 1.8, 1.8, 'fill="#fff" opacity="0.9"'));
+
+/**
+ * Toggle vertical (20 × 47, desde 838,412): la palanca vertical de 10 × 21, con
+ * la bola clara arriba (encendido) o abajo (apagado) y la sombra al lado.
+ */
+const palancaV = (e) =>
+  defs(
+    degradado("tv-bola", [0, 0, 1, 0], [[0, "#f4f4f4"], [0.5, "#b8b8b8"], [1, "#6a6a6a"]]),
+    degradado("tv-claro", [0, 0, 1, 0], [[0, "#e0e0e0"], [0.55, "#a8a8a8"], [0.85, "#8a8a8a"], [1, "#333"]]),
+    degradado("tv-vastago", [0, 0, 1, 0], [[0, "#6a6a6a"], [0.55, "#303030"], [1, "#222"]]),
+    difuso("tv-d", 1.4),
+  ) +
+  (e
+    ? elipse(16, 15, 4.8, 6, 'fill="#000" opacity="0.28" filter="url(#tv-d)"') +
+      elipse(6.5, 22.3, 6.4, 2.7, 'fill="#c0c0c0" opacity="0.8" stroke="#a8a8a8"') +
+      `<rect x="1.2" y="0" width="10.3" height="21.5" rx="5" fill="url(#tv-vastago)"/>` +
+      `<rect x="1.2" y="0" width="10.3" height="8" rx="4.5" fill="url(#tv-bola)"/>` + elipse(5.6, 3.2, 2, 1.8, 'fill="#fff" opacity="0.9"')
+    : `<rect x="11" y="20" width="8.5" height="26" rx="4.2" transform="rotate(-23 11 20)" fill="#000" opacity="0.3" filter="url(#tv-d)"/>` +
+      elipse(6.2, 16.5, 6.4, 3.2, 'fill="#c8c8c8" opacity="0.8" stroke="#b0b0b0"') +
+      `<rect x="1.1" y="15.5" width="9.7" height="21.5" rx="4.8" fill="url(#tv-claro)"/>` +
+      `<rect x="2.5" y="35" width="7" height="2.3" rx="1" fill="#222" opacity="0.8"/>` +
+      elipse(4.6, 17.4, 1.6, 1.2, 'fill="#fff" opacity="0.8"') + elipse(5, 32, 2, 1.5, 'fill="#fff" opacity="0.9"'));
+
+/**
+ * Slide Switch (44 × 14, desde 1125,421): carril elíptico #6a6a82 de 44 × 12 con
+ * el canto gris (#8f8f8f) y un filo blanco abajo a la derecha, y la tapa de
+ * 31 × 10 (#dc arriba a #93 abajo, canto oscuro a la derecha y abajo, #373737);
+ * apagada, a la izquierda; encendida, a la derecha.
+ */
+const deslizador = (vertical, e) => {
+  const [w, h] = vertical ? [16, 46] : [44, 14];
+  const largo = vertical ? h : w;
+  const [a, b] = vertical ? [largo - 15.5, 15.5] : [17.8, largo - 17.2];
+  const centro = vertical ? (e ? 15.5 : 30.5) : e ? 27.3 : 17.8;
+  void a; void b;
+  const tapa = vertical
+    ? elipse(w / 2 - 0.2, centro, 6.8, 15.5, 'fill="url(#ds-tv)" stroke="#8e8e8e" stroke-width="0.9"') + elipse(w / 2 - 3, centro - 7, 1.8, 4, 'fill="#fff" opacity="0.6" filter="url(#ds-d)"') + `<path d="M${w / 2 + 5} ${centro - 8} Q${w / 2 + 6.5} ${centro} ${w / 2 + 5} ${centro + 9}" fill="none" stroke="#222" stroke-width="1.1"/>`
+    : elipse(centro, h / 2 - 1.2, 15.5, 5.3, 'fill="url(#ds-th)" stroke="#8e8e8e" stroke-width="0.9"') + elipse(centro - 8, h / 2 - 3.7, 4, 1.4, 'fill="#fff" opacity="0.6" filter="url(#ds-d)"') + `<path d="M${centro - 7} ${h / 2 + 3.9} Q${centro + 3} ${h / 2 + 4.4} ${centro + 12} ${h / 2 + 2}" fill="none" stroke="#2a2a2a" stroke-width="1.1"/>`;
+  return (
+    defs(
+      degradado("ds-th", [0, 0, 0.35, 1], [[0, "#e0e0e0"], [0.35, "#cacaca"], [0.7, "#bcbcbc"], [1, "#9a9a9a"]]),
+      degradado("ds-tv", [0, 0, 1, 0.3], [[0, "#e0e0e0"], [0.45, "#c4c4c4"], [1, "#9a9a9a"]]),
+      difuso("ds-d", 0.7),
+    ) +
+    elipse(w / 2 + 0.6, h / 2 + 0.2, w / 2 - 0.5, h / 2 - 0.8, 'fill="#fff" opacity="0.85"') +
+    elipse(w / 2, h / 2 - 1, w / 2 - 0.5, h / 2 - 1.2, 'fill="#6a6a82" stroke="#8f8f8f" stroke-width="0.9"') +
+    tapa
+  );
+};
+
+/**
+ * OK, Cancel y Stop (39 × 20, 47 × 20 y 39 × 20; desde 827,543): marco negro
+ * (#434343) de 1 px; cara #c7 a #d2 a la izquierda (4 px), plana #bf en medio, y
+ * oscureciéndose a la derecha (#aa a #5e en 5 px) y abajo (#78 en la última fila);
+ * pulsado, la cara es #96 y el marco, #3f. El rótulo, en Arial de 12 px.
+ */
+const boton = (w, rotulo, color, e) =>
+  defs(
+    degradado(`bt-v${e}`, [0, 0, 0, 1], e
+      ? [[0, "#7a7a7a"], [0.1, "#9c9c9c"], [0.25, "#b2b2b2"], [0.5, "#a3a3a3"], [0.85, "#8b8b8b"], [1, "#5a5a5a"]]
+      : [[0, "#cecece"], [0.2, "#d6d6d6"], [0.5, "#c8c8c8"], [0.8, "#b4b4b4"], [0.94, "#acacac"], [1, "#787878"]]),
+    degradado(`bt-h${e}`, [0, 0, 1, 0], [[0, "#000", 0], [0.82, "#000", 0], [1, "#000", e ? 0.45 : 0.62]]),
+    degradado("bt-i", [0, 0, 1, 0], [[0, "#fff", 0.2], [1, "#fff", 0]]),
+    degradado(`bt-p${e}`, [0, 0, 0, 1], e ? [[0, "#a6a6a6"], [1, "#8f8f8f"]] : [[0, "#c9c9c9"], [1, "#b2b2b2"]]),
+  ) +
+  `<rect x="0.5" y="0.5" width="${w - 1}" height="19" fill="url(#bt-v${e})" stroke="${e ? "#3f3f3f" : "#434343"}" stroke-width="1"/>` +
+  `<rect x="1" y="1" width="${w - 2}" height="18" fill="url(#bt-h${e})"/>` +
+  `<rect x="1" y="1" width="4" height="17" fill="url(#bt-i)"/>` +
+  `<rect x="5" y="4" width="${w - 11}" height="12" fill="url(#bt-p${e})"/>` +
+  `<text x="${w / 2}" y="13.7" text-anchor="middle" font-family="${FUENTE}" font-size="11.4" fill="${color}">${rotulo}</text>`;
 
 /** El grupo de botones de radio: sólo se pinta, de momento (es un cluster). */
 const radios = () =>
@@ -986,22 +1135,20 @@ const radios = () =>
     .map(([y, on, t]) => `<text x="5" y="${y}" font-family="Arial,'Liberation Sans',sans-serif" font-size="11" fill="#000">${t}</text><circle cx="11" cy="${y + 15}" r="5" fill="${on ? "#0a64c8" : "#fff"}" stroke="#333" stroke-width="0.8"/>${on ? `<circle cx="11" cy="${y + 15}" r="2" fill="#fff"/>` : ""}<text x="20" y="${y + 15.5}" dominant-baseline="central" font-family="Arial,'Liberation Sans',sans-serif" font-size="11" fill="#000">OFF/ON</text>`)
     .join("");
 
-const GRIS_CLARO = "#dcdcdc";
-const GRIS_PULSADO = "#a8a8a8";
 /**
  * Los controles booleanos de la paleta, por el último segmento de su id (que es
  * el `style` del control): `dibujo(encendido)` da el SVG interior, en una caja
  * de `ancho` × `alto` px.
  */
 export const BOOLEANOS = {
-  "push-button": { ancho: 50, alto: 22, indicador: false, mecanica: "switch-when-pressed", etiqueta: "Boolean", dibujo: (e) => capsula(50, 22, e ? GRIS_PULSADO : GRIS_CLARO, e ? GRIS_PULSADO : GRIS_CLARO, e ? "#5cff1c" : "#2c5a14", !e) },
+  "push-button": { ancho: 50, alto: 22, indicador: false, mecanica: "switch-when-pressed", etiqueta: "Boolean", dibujo: botonPulsador },
   rocker: { ancho: 50, alto: 22, indicador: false, mecanica: "switch-when-pressed", etiqueta: "Boolean", dibujo: (e) => capsula(50, 22, e ? "#8c8c8c" : "#d0d0d0", "#e2e2e2", null, !e) },
   "vert-rocker": { ancho: 22, alto: 50, indicador: false, mecanica: "switch-when-pressed", etiqueta: "Boolean", dibujo: (e) => girado(22, capsula(50, 22, e ? "#8c8c8c" : "#d0d0d0", "#e2e2e2", null, !e)) },
-  "round-led": { ancho: 21, alto: 21, indicador: true, etiqueta: "Boolean", dibujo: ledRedondo },
-  "horizontal-toggle-switch": { ancho: 36, alto: 22, indicador: false, mecanica: "switch-when-pressed", etiqueta: "Boolean", dibujo: (e) => palanca(false, e) },
-  "vertical-toggle-switch": { ancho: 22, alto: 26, indicador: false, mecanica: "switch-when-pressed", etiqueta: "Boolean", dibujo: (e) => palanca(true, e) },
+  "round-led": { ancho: 18, alto: 18, indicador: true, etiqueta: "Boolean", dibujo: ledRedondo },
+  "horizontal-toggle-switch": { ancho: 38, alto: 20, indicador: false, mecanica: "switch-when-pressed", etiqueta: "Boolean", dibujo: palancaH },
+  "vertical-toggle-switch": { ancho: 20, alto: 38, indicador: false, mecanica: "switch-when-pressed", etiqueta: "Boolean", dibujo: palancaV },
   "square-led": { ancho: 30, alto: 14, indicador: true, etiqueta: "Boolean", dibujo: ledCuadrado },
-  "slide-switch": { ancho: 46, alto: 16, indicador: false, mecanica: "switch-when-pressed", etiqueta: "Boolean", dibujo: (e) => deslizador(false, e) },
+  "slide-switch": { ancho: 44, alto: 14, indicador: false, mecanica: "switch-when-pressed", etiqueta: "Boolean", dibujo: (e) => deslizador(false, e) },
   "vertical-slide-switch": { ancho: 16, alto: 46, indicador: false, mecanica: "switch-when-pressed", etiqueta: "Boolean", dibujo: (e) => deslizador(true, e) },
   "ok-button": { ancho: 39, alto: 20, indicador: false, mecanica: "latch-when-released", etiqueta: "OK Button", dibujo: (e) => boton(39, "OK", "#000", e) },
   "cancel-button": { ancho: 47, alto: 20, indicador: false, mecanica: "latch-when-released", etiqueta: "Cancel Button", dibujo: (e) => boton(47, "Cancel", "#000", e) },
@@ -1015,11 +1162,15 @@ export const dibujoBooleano = (estilo, encendido) => {
   return `<svg viewBox="0 0 ${b.ancho} ${b.alto}" aria-hidden="true" focusable="false">${b.dibujo(!!encendido)}</svg>`;
 };
 
-/** El mismo dibujo, pequeño, dentro del terminal del diagrama (36 × 36): la mitad de su tamaño, a lo sumo. */
+/**
+ * El mismo dibujo, pequeño, dentro del terminal del diagrama (38 × 38): como en
+ * boolean-terminales-icono.png, el ancho de 28 px de un Push Button o un OK
+ * Button, y 12 px de ancho el LED redondo (0,75 de su tamaño), centrados en (18,5, 19).
+ */
 const dibujoTerminal = (estilo, encendido) => {
   const b = BOOLEANOS[estilo] ?? BOOLEANOS["push-button"];
-  const k = Math.min(0.52, 22 / Math.max(b.ancho, b.alto));
-  return `<g transform="translate(${f(18 - (b.ancho * k) / 2)} ${f(16 - (b.alto * k) / 2)}) scale(${f(k)})">${b.dibujo(!!encendido)}</g>`;
+  const k = Math.min(0.75, 28 / b.ancho, 24 / b.alto);
+  return `<g transform="translate(${f(18.5 - (b.ancho * k) / 2)} ${f(18 - (b.alto * k) / 2)}) scale(${f(k)})">${b.dibujo(!!encendido)}</g>`;
 };
 
 /** El terminal booleano del diagrama: como el numérico, con «TF» y el dibujo del control dentro. */

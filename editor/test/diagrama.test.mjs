@@ -105,16 +105,18 @@ test("un menú se ajusta a su texto más largo", () => {
   assert.ok(Math.abs(constante - 334 / 1.5) <= 10, `el de la constante mide ${constante}; en el vídeo, 223`);
 });
 
-// numeric-terminales-icono.png y numeric-terminales.png: con View As Icon, el
+// numeric-terminales-icono.png y numeric-terminales.png (medidas a 1:1 en
+// boolean-terminales-icono.png: 38 × 38, y boolean-terminal-compacto.png:
+// 32 × 16): con View As Icon, el
 // terminal enseña el control en pequeño; sin ella, una caja compacta con DBL.
 // El cable entra o sale por la flecha. numeric-menu-control.png y
 // numeric-menu-indicador.png: sus menús, con View As Icon marcada.
 test("los terminales del panel se ven como icono o compactos", () => {
   const { g, ids } = con("control", "indicator");
   const [control, indicador] = g.nodos;
-  assert.deepEqual([D.caja(control, CTX).ancho, D.caja(control, CTX).alto], [36, 36]);
+  assert.deepEqual([D.caja(control, CTX).ancho, D.caja(control, CTX).alto], [38, 38]);
   const t = D.terminales(control, CTX).find((k) => k.puerto === "result");
-  assert.deepEqual([t.dir, t.x, t.y], ["out", control.x + 36, control.y + 15.5]);
+  assert.deepEqual([t.dir, t.x, t.y], ["out", control.x + 38, control.y + 19.5]);
   assert.equal(D.terminales(indicador, CTX).find((k) => k.puerto === "value").x, indicador.x, "el indicador recibe por la izquierda");
   assert.match(D.contenido({ ...ED.inicial(), g }, CTX, tipos(g, CAT)), />DBL</);
 
@@ -129,7 +131,7 @@ test("los terminales del panel se ven como icono o compactos", () => {
 
   d = ED.orden(d, "context.numeric-control.view-as-icon", CTX);
   const compacto = d.g.nodos[0];
-  assert.deepEqual([D.caja(compacto, CTX).ancho, D.caja(compacto, CTX).alto], [33, 17]);
+  assert.deepEqual([D.caja(compacto, CTX).ancho, D.caja(compacto, CTX).alto], [32, 16]);
   assert.equal(D.terminales(compacto, CTX)[0].y, compacto.y + 8.5);
   assert.ok(!ED.marcados(ED.abrirMenu(d, "context.numeric-control", ids[0], 0, 0)).has("context.numeric-control.view-as-icon"));
 });
@@ -167,7 +169,7 @@ test("el terminal de un control booleano se ve como icono o compacto y su menú 
   assert.equal((html.match(/>TF</g) ?? []).length, 2);
   assert.ok(html.includes(verde));
   assert.ok(html.includes(">STOP<"), "el terminal enseña el control en pequeño");
-  assert.deepEqual([D.caja(control, CTX).ancho, D.caja(control, CTX).alto], [36, 36], "como el numérico");
+  assert.deepEqual([D.caja(control, CTX).ancho, D.caja(control, CTX).alto], [38, 38], "como el numérico");
   assert.equal(D.terminales(control, CTX).find((k) => k.puerto === "result").dir, "out");
   assert.equal(D.terminales(indicador, CTX).find((k) => k.puerto === "value").dir, "in");
 
@@ -187,6 +189,6 @@ test("el terminal de un control booleano se ve como icono o compacto y su menú 
   // Sin View As Icon, la caja compacta con TF.
   d = ED.orden(ED.abrirMenu(d, "context.boolean-control-terminal", ids[0], 0, 0), "context.boolean-control-terminal.view-as-icon", CTX);
   html = D.contenido(d, CTX, tipos(d.g, CAT));
-  assert.deepEqual([D.caja(d.g.nodos[0], CTX).ancho, D.caja(d.g.nodos[0], CTX).alto], [33, 17]);
+  assert.deepEqual([D.caja(d.g.nodos[0], CTX).ancho, D.caja(d.g.nodos[0], CTX).alto], [32, 16]);
   assert.ok(!html.includes(">STOP<") && html.includes(">TF<"));
 });

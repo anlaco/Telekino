@@ -334,3 +334,25 @@ test("el menú de un control booleano cambia su acción mecánica", () => {
   // Esc cierra el menú.
   assert.equal(P.escape(p).menu, null);
 });
+
+// Las cajas de los diez controles booleanos hechos, medidas a 1:1 en
+// front-panel/boolean-todos-apagados.png y boolean-todos-tras-clic.png (el
+// Push Button también, con la herramienta de selección: 50 × 22), y la
+// etiqueta a 4 px del dibujo.
+test("los controles booleanos miden lo que en LabVIEW y su etiqueta queda a 4 px", () => {
+  const cajas = {
+    "push-button": [50, 22], "round-led": [18, 18], "horizontal-toggle-switch": [38, 20], "vertical-toggle-switch": [20, 38],
+    "square-led": [30, 14], "slide-switch": [44, 14], "vertical-slide-switch": [16, 46],
+    "ok-button": [39, 20], "cancel-button": [47, 20], "stop-button": [39, 20],
+  };
+  for (const [estilo, medida] of Object.entries(cajas)) {
+    const b = G.BOOLEANOS[estilo];
+    assert.deepEqual([b.ancho, b.alto], medida, estilo);
+    for (const e of [false, true]) assert.match(G.dibujoBooleano(estilo, e), /^<svg viewBox="0 0 \d+ \d+"/);
+  }
+  const k = P.cajaObjeto("bool-control", 100, 100, { style: "push-button" });
+  assert.equal(k.separacion, 4);
+  const n = { id: "n1", tipo: "bool-control", config: { style: "push-button" }, panel: { x: 100, y: 100 }, label: { text: "Boolean" } };
+  const e = P.cajaEtiqueta(n, CTX.medir, null);
+  assert.equal(e.y + e.alto + 4, 100, "el pie de la etiqueta, a 4 px del control");
+});

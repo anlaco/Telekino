@@ -98,11 +98,12 @@ function textoConstante(n, ctx, edicion) {
 }
 
 /**
- * El terminal de un control o un indicador: con vista de icono, 36 × 36 px, y
- * compacto, 33 × 17, de numeric-terminales-icono.png y numeric-terminales.png.
+ * El terminal de un control o un indicador: con vista de icono, 38 × 38 px, y
+ * compacto, 32 × 16, medidos a 1:1 en block-diagram/boolean-terminales-icono.png
+ * y boolean-terminal-compacto.png (y los de Numeric, que son los mismos).
  * `flecha` es la altura de su flecha, por donde entra o sale el cable.
  */
-export const MEDIDAS_TERMINAL_PANEL = { icono: { ancho: 36, alto: 36, flecha: 15.5 }, compacto: { ancho: 33, alto: 17, flecha: 8.5 } };
+export const MEDIDAS_TERMINAL_PANEL = { icono: { ancho: 38, alto: 38, flecha: 19.5 }, compacto: { ancho: 32, alto: 16, flecha: 8.5 } };
 const esDelPanel = (n, ctx) => !!ctx.cat.bloque(n.tipo).panel;
 const medidasPanel = (n) => MEDIDAS_TERMINAL_PANEL[n.vista?.compacto ? "compacto" : "icono"];
 
