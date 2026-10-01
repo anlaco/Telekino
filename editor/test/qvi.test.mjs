@@ -110,7 +110,7 @@ test("un vi vacío se guarda y se abre", () => {
 test("lo que no se sabe leer se rechaza con el motivo", () => {
   assert.throws(() => leer({ telekino: 2, "block-diagram": {} }, CAT), ErrorQvi);
   assert.throws(() => leer({ telekino: 1, "block-diagram": { nodes: [{ name: "a", type: "no-existe" }] } }, CAT), /no está en el catálogo/);
-  assert.throws(() => leer({ telekino: 1, "block-diagram": { structures: [{ name: "w", kind: "while-loop" }] } }, CAT), /estructuras/);
+  assert.throws(() => leer({ telekino: 1, "block-diagram": { structures: [{ name: "c", kind: "case-structure" }] } }, CAT), /todavía no se sabe leer/);
   const malCable = { telekino: 1, "block-diagram": { nodes: [{ name: "s", type: "add" }], wires: [{ from: "s.result", to: "s.nada" }] } };
   assert.throws(() => leer(malCable, CAT), /no tiene el puerto de entrada «nada»/);
 });

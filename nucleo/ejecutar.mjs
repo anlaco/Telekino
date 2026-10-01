@@ -141,8 +141,44 @@ export async function ejecutar(compilado, valores = {}, opciones = {}) {
       senal?.addEventListener("abort", fuera, { once: true });
     });
   const suspendible = (f) => (conJSPI ? new WebAssembly.Suspending(f) : f);
+  // Ceder en un bucle (DT-041): el bucle llama cuando agota su presupuesto de
+  // vueltas; aquí se ajusta para que llame cada ~1 ms, y cada ~8 ms se suspende
+  // de verdad para que corran los demás clumps, el panel y Abort. En un worker se
+  // suspende por un MessageChannel, que es inmediato (setTimeout(0) tarda hasta 4
+  // ms); en Node, por setImmediate.
+  let canalCeder = null;
+  const ceder1 = () =>
+    new Promise((ok) => {
+      // En Node, setImmediate deja correr a los temporizadores; un MessageChannel no.
+      if (typeof setImmediate === "function") return setImmediate(ok);
+      if (!canalCeder) {
+        canalCeder = new MessageChannel();
+        canalCeder.port1.unref?.();
+      }
+      canalCeder.port1.onmessage = ok;
+      canalCeder.port2.postMessage(0);
+    });
+  let presupuesto = 1;
+  let ultimaLlamada = performance.now();
+  let ultimaCesion = ultimaLlamada;
+  const ceder = suspendible(() => {
+    if (senal?.aborted) throw abortado();
+    const ahora = performance.now();
+    const pasado = Math.max(ahora - ultimaLlamada, 0.001);
+    presupuesto = Math.max(1, Math.min(1 << 24, Math.round((presupuesto * 1) / pasado)));
+    if (ahora - ultimaCesion < 8) {
+      ultimaLlamada = ahora;
+      return presupuesto;
+    }
+    return ceder1().then(() => {
+      if (senal?.aborted) throw abortado();
+      ultimaLlamada = ultimaCesion = performance.now();
+      return presupuesto;
+    });
+  });
   const tiempo = {
     reloj,
+    ceder,
     esperar: suspendible(async (ms) => {
       await dormir(ms);
       return reloj();
@@ -154,6 +190,10 @@ export async function ejecutar(compilado, valores = {}, opciones = {}) {
   };
   const { instance } = await WebAssembly.instantiate(bytes, { panel, tiempo, math: { random: Math.random, pow: Math.pow, ...funcionesMath } });
   const ex = instance.exports;
-  await planificar(clumps, (i) => (clumps[i].largo ? WebAssembly.promising(ex[`c${i}`])() : ex[`c${i}`]()), senal);
+  try {
+    await planificar(clumps, (i) => (clumps[i].largo ? WebAssembly.promising(ex[`c${i}`])() : ex[`c${i}`]()), senal);
+  } finally {
+    canalCeder?.port1.close();
+  }
   return escritos;
 }

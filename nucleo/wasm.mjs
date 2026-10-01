@@ -19,6 +19,9 @@ const TIPOS_VALOR = { i32: 0x7f, i64: 0x7e, f32: 0x7d, f64: 0x7c };
 /** Los códigos de operación que emite el compilador. */
 const OPS = {
   unreachable: [0x00], nop: [0x01], drop: [0x1a], select: [0x1b],
+  // Control: `block`, `loop` e `if` llevan un tipo de bloque vacío (0x40); `br`
+  // y `br_if`, la profundidad del bloque al que saltan.
+  block: [0x02, 0x40], loop: [0x03, 0x40], if: [0x04, 0x40], else: [0x05], end: [0x0b], br: [0x0c], br_if: [0x0d],
   "local.get": [0x20], "local.set": [0x21], "local.tee": [0x22], call: [0x10],
   "global.get": [0x23], "global.set": [0x24],
   "i32.const": [0x41], "i64.const": [0x42], "f32.const": [0x43], "f64.const": [0x44],
@@ -96,7 +99,7 @@ function instruccion({ op, arg }) {
   if (op === "i32.const" || op === "i64.const") return [...cod, ...sleb(arg)];
   if (op === "f32.const") return [...cod, ...flotante(arg, 4)];
   if (op === "f64.const") return [...cod, ...flotante(arg, 8)];
-  if (["local.get", "local.set", "local.tee", "global.get", "global.set", "call"].includes(op)) return [...cod, ...uleb(arg)];
+  if (["local.get", "local.set", "local.tee", "global.get", "global.set", "call", "br", "br_if"].includes(op)) return [...cod, ...uleb(arg)];
   return cod;
 }
 

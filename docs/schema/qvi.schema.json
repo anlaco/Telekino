@@ -190,8 +190,9 @@
     },
 
     "placements": {
+      "description": "Por nombre; lo del borde de una estructura que no tiene nombre propio, por su referencia: `bucle.i`, `bucle.condition`, `bucle.N`, `registro.right` (DT-041).",
       "type": "object",
-      "propertyNames": { "$ref": "#/$defs/name" },
+      "propertyNames": { "anyOf": [{ "$ref": "#/$defs/name" }, { "$ref": "#/$defs/endpoint" }] },
       "additionalProperties": { "$ref": "#/$defs/placement" }
     },
 
@@ -341,13 +342,10 @@
         "name": { "$ref": "#/$defs/name" },
         "kind": { "type": "string", "enum": ["while-loop", "for-loop", "case-structure"] },
 
-        "condition": {
-          "description": "while-loop: puerto booleano que detiene el bucle cuando vale cierto.",
-          "$ref": "#/$defs/endpoint"
-        },
-        "count": {
-          "description": "for-loop: puerto numérico con el número de iteraciones.",
-          "$ref": "#/$defs/endpoint"
+        "condition-mode": {
+          "description": "while-loop: cuándo para. De fábrica, `stop-if-true` (y no se escribe); la otra, `continue-if-true`. La condición y la cuenta de un for-loop se cablean: `estructura.condition`, `estructura.N` (DT-041).",
+          "type": "string",
+          "enum": ["stop-if-true", "continue-if-true"]
         },
         "selector": {
           "description": "case-structure: puerto que elige el marco.",
@@ -358,12 +356,11 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["name", "type"],
+            "required": ["name"],
             "additionalProperties": false,
             "properties": {
               "name": { "$ref": "#/$defs/structureMemberName" },
-              "type": { "$ref": "#/$defs/dataType" },
-              "init": { "description": "Valor en la primera iteración." }
+              "type": { "description": "Opcional: se deduce de los cables.", "$ref": "#/$defs/dataType" }
             }
           }
         },
@@ -373,11 +370,11 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["name", "type", "dir"],
+            "required": ["name", "dir"],
             "additionalProperties": false,
             "properties": {
               "name": { "$ref": "#/$defs/structureMemberName" },
-              "type": { "$ref": "#/$defs/dataType" },
+              "type": { "description": "Opcional: se deduce de los cables.", "$ref": "#/$defs/dataType" },
               "dir": {
                 "description": "`in`: entra un valor de fuera. `out`: sale un valor del cuerpo.",
                 "type": "string",
@@ -432,29 +429,27 @@
           "then": {
             "required": ["selector", "frames"],
             "not": { "anyOf": [
-              { "required": ["condition"] },
-              { "required": ["count"] },
+              { "required": ["condition-mode"] },
               { "required": ["body"] }
             ] }
           },
           "else": {
             "if": { "properties": { "kind": { "const": "while-loop" } }, "required": ["kind"] },
             "then": {
-              "required": ["body", "condition"],
+              "required": ["body"],
               "not": { "anyOf": [
                 { "required": ["frames"] },
-                { "required": ["selector"] },
-                { "required": ["count"] }
+                { "required": ["selector"] }
               ] }
             },
             "else": {
               "if": { "properties": { "kind": { "const": "for-loop" } }, "required": ["kind"] },
               "then": {
-                "required": ["body", "count"],
+                "required": ["body"],
                 "not": { "anyOf": [
                   { "required": ["frames"] },
                   { "required": ["selector"] },
-                  { "required": ["condition"] }
+                  { "required": ["condition-mode"] }
                 ] }
               }
             }

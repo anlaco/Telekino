@@ -123,21 +123,153 @@ export const fijarSitioEtiqueta = (g, id, lienzo, dx, dy) =>
 /** View As Icon: el terminal de un control se ve con el icono del control o como una caja compacta. */
 export const alternarIcono = (g, id) => cambiarNodo(g, id, (n) => ({ ...n, vista: { ...n.vista, compacto: !n.vista?.compacto } }));
 
-/** Mueve nodos: sólo cambia la presentación (spec/05 regla 25). */
+/** Mueve nodos: sólo cambia la presentación (spec/05 regla 25). Una estructura se lleva lo que tiene dentro. */
 export function mover(g, ids, dx, dy) {
-  const mueve = new Set(ids);
+  const mueve = conContenido(g, ids);
   return { ...g, nodos: g.nodos.map((n) => (mueve.has(n.id) ? { ...n, x: n.x + dx, y: n.y + dy } : n)) };
 }
 
-/** Borra nodos y cables; los cables de un nodo borrado se van con él (spec/05 regla 28). */
+/**
+ * Borra nodos y cables; los cables de un nodo borrado se van con él (spec/05
+ * regla 28). Una estructura se va con todo lo suyo, como Delete en LabVIEW.
+ */
 export function borrar(g, ids) {
-  const fuera = new Set(ids);
+  const fuera = conContenido(g, ids);
   const nodos = g.nodos.filter((n) => !fuera.has(n.id));
   const cables = g.cables.filter((c) => !fuera.has(c.id) && !fuera.has(c.de.nodo) && !fuera.has(c.a.nodo));
   return { ...g, nodos, cables };
 }
 
 const nodoDe = (g, id) => g.nodos.find((n) => n.id === id);
+
+// ——— Estructuras (DT-041) ———
+//
+// Una estructura es un nodo con tamaño (`tam`); lo de su cuerpo lleva `dentro`
+// = su id, y también lo de su borde: terminales, túneles y shift registers,
+// nodos con un puerto que mira fuera y otro dentro (el `lado` del catálogo).
+
+/** Los ids pedidos y, de cada estructura entre ellos, todo lo que tiene dentro, a cualquier profundidad. */
+export function conContenido(g, ids) {
+  const r = new Set(ids);
+  let crece = true;
+  while (crece) {
+    crece = false;
+    for (const n of g.nodos) {
+      if (n.dentro && r.has(n.dentro) && !r.has(n.id)) {
+        r.add(n.id);
+        crece = true;
+      }
+    }
+  }
+  return r;
+}
+
+/**
+ * El ámbito de un puerto: la estructura en cuyo cuerpo está, o `undefined` en
+ * el diagrama del VI. Un puerto que mira fuera del borde está en el ámbito de
+ * la estructura misma.
+ */
+export function ambitoDe(g, cat, nodo, puerto, dir) {
+  const n = nodoDe(g, nodo);
+  const p = cat.puertos(n)[dir].find((q) => q.name === puerto);
+  if (p?.lado === "fuera") return nodoDe(g, n.dentro)?.dentro;
+  return n.dentro;
+}
+
+/**
+ * Pone una estructura en (x, y) con su tamaño, y dentro sus terminales: el de
+ * iteración abajo a la izquierda, el de condición abajo a la derecha y el de
+ * cuenta arriba a la izquierda, como en LabVIEW. El sitio exacto lo afina el
+ * editor.
+ */
+export function crearEstructura(g, cat, tipo, x, y, ancho, alto) {
+  const b = cat.bloque(tipo);
+  if (!b.estructura) throw new Error(`«${tipo}» no es una estructura`);
+  let r = crearNodo(g, cat, tipo, x, y);
+  const id = r.id;
+  r = { g: cambiarNodo(r.g, id, (n) => ({ ...n, tam: { ancho, alto } })), id };
+  const sitio = { "loop-iteration": [x + 8, y + alto - 24], "loop-condition": [x + ancho - 24, y + alto - 24], "loop-count": [x + 8, y + 8] };
+  let g2 = r.g;
+  for (const t of b.terminales ?? []) {
+    const k = crearNodo(g2, cat, t, ...sitio[t]);
+    g2 = cambiarNodo(k.g, k.id, (n) => ({ ...n, dentro: id }));
+  }
+  return { g: g2, id };
+}
+
+/** Mete nodos en el cuerpo de una estructura, o los saca al diagrama con `undefined`. Lo del borde no se mueve de la suya. */
+export function meter(g, cat, ids, estructura) {
+  const mete = new Set(ids);
+  return {
+    ...g,
+    nodos: g.nodos.map((n) => {
+      if (!mete.has(n.id) || cat.bloque(n.tipo).borde || n.id === estructura) return n;
+      const { dentro, ...resto } = n;
+      return estructura ? { ...resto, dentro: estructura } : resto;
+    }),
+  };
+}
+
+/** Un túnel en el borde de una estructura: de entrada en el izquierdo, de salida en el derecho, a la altura `y`. */
+export function crearTunel(g, cat, estructura, dir, y) {
+  const s = nodoDe(g, estructura);
+  const r = crearNodo(g, cat, dir === "in" ? "tunnel-in" : "tunnel-out", dir === "in" ? s.x : s.x + s.tam.ancho, y);
+  return { g: cambiarNodo(r.g, r.id, (n) => ({ ...n, dentro: estructura })), id: r.id };
+}
+
+/** Un shift register: su par de nodos en los bordes izquierdo y derecho, a la altura `y`. */
+export function crearRegistro(g, cat, estructura, y) {
+  const s = nodoDe(g, estructura);
+  const izq = crearNodo(g, cat, "shift-register-left", s.x, y);
+  const der = crearNodo(izq.g, cat, "shift-register-right", s.x + s.tam.ancho, y);
+  let g2 = cambiarNodo(der.g, izq.id, (n) => ({ ...n, dentro: estructura, config: { ...n.config, par: der.id } }));
+  g2 = cambiarNodo(g2, der.id, (n) => ({ ...n, dentro: estructura, config: { ...n.config, par: izq.id } }));
+  return { g: g2, izquierdo: izq.id, derecho: der.id };
+}
+
+/** Las estructuras que hay entre el diagrama del VI y un ámbito, de fuera a dentro. */
+function cadena(g, ambito) {
+  const r = [];
+  for (let a = ambito; a; a = nodoDe(g, a)?.dentro) r.unshift(a);
+  return r;
+}
+
+/**
+ * Une dos terminales de ámbitos distintos como LabVIEW: el cable pasa por un
+ * túnel en el borde de cada estructura que cruza, de salida al subir y de
+ * entrada al bajar. Devuelve el diagrama y los ids de los cables, o el motivo.
+ */
+export function conectarCruzando(g, cat, t1, t2) {
+  const [de, a] = t1.dir === "out" ? [t1, t2] : [t2, t1];
+  const desde = cadena(g, ambitoDe(g, cat, de.nodo, de.puerto, "out"));
+  const hasta = cadena(g, ambitoDe(g, cat, a.nodo, a.puerto, "in"));
+  let comun = 0;
+  while (comun < desde.length && comun < hasta.length && desde[comun] === hasta[comun]) comun++;
+  const yDe = nodoDe(g, de.nodo).y;
+  const ids = [];
+  let actual = de;
+  // Subir: un túnel de salida en cada estructura que se deja.
+  for (const s of desde.slice(comun).reverse()) {
+    const t = crearTunel(g, cat, s, "out", yDe);
+    const c = conectar(t.g, cat, actual, { nodo: t.id, puerto: "x", dir: "in" });
+    if (c.motivo) return c;
+    g = c.g;
+    ids.push(c.id);
+    actual = { nodo: t.id, puerto: "y", dir: "out" };
+  }
+  // Bajar: uno de entrada en cada estructura en la que se entra.
+  for (const s of hasta.slice(comun)) {
+    const t = crearTunel(g, cat, s, "in", nodoDe(g, a.nodo).y);
+    const c = conectar(t.g, cat, actual, { nodo: t.id, puerto: "x", dir: "in" });
+    if (c.motivo) return c;
+    g = c.g;
+    ids.push(c.id);
+    actual = { nodo: t.id, puerto: "y", dir: "out" };
+  }
+  const c = conectar(g, cat, actual, a);
+  if (c.motivo) return c;
+  return { g: c.g, ids: [...ids, c.id] };
+}
 
 const cambiarNodo = (g, id, f) => ({ ...g, nodos: g.nodos.map((n) => (n.id === id ? f(n) : n)) });
 
@@ -267,6 +399,9 @@ export function conectar(g, cat, t1, t2, codos) {
   const [de, a] = t1.dir === "out" ? [t1, t2] : [t2, t1];
   cat.puerto(nodoDe(g, de.nodo), de.puerto, "out");
   cat.puerto(nodoDe(g, a.nodo), a.puerto, "in");
+  // DT-041: un cable no cruza el borde de una estructura; para eso están los túneles (conectarCruzando).
+  if (ambitoDe(g, cat, de.nodo, de.puerto, "out") !== ambitoDe(g, cat, a.nodo, a.puerto, "in"))
+    return { g, motivo: "Los dos terminales están a distinto lado del borde de una estructura: el cable tiene que pasar por un túnel." };
   const ya = g.cables.find((c) => c.de.nodo === de.nodo && c.de.puerto === de.puerto && c.a.nodo === a.nodo && c.a.puerto === a.puerto);
   if (ya) return { g, id: ya.id };
   // Regla 32: la entrada ocupada se queda con el cable nuevo.
@@ -376,6 +511,20 @@ function ligar(declarado, llega, vars) {
  * LabVIEW en una función sin cablear.
  */
 export function tipos(g, cat) {
+  const r = resolverTipos(g, cat, new Map());
+  // Un shift register sin valor inicial cableado toma el tipo de lo que le entra
+  // por la derecha, que se resuelve después que él: segunda pasada (DT-041).
+  const pistas = new Map();
+  for (const n of g.nodos) {
+    if (n.tipo !== "shift-register-left" || g.cables.some((c) => c.a.nodo === n.id)) continue;
+    const c = g.cables.find((k) => k.a.nodo === n.config?.par && k.a.puerto === "value");
+    const t = c && r.salidas.get(`${c.de.nodo}.${c.de.puerto}`);
+    if (t !== undefined) pistas.set(n.id, t);
+  }
+  return pistas.size ? resolverTipos(g, cat, pistas) : r;
+}
+
+function resolverTipos(g, cat, pistas) {
   const { orden: ord, ciclo } = orden(g);
   const enCiclo = new Set(ciclo);
   const salidas = new Map(); // `${nodo}.${puerto}` → tipo
@@ -396,6 +545,7 @@ export function tipos(g, cat) {
       const c = llegaA.get(`${n.id}.${p.name}`);
       if (c && !enCiclo.has(c.de.nodo)) ligar(p.type, salidas.get(`${c.de.nodo}.${c.de.puerto}`), vars);
     }
+    if (pistas.has(n.id) && vars.T === undefined) vars.T = pistas.get(n.id);
     // Sin nada cableado, una variable con `defecto` toma ese tipo (Split Number es U32).
     for (const p of ins) {
       const d = p.type;
