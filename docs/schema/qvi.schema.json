@@ -235,6 +235,14 @@
         "type": { "$ref": "#/$defs/dataType" },
         "default": {
           "description": "Valor inicial. SEMÁNTICO: forma parte del programa, no de la presentación."
+        },
+        "style": {
+          "description": "La clase de control booleano (push-button, horizontal-toggle-switch, round-led, stop-button…): su aspecto y su acción mecánica de fábrica. Sólo en los booleanos.",
+          "type": "string"
+        },
+        "mechanical-action": {
+          "description": "Cómo cambia el valor de un control booleano al pulsarlo. SEMÁNTICO: define cuándo cambia el valor. Si falta, la de fábrica de su `style`.",
+          "enum": ["switch-when-pressed", "switch-when-released", "switch-until-released", "latch-when-pressed", "latch-when-released", "latch-until-released"]
         }
       }
     },

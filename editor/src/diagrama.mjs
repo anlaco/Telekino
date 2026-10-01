@@ -389,7 +389,9 @@ function nodo(n, d, ctx, resueltos, elegido) {
   } else if (esDelPanel(n, ctx)) {
     const tipo = resueltos?.salidas.get(`${n.id}.result`) ?? resueltos?.entradas.get(`${n.id}.value`) ?? "number";
     const control = ctx.cat.puertos(n).out.length > 0;
-    const glifo = (n.vista?.compacto ? G.terminalPanelCompacto : G.terminalPanelIcono)(control, aspecto(tipo).color, nombre(tipo));
+    const glifo = tipo === "boolean"
+      ? G.terminalBooleano(n.config?.style, control, aspecto(tipo).color, !!n.vista?.compacto, !!n.config?.value)
+      : (n.vista?.compacto ? G.terminalPanelCompacto : G.terminalPanelIcono)(control, aspecto(tipo).color, nombre(tipo));
     cuerpo = `<div class="glifo-terminal-panel">${glifo}</div>`;
   } else if (esExpresion(n)) {
     cuerpo = expresion(n, k, ctx, resueltos, d.edicion);
@@ -495,6 +497,7 @@ export function dentroDe(g, ctx, r) {
 /** El menú de clic derecho de cada clase de nodo, en el inventario. */
 export function menuDe(n, puerto) {
   if (n.tipo === "control") return "context.numeric-control";
+  if (n.tipo === "bool-control") return "context.boolean-control-terminal";
   // El menú de la constante booleana no está capturado.
   if (n.tipo === "bool-const") return null;
   if (n.tipo === "indicator") return "context.numeric-indicator";
@@ -503,7 +506,7 @@ export function menuDe(n, puerto) {
 }
 
 /** Filas que en LabVIEW abren un submenú aunque su contenido no esté declarado. Es disposición. */
-const CON_SUBMENU = ["visible-items", "numeric-palette", "create", "replace", "change-to-shared-variable-node", "change-mode", "data-operations", "advanced", "representation"];
+const CON_SUBMENU = ["visible-items", "numeric-palette", "boolean-palette", "create", "replace", "change-to-shared-variable-node", "change-mode", "data-operations", "advanced", "representation", "mechanical-action"];
 
 /**
  * El submenú Representation no es una lista: es una rejilla de iconos de 4
@@ -512,6 +515,19 @@ const CON_SUBMENU = ["visible-items", "numeric-palette", "create", "replace", "c
  * borde del submenú.
  */
 export const MEDIDAS_REJILLA = { columnas: 4, paso: 48, caja: 32, izquierda: 10, arriba: 25, ancho: 206, alto: 220 };
+
+/**
+ * Mechanical Action, de front-panel/boolean-menu-mechanical-action.png: otra
+ * rejilla de iconos, de 3 columnas y 2 filas, con el nombre de la acción en la
+ * franja de arriba al pasar el ratón.
+ */
+export const MEDIDAS_REJILLA_MECANICA = { columnas: 3, paso: 48, caja: 32, izquierda: 9, arriba: 24, ancho: 156, alto: 123 };
+
+/** Los submenús que son una rejilla de iconos: sus medidas y sus iconos, por el último segmento de su id. */
+const REJILLAS_MENU = {
+  representation: { medidas: MEDIDAS_REJILLA, iconos: G.REPRESENTACIONES },
+  "mechanical-action": { medidas: MEDIDAS_REJILLA_MECANICA, iconos: G.ACCIONES_MECANICAS },
+};
 
 /**
  * Medidas de un menú de clic derecho, de numeric-menu-funcion.png y
@@ -541,19 +557,21 @@ export function menuContextual(inv, menu, marcados = new Set(), medir = anchoMen
     return M.texto + anchoTextos(padre) + (atajos ? M.antesAtajo + atajos + M.trasAtajo : M.derecha);
   };
   const rejilla = (padre, x, y) => {
-    const R = MEDIDAS_REJILLA;
+    const { medidas: R, iconos } = REJILLAS_MENU[ultimo(padre)];
     const celdas = inv
       .hijos(padre)
       .map((e, i) => {
         const [fila, col] = [Math.floor(i / R.columnas), i % R.columnas];
         const clases = `item-menu celda-rep${esHueco(e) ? " hueco" : ""}${marcados.has(e.id) ? " marcado" : ""}`;
-        return `<div class="${clases}" data-id="${esc(e.id)}" style="left:${px(R.izquierda + col * R.paso)};top:${px(R.arriba + fila * R.paso)}">${G.REPRESENTACIONES[ultimo(e.id)] ?? ""}</div>`;
+        // Al pasar el ratón, el nombre sale en la franja de arriba, centrado en el submenú (CSS, con estas variables).
+        const nombre = `<span class="nombre-celda" style="left:${px(-(R.izquierda + col * R.paso))};top:${px(-(R.arriba + fila * R.paso) + 3)};width:${px(R.ancho)}">${esc(e.etiqueta)}</span>`;
+        return `<div class="${clases}" data-id="${esc(e.id)}" style="left:${px(R.izquierda + col * R.paso)};top:${px(R.arriba + fila * R.paso)}">${iconos[ultimo(e.id)] ?? ""}${nombre}</div>`;
       })
       .join("");
     return `<div class="menu-contextual rejilla" data-menu="${esc(padre)}" style="left:${px(x)};top:${px(y)};width:${px(R.ancho)};height:${px(R.alto)}">${celdas}</div>`;
   };
   const lista = (padre, x, y) => {
-    if (ultimo(padre) === "representation") return rejilla(padre, x, y);
+    if (ultimo(padre) in REJILLAS_MENU) return rejilla(padre, x, y);
     const ancho = anchoDe(padre);
     let top = M.arriba;
     let filas = "";

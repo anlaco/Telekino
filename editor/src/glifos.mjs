@@ -691,12 +691,13 @@ export const CONTROLES = {
  * es del color del tipo: doble y grueso en un control, fino en un indicador,
  * como en block-diagram/numeric-terminales-icono.png.
  */
-export function terminalPanelIcono(control, color, tipo) {
+export function terminalPanelIcono(control, color, tipo, dibujo) {
   const borde = control
     ? `<rect x="1.25" y="1.25" width="33.5" height="33.5" fill="none" stroke="${color}" stroke-width="2.5"/>`
     : `<rect x="0.75" y="0.75" width="34.5" height="34.5" fill="none" stroke="${color}" stroke-width="1.5"/>`;
   const interior = `<rect x="4.25" y="4.25" width="27.5" height="27.5" fill="#e4e4e4" stroke="${color}" stroke-width="1.5"/>`;
-  const dentro = control ? incrementador(6, 9, 13) + casilla(12.5, 11, 29, 20, "1.23", "#fff", 6.5) : casilla(9, 11, 27.5, 20, "1.23", "#fff", 6.5);
+  // `dibujo`: el del control, si no es un numérico (los booleanos).
+  const dentro = dibujo ?? (control ? incrementador(6, 9, 13) + casilla(12.5, 11, 29, 20, "1.23", "#fff", 6.5) : casilla(9, 11, 27.5, 20, "1.23", "#fff", 6.5));
   const flechita = control ? poligono([[29, 13], [32.5, 15.5], [29, 18]], TINTA) : poligono([[4, 13], [7.5, 15.5], [4, 18]], TINTA);
   const etiqueta = `<rect x="10" y="25" width="16" height="9" fill="#fff" stroke="${color}" stroke-width="1.2"/>` + texto48(18, 29.8, tipo, 6.5, color, 700);
   return svg(borde + interior + dentro + flechita + etiqueta, "0 0 36 36");
@@ -906,3 +907,154 @@ for (const [bloque, { simbolo }] of Object.entries(CONSTANTES_MATEMATICAS)) {
   FUNCIONES[bloque] = constante(24 - mitad, 14, 24 + mitad, 34, NARANJA, "#fff", simbolo, NARANJA, simbolo.length <= 2 ? 14 : 11);
   CAJAS[bloque] = [24 - mitad - 1, 13, 24 + mitad + 1, 35];
 }
+
+// ——— Controls ▸ Modern ▸ Boolean ———
+//
+// Medidas y aspecto de capturas-labview/front-panel/boolean-todos-apagados.png
+// y boolean-todos-tras-clic.png (LabVIEW 2026 Q3, escala 1:1). `ancho` y `alto`
+// son la tinta del control, con su sombra; el dibujo es propio y de dos
+// estados, apagado (`false`) y encendido (`true`). `indicador`: LabVIEW pone
+// los LED como indicadores y los demás como controles; `mecanica`, la acción
+// mecánica de fábrica, que se leyó en el submenú Mechanical Action de cada uno.
+
+const SOMBRA = "#9a9a9a";
+const aro = (cx, cy, rx, ry, relleno, trazo = "#4a4a4a", grosor = 1.1) =>
+  `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${relleno}" stroke="${trazo}" stroke-width="${grosor}"/>`;
+
+/** La cápsula del Push Button y de los Rocker: dos mitades, un brillo y, si se pide, la flecha verde. */
+const capsula = (w, h, izquierda, derecha, flecha, sombra) => {
+  const [rx, ry, cx, cy] = [w / 2 - 1.5, h / 2 - 2, w / 2 - 1, h / 2 - 1];
+  const mitad = (sentido, color) => `<path d="M${cx} ${cy - ry} A${rx} ${ry} 0 0 ${sentido} ${cx} ${cy + ry} Z" fill="${color}"/>`;
+  return (
+    (sombra ? aro(cx + 3, cy + 3, rx, ry, "#b9b9b9", "none", 0) : "") +
+    (izquierda === derecha ? aro(cx, cy, rx, ry, izquierda) : mitad(0, izquierda) + mitad(1, derecha)) +
+    aro(cx, cy, rx, ry, "none") +
+    `<ellipse cx="${f(cx - rx * 0.45)}" cy="${f(cy - ry * 0.45)}" rx="${f(rx * 0.38)}" ry="${f(ry * 0.2)}" fill="#fff" opacity="0.7"/>` +
+    (flecha ? poligono([[cx + rx * 0.45, cy - ry * 0.6], [cx + rx * 0.95, cy], [cx + rx * 0.45, cy + ry * 0.6]], flecha) : "")
+  );
+};
+
+/** Gira un cuarto de vuelta un dibujo de alto `h`, para hacer la versión vertical con el código de la horizontal. */
+const girado = (h, cuerpo) => `<g transform="translate(${h} 0) rotate(90)">${cuerpo}</g>`;
+
+/** Un interruptor de palanca: horizontal (36 × 22) o vertical (22 × 26). */
+const palanca = (vertical, encendido) => {
+  const base = `<circle cx="${vertical ? 11 : 18}" cy="${vertical ? 14 : 10}" r="4.2" fill="#bdbdbd" stroke="#6a6a6a" stroke-width="0.9"/>`;
+  if (!vertical) {
+    const x0 = encendido ? 17 : 1;
+    const color = encendido ? "#d8d8d8" : "#303030";
+    return (
+      `<ellipse cx="${encendido ? 25 : 14}" cy="15" rx="10" ry="3" fill="${SOMBRA}" opacity="0.7"/>` + base +
+      `<rect x="${x0}" y="6.5" width="17" height="7" rx="3.5" fill="${color}" stroke="#555" stroke-width="0.9"/>`
+    );
+  }
+  const y0 = encendido ? 2 : 10;
+  const color = encendido ? "#303030" : "#d8d8d8";
+  return `<ellipse cx="16" cy="${encendido ? 14 : 19}" rx="3" ry="8" fill="${SOMBRA}" opacity="0.7"/>` + base + `<rect x="7.5" y="${y0}" width="7" height="14" rx="3.5" fill="${color}" stroke="#555" stroke-width="0.9"/>`;
+};
+
+/** Un deslizador: su carril azulado y la tapa clara, a un extremo u otro. */
+const deslizador = (vertical, encendido) => {
+  const [w, h] = vertical ? [16, 46] : [46, 16];
+  const largo = vertical ? h : w;
+  const tapa = largo * 0.6;
+  const centro = (encendido ? largo - 0.5 - tapa / 2 : 0.5 + tapa / 2).toFixed(1);
+  const carril = aro(w / 2, h / 2, w / 2 - 0.5, h / 2 - 0.5, "#6b6b88", "#4a4a5a", 0.8);
+  return vertical
+    ? carril + `<ellipse cx="${w / 2}" cy="${centro}" rx="${w / 2 - 1.5}" ry="${tapa / 2}" fill="#d6d6d6" stroke="#6a6a6a" stroke-width="0.9"/>`
+    : carril + `<ellipse cx="${centro}" cy="${h / 2}" rx="${tapa / 2}" ry="${h / 2 - 1.5}" fill="#d6d6d6" stroke="#6a6a6a" stroke-width="0.9"/>`;
+};
+
+/** Un botón con rótulo (OK, Cancel, Stop): marco oscuro y cara en relieve, que se hunde al encenderse. */
+const boton = (w, rotulo, color, encendido) =>
+  `<rect x="0.75" y="0.75" width="${w - 1.5}" height="18.5" fill="${encendido ? "#8d8d8d" : "#cfcfcf"}" stroke="#606060" stroke-width="1.5"/>` +
+  `<rect x="2.5" y="2.5" width="${w - 5}" height="15" fill="${encendido ? "#a2a2a2" : "#dedede"}"/>` +
+  `<text x="${w / 2}" y="10.4" text-anchor="middle" dominant-baseline="central" font-family="Arial,'Liberation Sans',sans-serif" font-size="${rotulo.length > 4 ? 9.5 : 11}" font-weight="700" fill="${color}">${rotulo}</text>`;
+
+/** Los LED: redondo, 21 × 21, y cuadrado, 30 × 14. */
+const ledRedondo = (e) =>
+  `<circle cx="10.5" cy="10.5" r="9.6" fill="none" stroke="#fff" stroke-width="1.2"/><circle cx="10.5" cy="10.5" r="8.6" fill="${e ? "#3fe01f" : "#1b3f0b"}" stroke="${e ? "#5a8a50" : "#555"}" stroke-width="1"/>` +
+  (e ? `<ellipse cx="8.5" cy="7.8" rx="3.6" ry="2.6" fill="#b5ff9a" opacity="0.8"/>` : `<ellipse cx="8.5" cy="7.8" rx="3" ry="2" fill="#3a6a22" opacity="0.6"/>`);
+const ledCuadrado = (e) =>
+  `<rect x="0.5" y="0.5" width="29" height="13" fill="#bdbdbd" stroke="#8a8a8a" stroke-width="1"/><rect x="2.5" y="2.5" width="25" height="9" fill="${e ? "#2fdc2f" : "#1d4a0e"}"/>` +
+  `<rect x="2.5" y="2.5" width="25" height="3" fill="${e ? "#8dff8d" : "#3a6a22"}" opacity="0.55"/>`;
+
+/** El grupo de botones de radio: sólo se pinta, de momento (es un cluster). */
+const radios = () =>
+  `<rect x="1" y="1" width="98" height="98" fill="#b4b4b4" stroke="#e8e8e8" stroke-width="2"/>` +
+  [[16, true, "Radio Selection 1"], [51, false, "Radio Selection 2"]]
+    .map(([y, on, t]) => `<text x="5" y="${y}" font-family="Arial,'Liberation Sans',sans-serif" font-size="11" fill="#000">${t}</text><circle cx="11" cy="${y + 15}" r="5" fill="${on ? "#0a64c8" : "#fff"}" stroke="#333" stroke-width="0.8"/>${on ? `<circle cx="11" cy="${y + 15}" r="2" fill="#fff"/>` : ""}<text x="20" y="${y + 15.5}" dominant-baseline="central" font-family="Arial,'Liberation Sans',sans-serif" font-size="11" fill="#000">OFF/ON</text>`)
+    .join("");
+
+const GRIS_CLARO = "#dcdcdc";
+const GRIS_PULSADO = "#a8a8a8";
+/**
+ * Los controles booleanos de la paleta, por el último segmento de su id (que es
+ * el `style` del control): `dibujo(encendido)` da el SVG interior, en una caja
+ * de `ancho` × `alto` px.
+ */
+export const BOOLEANOS = {
+  "push-button": { ancho: 50, alto: 22, indicador: false, mecanica: "switch-when-pressed", etiqueta: "Boolean", dibujo: (e) => capsula(50, 22, e ? GRIS_PULSADO : GRIS_CLARO, e ? GRIS_PULSADO : GRIS_CLARO, e ? "#5cff1c" : "#2c5a14", !e) },
+  rocker: { ancho: 50, alto: 22, indicador: false, mecanica: "switch-when-pressed", etiqueta: "Boolean", dibujo: (e) => capsula(50, 22, e ? "#8c8c8c" : "#d0d0d0", "#e2e2e2", null, !e) },
+  "vert-rocker": { ancho: 22, alto: 50, indicador: false, mecanica: "switch-when-pressed", etiqueta: "Boolean", dibujo: (e) => girado(22, capsula(50, 22, e ? "#8c8c8c" : "#d0d0d0", "#e2e2e2", null, !e)) },
+  "round-led": { ancho: 21, alto: 21, indicador: true, etiqueta: "Boolean", dibujo: ledRedondo },
+  "horizontal-toggle-switch": { ancho: 36, alto: 22, indicador: false, mecanica: "switch-when-pressed", etiqueta: "Boolean", dibujo: (e) => palanca(false, e) },
+  "vertical-toggle-switch": { ancho: 22, alto: 26, indicador: false, mecanica: "switch-when-pressed", etiqueta: "Boolean", dibujo: (e) => palanca(true, e) },
+  "square-led": { ancho: 30, alto: 14, indicador: true, etiqueta: "Boolean", dibujo: ledCuadrado },
+  "slide-switch": { ancho: 46, alto: 16, indicador: false, mecanica: "switch-when-pressed", etiqueta: "Boolean", dibujo: (e) => deslizador(false, e) },
+  "vertical-slide-switch": { ancho: 16, alto: 46, indicador: false, mecanica: "switch-when-pressed", etiqueta: "Boolean", dibujo: (e) => deslizador(true, e) },
+  "ok-button": { ancho: 39, alto: 20, indicador: false, mecanica: "latch-when-released", etiqueta: "OK Button", dibujo: (e) => boton(39, "OK", "#000", e) },
+  "cancel-button": { ancho: 47, alto: 20, indicador: false, mecanica: "latch-when-released", etiqueta: "Cancel Button", dibujo: (e) => boton(47, "Cancel", "#000", e) },
+  "stop-button": { ancho: 39, alto: 20, indicador: false, mecanica: "latch-when-released", etiqueta: "stop", dibujo: (e) => boton(39, "STOP", "#ff0000", e) },
+  "radio-buttons": { ancho: 100, alto: 100, indicador: false, etiqueta: "Radio Buttons", dibujo: () => radios() },
+};
+
+/** El dibujo de un control booleano en su caja, listo para ponerlo en el panel. */
+export const dibujoBooleano = (estilo, encendido) => {
+  const b = BOOLEANOS[estilo] ?? BOOLEANOS["push-button"];
+  return `<svg viewBox="0 0 ${b.ancho} ${b.alto}" aria-hidden="true" focusable="false">${b.dibujo(!!encendido)}</svg>`;
+};
+
+/** El mismo dibujo, pequeño, dentro del terminal del diagrama (36 × 36): la mitad de su tamaño, a lo sumo. */
+const dibujoTerminal = (estilo, encendido) => {
+  const b = BOOLEANOS[estilo] ?? BOOLEANOS["push-button"];
+  const k = Math.min(0.52, 22 / Math.max(b.ancho, b.alto));
+  return `<g transform="translate(${f(18 - (b.ancho * k) / 2)} ${f(16 - (b.alto * k) / 2)}) scale(${f(k)})">${b.dibujo(!!encendido)}</g>`;
+};
+
+/** El terminal booleano del diagrama: como el numérico, con «TF» y el dibujo del control dentro. */
+export const terminalBooleano = (estilo, control, color, compacto, encendido = false) =>
+  compacto ? terminalPanelCompacto(control, color, "TF") : terminalPanelIcono(control, color, "TF", dibujoTerminal(estilo, encendido));
+
+// En la paleta, cada control se ve pequeño en su celda de 48 × 48 (0,93 en esas unidades, 0,62 en píxeles), y los grandes caben.
+for (const [estilo, b] of Object.entries(BOOLEANOS)) {
+  const k = Math.min(0.93, 44 / Math.max(b.ancho, b.alto));
+  CONTROLES[estilo] = svg48(`<g transform="translate(${f(24 - (b.ancho * k) / 2)} ${f(24 - (b.alto * k) / 2)}) scale(${k})">${b.dibujo(false)}</g>`);
+}
+
+// ——— Mechanical Action ———
+//
+// Los seis iconos del submenú (front-panel/boolean-menu-mechanical-action.png):
+// en una caja de 32 × 32, el ratón (M) arriba, el valor (V) en medio, y abajo el
+// interruptor o la lectura (RD, en los Latch). El dibujo es propio.
+
+const marcaRaton =
+  `<text x="2" y="5.5" font-family="'Courier New',monospace" font-size="6" font-weight="700" fill="#000">M</text><text x="3" y="14.5" font-family="'Courier New',monospace" font-size="6" font-weight="700" fill="#000">V</text>` +
+  `<polyline points="9,3.5 13,3.5 13,8.5 24,8.5 24,3.5 30,3.5" fill="none" stroke="#000" stroke-width="1.1"/>` +
+  poligono([[13, 9.5], [11.5, 7], [14.5, 7]], "#000") + poligono([[24, 5], [22.5, 7.5], [25.5, 7.5]], "#000");
+const onda = (puntos) => `<polyline points="${puntos}" fill="none" stroke="#000" stroke-width="1.1"/>`;
+const interruptor =
+  linea(3, 26, 28, 26, 1, "#000") + linea(9, 26, 19, 21, 1, "#000") +
+  `<circle cx="9" cy="26" r="1.2" fill="#f0f0f0" stroke="#000" stroke-width="0.8"/><circle cx="21" cy="26" r="1.2" fill="#f0f0f0" stroke="#000" stroke-width="0.8"/>`;
+const pulsador = interruptor + linea(15, 21, 15, 24, 1, "#000") + linea(12, 21, 18, 21, 1.4, "#000");
+const lectura = (marcas) =>
+  `<text x="2" y="26" font-family="'Courier New',monospace" font-size="6" font-weight="700" fill="#000">RD</text>` + linea(10, 26, 29, 26, 1, "#000") + marcas.map((x) => linea(x, 22, x, 26, 1.1, "#000")).join("");
+const iconoMecanica = (valor, abajo) => svg(`<rect x="0.5" y="0.5" width="31" height="31" fill="#f0f0f0" stroke="#000" stroke-width="1"/>${marcaRaton}${onda(valor)}${abajo}`, "0 0 32 32");
+export const ACCIONES_MECANICAS = {
+  "switch-when-pressed": iconoMecanica("9,19 13,19 13,13 30,13", interruptor),
+  "switch-when-released": iconoMecanica("9,19 24,19 24,13 30,13", interruptor),
+  "switch-until-released": iconoMecanica("9,19 13,19 13,13 24,13 24,19 30,19", pulsador),
+  "latch-when-pressed": iconoMecanica("9,19 13,19 13,13 18,13 18,19 30,19", lectura([17, 24])),
+  "latch-when-released": iconoMecanica("9,19 24,19 24,13 29,13 29,19 30,19", lectura([26, 29])),
+  "latch-until-released": iconoMecanica("9,19 13,19 13,13 29,13 29,19 30,19", lectura([17, 27])),
+};

@@ -87,11 +87,12 @@ export function etiquetaLibre(g, base) {
  * nodo con una posición en cada lienzo y una sola etiqueta, que es la de los
  * dos.
  */
-export function crearEnPanel(g, cat, tipo, px, py, etiqueta) {
+export function crearEnPanel(g, cat, tipo, px, py, etiqueta, config) {
   if (!cat.bloque(tipo).panel) throw new Error(`«${tipo}» no es un control ni un indicador`);
   const r = crearNodo(g, cat, tipo, px, py);
   const texto = etiquetaLibre(g, etiqueta);
-  return { g: cambiarNodo(r.g, r.id, (n) => ({ ...n, label: { text: texto }, panel: { x: px, y: py } })), id: r.id };
+  // `config`: con la que lo pone el elemento de la paleta (el Stop Button es un bool-control con otro estilo).
+  return { g: cambiarNodo(r.g, r.id, (n) => ({ ...n, config: config ? { ...n.config, ...config } : n.config, label: { text: texto }, panel: { x: px, y: py } })), id: r.id };
 }
 
 /** Mueve objetos del panel: su terminal en el diagrama no se mueve. */

@@ -8,7 +8,9 @@ import { test } from "node:test";
 import * as D from "../src/diagrama.mjs";
 import * as ED from "../src/edicion.mjs";
 import * as Et from "../src/etiquetas.mjs";
+import * as G from "../src/glifos.mjs";
 import * as Gr from "../../nucleo/grafo.mjs";
+import { COLORES } from "../../nucleo/tipos.mjs";
 import * as P from "../src/panel.mjs";
 import { CAT, INV } from "./comun.mjs";
 
@@ -16,14 +18,14 @@ const CTX = D.contexto(CAT, D.glifosPorBloque(INV), ",");
 const FONDO = { tipo: "fondo" };
 
 /** Coger un control de la paleta, llevarlo al panel y hacer clic. */
-function poner(p, bloque, pt) {
-  p = P.coger(p, bloque);
+function poner(p, bloque, pt, config) {
+  p = P.coger(p, bloque, config);
   p = P.moverA(p, CTX, pt);
   return P.pulsar(p, CTX, FONDO, pt);
 }
 
 /** Poner un control y confirmar su etiqueta tal como sale. */
-const ponerYConfirmar = (p, bloque, pt) => P.confirmar(poner(p, bloque, pt));
+const ponerYConfirmar = (p, bloque, pt, config) => P.confirmar(poner(p, bloque, pt, config));
 
 // Regla 38, y las dos capturas: front-panel/numeric-control-indicador.png y
 // block-diagram/numeric-terminales-icono.png.
@@ -201,4 +203,134 @@ test("un control entero redondea y satura lo que se le escribe", () => {
   assert.equal(p.g.nodos[0].config.value, 255, "satura en el rango de U8");
   p = P.pulsar(p, CTX, { tipo: "paso", id, paso: 1 }, { x: 0, y: 0 });
   assert.equal(p.g.nodos[0].config.value, 255, "y la flecha no pasa de ahí");
+});
+
+// paletas/controls-boolean.png y front-panel/boolean-todos-apagados.png: cada
+// control de la subpaleta se pone con su clase, su etiqueta y su acción
+// mecánica de fábrica, y su terminal verde («TF») sale en el diagrama
+// (block-diagram/boolean-terminales-icono.png).
+test("los controles booleanos de la paleta se ponen en el panel con su terminal en el diagrama", () => {
+  const hechos = INV.hijos("palette.controls.modern.boolean").filter((e) => e.estado === "built");
+  assert.equal(hechos.length, 10);
+  let p = P.inicial();
+  hechos.forEach((e, i) => {
+    p = poner(p, e.bloque, { x: 100 + 90 * (i % 5), y: 100 + 90 * Math.floor(i / 5) }, e.config);
+    const n = p.g.nodos.at(-1);
+    const estilo = e.id.slice(e.id.lastIndexOf(".") + 1);
+    assert.equal(n.tipo, e.bloque);
+    assert.equal(n.config.style, estilo);
+    assert.equal(n.config.value, false, "nace apagado");
+    assert.ok(p.edicion.texto.startsWith(G.BOOLEANOS[estilo].etiqueta), "la etiqueta de su clase");
+    assert.equal(!!G.BOOLEANOS[estilo].indicador, e.bloque === "bool-indicator", "LabVIEW pone los LED como indicadores");
+    if (e.bloque === "bool-control") assert.equal(n.config.mechanical, G.BOOLEANOS[estilo].mecanica, "la acción mecánica que se leyó en LabVIEW");
+    const k = P.caja(n);
+    assert.deepEqual([k.ancho, k.alto], [G.BOOLEANOS[estilo].ancho, G.BOOLEANOS[estilo].alto], "mide lo que en LabVIEW");
+    p = P.confirmar(p);
+  });
+  assert.deepEqual(
+    p.g.nodos.map((n) => n.label.text),
+    ["Boolean", "Boolean 2", "Boolean 3", "Boolean 4", "Boolean 5", "Boolean 6", "Boolean 7", "OK Button", "Cancel Button", "stop"],
+    "LabVIEW numera las repetidas",
+  );
+
+  // Cada uno se dibuja en el panel con su clase y, en el diagrama, es un terminal verde con «TF».
+  const html = P.contenido(p, CTX);
+  assert.equal((html.match(/class="objeto-panel booleano/g) ?? []).length, 10);
+  assert.match(html, /data-estilo="stop-button"/);
+  const ts = D.extremos(p.g, CTX);
+  for (const n of p.g.nodos) {
+    assert.equal(ts.get(`${n.id}.${n.tipo === "bool-control" ? "result" : "value"}`).dir, n.tipo === "bool-control" ? "out" : "in");
+  }
+  const bd = D.contenido({ ...ED.inicial(), g: p.g }, CTX, Gr.tipos(p.g, CAT));
+  assert.equal((bd.match(/class="glifo-terminal-panel"/g) ?? []).length, 10);
+  assert.ok((bd.match(/>TF</g) ?? []).length >= 10, "cada terminal lleva TF");
+  assert.ok(bd.includes(`stroke="${COLORES.booleano}"`), "el borde es verde");
+  assert.ok(!bd.includes(">DBL<"), "ninguno es numérico");
+
+  // Se cablean a las funciones de Boolean: Push Button → Not → Round LED, y el VI sigue listo.
+  const [boton, led] = p.g.nodos;
+  let g = p.g;
+  const no = Gr.crearNodo(g, CAT, "not-op", 300, 300);
+  g = Gr.conectar(no.g, CAT, { nodo: boton.id, puerto: "result", dir: "out" }, { nodo: no.id, puerto: "x", dir: "in" }).g;
+  g = Gr.conectar(g, CAT, { nodo: no.id, puerto: "result", dir: "out" }, { nodo: led.id, puerto: "value", dir: "in" }).g;
+  assert.equal(g.cables.length, 2);
+  assert.ok(Gr.ejecutable(g, CAT, Gr.tipos(g, CAT)));
+  // Un número no entra en un indicador booleano.
+  const num = Gr.crearEnPanel(g, CAT, "control", 0, 0, "Numeric");
+  const malo = Gr.conectar(num.g, CAT, { nodo: num.id, puerto: "result", dir: "out" }, { nodo: led.id, puerto: "value", dir: "in" });
+  const rotos = [...Gr.tipos(malo.g, CAT).cables.values()].filter((c) => c.roto);
+  assert.equal(rotos.length, 1, "el cable se crea, roto, como en LabVIEW");
+  assert.ok(!Gr.ejecutable(malo.g, CAT, Gr.tipos(malo.g, CAT)), "y el VI no se puede ejecutar");
+  // Borrar un control en el panel se lleva su terminal.
+  const sin = P.borrarSeleccion({ ...p, seleccion: [boton.id] });
+  assert.equal(sin.g.nodos.length, 9);
+});
+
+// Un clic sobre un control booleano lo cambia (Switch When Pressed, la acción
+// mecánica de fábrica de los interruptores); arrastrarlo lo mueve y no lo
+// cambia, y un indicador no se pulsa. En LabVIEW el clic en modo edición sólo
+// selecciona: mientras el panel no tenga modo Run, el clic cambia el valor.
+test("un clic en un control booleano cambia su valor y arrastrarlo no", () => {
+  let p = ponerYConfirmar(P.inicial(), "bool-control", { x: 150, y: 150 }, { style: "horizontal-toggle-switch", mechanical: "switch-when-pressed" });
+  p = ponerYConfirmar(p, "bool-indicator", { x: 350, y: 150 }, { style: "round-led" });
+  const [interruptor, led] = p.g.nodos;
+  const clic = (p, n, destino) => {
+    const k = P.caja(n);
+    const pt = { x: k.x + 5, y: k.y + 5 };
+    p = P.pulsar(p, CTX, { tipo: "objeto", id: n.id }, pt);
+    if (destino) p = P.moverA(p, CTX, destino);
+    return P.soltar(p, CTX, { tipo: "fondo" }, destino ?? pt);
+  };
+  assert.match(P.contenido(p, CTX), /data-estilo="horizontal-toggle-switch"/);
+  p = clic(p, interruptor);
+  assert.equal(p.g.nodos[0].config.value, true, "un clic lo enciende");
+  assert.notEqual(G.dibujoBooleano("horizontal-toggle-switch", true), G.dibujoBooleano("horizontal-toggle-switch", false), "y se ve distinto");
+  p = clic(p, p.g.nodos[0]);
+  assert.equal(p.g.nodos[0].config.value, false, "otro lo apaga");
+  const antes = P.caja(p.g.nodos[0]);
+  p = clic(p, p.g.nodos[0], { x: 200, y: 260 });
+  assert.equal(p.g.nodos[0].config.value, false, "arrastrar no lo cambia");
+  assert.notEqual(P.caja(p.g.nodos[0]).y, antes.y, "lo mueve");
+  p = clic(p, led);
+  assert.equal(p.g.nodos[1].config.value, false, "un indicador no se pulsa");
+  assert.deepEqual(p.seleccion, [led.id], "pero se selecciona");
+  // Run deja su valor en el LED, que lo enseña encendido.
+  const apagado = P.contenido(p, CTX);
+  const encendido = P.contenido({ ...p, valores: { [led.id]: true } }, CTX);
+  assert.notEqual(apagado, encendido);
+});
+
+// front-panel/boolean-menu-control.png y boolean-menu-mechanical-action.png: el
+// clic derecho sobre un control booleano abre su menú; Mechanical Action es una
+// rejilla de seis iconos y sólo Switch When Pressed está hecha.
+test("el menú de un control booleano cambia su acción mecánica", () => {
+  let p = ponerYConfirmar(P.inicial(), "bool-control", { x: 150, y: 150 }, { style: "stop-button", mechanical: "latch-when-released" });
+  const n = p.g.nodos[0];
+  assert.equal(P.menuDe(n), "context.boolean-control");
+  assert.equal(P.menuDe({ tipo: "bool-indicator" }), "context.boolean-indicator");
+  assert.equal(P.menuDe({ tipo: "control" }), null, "el de los numéricos aún no está capturado");
+  p = ED.abrirMenu(p, "context.boolean-control", n.id, 0, 0);
+  const lista = D.menuContextual(INV, p.menu, ED.marcados(p));
+  const filas = [...lista.matchAll(/class="item-menu[^"]*" data-id="context\.boolean-control\.([\w-]+)"[^>]*><span class="texto-menu"[^>]*>([^<]+)/g)].map((m) => m[2]);
+  assert.deepEqual(filas.slice(0, 4), ["Visible Items", "Find Terminal", "Change to Indicator", "Change to Array"], "el orden de LabVIEW");
+  assert.ok(filas.includes("Mechanical Action") && filas.at(-1) === "Properties");
+  assert.equal((lista.match(/separador-menu/g) ?? []).length, 5, "los separadores de la captura");
+
+  p = ED.sobreMenu(p, "context.boolean-control.mechanical-action", true);
+  const rejilla = D.menuContextual(INV, p.menu, ED.marcados(p));
+  assert.match(rejilla, /menu-contextual rejilla" data-menu="context\.boolean-control\.mechanical-action"/);
+  const celdas = [...rejilla.matchAll(/class="item-menu celda-rep([^"]*)" data-id="context\.boolean-control\.mechanical-action\.([\w-]+)"/g)];
+  assert.deepEqual(celdas.map((c) => c[2]), ["switch-when-pressed", "switch-when-released", "switch-until-released", "latch-when-pressed", "latch-when-released", "latch-until-released"], "el orden de LabVIEW");
+  assert.deepEqual(celdas.filter((c) => c[1].includes("hueco")).map((c) => c[2]), celdas.slice(1).map((c) => c[2]), "las otras cinco, en gris");
+  assert.deepEqual(celdas.filter((c) => c[1].includes("marcado")).map((c) => c[2]), ["latch-when-released"], "la actual lleva el marco, aunque aún no se pueda elegir");
+  assert.equal(rejilla.slice(rejilla.indexOf("menu-contextual rejilla")).match(/<svg/g).length, 6, "un icono por celda");
+
+  // Elegir la hecha cambia la acción mecánica del control.
+  p = ED.orden(p, "context.boolean-control.mechanical-action.switch-when-pressed", CTX);
+  assert.equal(p.g.nodos[0].config.mechanical, "switch-when-pressed");
+  assert.equal(p.menu, null);
+  p = ED.abrirMenu(p, "context.boolean-control", n.id, 0, 0);
+  assert.ok(ED.marcados(p).has("context.boolean-control.mechanical-action.switch-when-pressed"));
+  // Esc cierra el menú.
+  assert.equal(P.escape(p).menu, null);
 });

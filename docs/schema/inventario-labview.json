@@ -19,6 +19,14 @@
     "páginas «Standard/Project/Build/Source Control Toolbar Buttons», consultadas",
     "el mismo día. El contenido de los menús no se ha capturado todavía.",
     "",
+    "CONTROLS ▸ MODERN ▸ BOOLEAN (2026-10-01): capturas paletas/controls-boolean.png (13",
+    "elementos en 3 columnas, con sus nombres de pasar el ratón), los controles puestos en",
+    "el panel, apagados y tras un clic (front-panel/boolean-todos-apagados.png y",
+    "boolean-todos-tras-clic.png), sus terminales (block-diagram/boolean-terminales-icono.png,",
+    "boolean-terminal-compacto.png, boolean-ayuda-contextual.png) y los menús de clic derecho:",
+    "front-panel/boolean-menu-control.png, boolean-menu-indicator.png, boolean-menu-stop-button.png",
+    "(con Release Text, sin declarar) y boolean-menu-mechanical-action.png, con las seis acciones.",
+    "",
     "PALETA DE FUNCIONES: capturas paletas/functions-programming.png (normal) y",
     "paletas/functions-programming-desplegada.png (con las categorías ocultas a",
     "la vista); nombres según la ayuda de NI («Programming», «Using the Controls",
@@ -210,6 +218,14 @@
     "sub-vis": {
       "desc": "Usar un VI como subVI: su connector pane y su llamada compilada",
       "ref": "design/00-plan-provisional.md §7, fase R6"
+    },
+    "acciones-mecanicas": {
+      "desc": "Las cinco acciones mecánicas que faltan (Switch When Released, Switch Until Released y los tres Latch): cuándo cambia un control booleano y cuándo vuelve solo. Los Latch dependen de cómo se ejecuta un VI mientras corre",
+      "ref": "design/plan-labview.md M2 y M4: decisión pendiente sobre la ejecución"
+    },
+    "tipo-cluster": {
+      "desc": "El tipo cluster: agrupar valores de tipos distintos en uno. Los botones de radio son un cluster de booleanos",
+      "ref": "design/plan-labview.md M6"
     }
   },
 
@@ -2741,10 +2757,169 @@
     {
       "id": "palette.controls.modern.boolean",
       "etiqueta": "Boolean",
+      "estado": "built",
+      "prueba": "editor/test/estado.test.mjs::la_carpeta_boolean_de_controls_abre_su_subpaleta",
+      "captura": "paletas/controls-boolean.png"
+    },
+    {
+      "id": "palette.controls.modern.boolean.thumbtack",
+      "etiqueta": "Thumbtack",
       "estado": "todo",
-      "labview": "Botones, interruptores y LED.",
-      "necesita": "panel-frontal",
-      "captura": "paletas/controls.png"
+      "labview": "Fija la subpaleta: deja de ser temporal y pasa a ser una ventana que recuerda su posición y su tamaño.",
+      "necesita": "paletas-fijas",
+      "captura": "paletas/controls-boolean.png"
+    },
+    {
+      "id": "palette.controls.modern.boolean.push-button",
+      "etiqueta": "Push Button",
+      "estado": "built",
+      "prueba": "editor/test/panel.test.mjs::los_controles_booleanos_de_la_paleta_se_ponen_en_el_panel_con_su_terminal_en_el_diagrama",
+      "captura": "paletas/controls-boolean.png",
+      "bloque": "bool-control",
+      "config": {
+        "style": "push-button",
+        "mechanical": "switch-when-pressed"
+      }
+    },
+    {
+      "id": "palette.controls.modern.boolean.rocker",
+      "etiqueta": "Rocker",
+      "estado": "todo",
+      "labview": "Un interruptor de balancín, horizontal. Nace con la etiqueta oculta.",
+      "necesita": "etiquetas",
+      "captura": "paletas/controls-boolean.png",
+      "bloque": "bool-control",
+      "config": {
+        "style": "rocker",
+        "mechanical": "switch-when-pressed"
+      }
+    },
+    {
+      "id": "palette.controls.modern.boolean.vert-rocker",
+      "etiqueta": "Vert Rocker",
+      "estado": "todo",
+      "labview": "El mismo balancín, vertical. Nace con la etiqueta oculta.",
+      "necesita": "etiquetas",
+      "captura": "paletas/controls-boolean.png",
+      "bloque": "bool-control",
+      "config": {
+        "style": "vert-rocker",
+        "mechanical": "switch-when-pressed"
+      }
+    },
+    {
+      "id": "palette.controls.modern.boolean.round-led",
+      "etiqueta": "Round LED",
+      "estado": "built",
+      "prueba": "editor/test/panel.test.mjs::los_controles_booleanos_de_la_paleta_se_ponen_en_el_panel_con_su_terminal_en_el_diagrama",
+      "captura": "paletas/controls-boolean.png",
+      "bloque": "bool-indicator",
+      "config": {
+        "style": "round-led"
+      }
+    },
+    {
+      "id": "palette.controls.modern.boolean.horizontal-toggle-switch",
+      "etiqueta": "Horizontal Toggle Switch",
+      "estado": "built",
+      "prueba": "editor/test/panel.test.mjs::los_controles_booleanos_de_la_paleta_se_ponen_en_el_panel_con_su_terminal_en_el_diagrama",
+      "captura": "paletas/controls-boolean.png",
+      "bloque": "bool-control",
+      "config": {
+        "style": "horizontal-toggle-switch",
+        "mechanical": "switch-when-pressed"
+      }
+    },
+    {
+      "id": "palette.controls.modern.boolean.vertical-toggle-switch",
+      "etiqueta": "Vertical Toggle Switch",
+      "estado": "built",
+      "prueba": "editor/test/panel.test.mjs::los_controles_booleanos_de_la_paleta_se_ponen_en_el_panel_con_su_terminal_en_el_diagrama",
+      "captura": "paletas/controls-boolean.png",
+      "bloque": "bool-control",
+      "config": {
+        "style": "vertical-toggle-switch",
+        "mechanical": "switch-when-pressed"
+      }
+    },
+    {
+      "id": "palette.controls.modern.boolean.square-led",
+      "etiqueta": "Square LED",
+      "estado": "built",
+      "prueba": "editor/test/panel.test.mjs::los_controles_booleanos_de_la_paleta_se_ponen_en_el_panel_con_su_terminal_en_el_diagrama",
+      "captura": "paletas/controls-boolean.png",
+      "bloque": "bool-indicator",
+      "config": {
+        "style": "square-led"
+      }
+    },
+    {
+      "id": "palette.controls.modern.boolean.slide-switch",
+      "etiqueta": "Slide Switch",
+      "estado": "built",
+      "prueba": "editor/test/panel.test.mjs::los_controles_booleanos_de_la_paleta_se_ponen_en_el_panel_con_su_terminal_en_el_diagrama",
+      "captura": "paletas/controls-boolean.png",
+      "bloque": "bool-control",
+      "config": {
+        "style": "slide-switch",
+        "mechanical": "switch-when-pressed"
+      }
+    },
+    {
+      "id": "palette.controls.modern.boolean.vertical-slide-switch",
+      "etiqueta": "Vertical Slide Switch",
+      "estado": "built",
+      "prueba": "editor/test/panel.test.mjs::los_controles_booleanos_de_la_paleta_se_ponen_en_el_panel_con_su_terminal_en_el_diagrama",
+      "captura": "paletas/controls-boolean.png",
+      "bloque": "bool-control",
+      "config": {
+        "style": "vertical-slide-switch",
+        "mechanical": "switch-when-pressed"
+      }
+    },
+    {
+      "id": "palette.controls.modern.boolean.ok-button",
+      "etiqueta": "OK Button",
+      "estado": "built",
+      "prueba": "editor/test/panel.test.mjs::los_controles_booleanos_de_la_paleta_se_ponen_en_el_panel_con_su_terminal_en_el_diagrama",
+      "captura": "paletas/controls-boolean.png",
+      "bloque": "bool-control",
+      "config": {
+        "style": "ok-button",
+        "mechanical": "latch-when-released"
+      }
+    },
+    {
+      "id": "palette.controls.modern.boolean.cancel-button",
+      "etiqueta": "Cancel Button",
+      "estado": "built",
+      "prueba": "editor/test/panel.test.mjs::los_controles_booleanos_de_la_paleta_se_ponen_en_el_panel_con_su_terminal_en_el_diagrama",
+      "captura": "paletas/controls-boolean.png",
+      "bloque": "bool-control",
+      "config": {
+        "style": "cancel-button",
+        "mechanical": "latch-when-released"
+      }
+    },
+    {
+      "id": "palette.controls.modern.boolean.stop-button",
+      "etiqueta": "Stop Button",
+      "estado": "built",
+      "prueba": "editor/test/panel.test.mjs::los_controles_booleanos_de_la_paleta_se_ponen_en_el_panel_con_su_terminal_en_el_diagrama",
+      "captura": "paletas/controls-boolean.png",
+      "bloque": "bool-control",
+      "config": {
+        "style": "stop-button",
+        "mechanical": "latch-when-released"
+      }
+    },
+    {
+      "id": "palette.controls.modern.boolean.radio-buttons",
+      "etiqueta": "Radio Buttons",
+      "estado": "todo",
+      "labview": "Un grupo de botones de radio, que es un cluster de booleanos: sólo uno vale TRUE.",
+      "necesita": "tipo-cluster",
+      "captura": "paletas/controls-boolean.png"
     },
     {
       "id": "palette.controls.modern.string-and-path",
@@ -3794,6 +3969,478 @@
       "labview": "Abre el diálogo de propiedades del objeto.",
       "necesita": "propiedades",
       "captura": "block-diagram/numeric-menu-indicador.png",
+      "separado": true
+    },
+    {
+      "id": "context.boolean-control",
+      "etiqueta": "Boolean Control",
+      "estado": "built",
+      "prueba": "editor/test/panel.test.mjs::el_menú_de_un_control_booleano_cambia_su_acción_mecánica",
+      "captura": "front-panel/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control.visible-items",
+      "etiqueta": "Visible Items",
+      "estado": "todo",
+      "labview": "Qué partes del control se ven: su etiqueta y su texto.",
+      "necesita": "etiquetas",
+      "captura": "front-panel/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control.find-terminal",
+      "etiqueta": "Find Terminal",
+      "estado": "todo",
+      "labview": "Enseña el terminal del control en el diagrama, seleccionado.",
+      "necesita": "diagrama",
+      "captura": "front-panel/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control.change-to-indicator",
+      "etiqueta": "Change to Indicator",
+      "estado": "todo",
+      "labview": "Lo convierte en indicador; los cables que dejen de valer se rompen.",
+      "necesita": "panel-frontal",
+      "captura": "front-panel/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control.change-to-array",
+      "etiqueta": "Change to Array",
+      "estado": "todo",
+      "labview": "Lo convierte en un array de su tipo.",
+      "necesita": "menus-contextuales",
+      "captura": "front-panel/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control.make-type-def",
+      "etiqueta": "Make Type Def.",
+      "estado": "todo",
+      "labview": "Convierte el objeto en una definición de tipo guardada aparte.",
+      "necesita": "definiciones-de-tipo",
+      "captura": "front-panel/boolean-menu-control.png",
+      "separado": true
+    },
+    {
+      "id": "context.boolean-control.description-and-tip",
+      "etiqueta": "Description and Tip...",
+      "estado": "todo",
+      "labview": "Edita la descripción y el tip strip del objeto.",
+      "necesita": "descripciones",
+      "captura": "front-panel/boolean-menu-control.png",
+      "separado": true
+    },
+    {
+      "id": "context.boolean-control.create",
+      "etiqueta": "Create",
+      "estado": "todo",
+      "labview": "Crea objetos relacionados: una variable local, un nodo de propiedad, una referencia…",
+      "necesita": "menus-contextuales",
+      "captura": "front-panel/boolean-menu-control.png",
+      "separado": true
+    },
+    {
+      "id": "context.boolean-control.replace",
+      "etiqueta": "Replace",
+      "estado": "todo",
+      "labview": "Cambia el control por otro de la paleta, conservando su terminal.",
+      "necesita": "menus-contextuales",
+      "captura": "front-panel/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control.data-operations",
+      "etiqueta": "Data Operations",
+      "estado": "todo",
+      "labview": "Cortar, copiar y pegar datos, y guardar el valor actual como el valor por defecto.",
+      "necesita": "menus-contextuales",
+      "captura": "front-panel/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control.advanced",
+      "etiqueta": "Advanced",
+      "estado": "todo",
+      "labview": "Opciones avanzadas del objeto.",
+      "necesita": "menus-contextuales",
+      "captura": "front-panel/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control.fit-control-to-pane",
+      "etiqueta": "Fit Control to Pane",
+      "estado": "todo",
+      "labview": "Estira el control hasta llenar el panel.",
+      "necesita": "panel-frontal",
+      "captura": "front-panel/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control.scale-object-with-pane",
+      "etiqueta": "Scale Object with Pane",
+      "estado": "todo",
+      "labview": "El objeto crece y mengua con el panel cuando se cambia el tamaño de la ventana.",
+      "necesita": "panel-frontal",
+      "captura": "front-panel/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control.mechanical-action",
+      "etiqueta": "Mechanical Action",
+      "estado": "built",
+      "prueba": "editor/test/panel.test.mjs::el_menú_de_un_control_booleano_cambia_su_acción_mecánica",
+      "captura": "front-panel/boolean-menu-control.png",
+      "separado": true
+    },
+    {
+      "id": "context.boolean-control.mechanical-action.switch-when-pressed",
+      "etiqueta": "Switch When Pressed",
+      "estado": "built",
+      "prueba": "editor/test/panel.test.mjs::el_menú_de_un_control_booleano_cambia_su_acción_mecánica",
+      "captura": "front-panel/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control.mechanical-action.switch-when-released",
+      "etiqueta": "Switch When Released",
+      "estado": "todo",
+      "labview": "El valor cambia al soltar el botón del ratón.",
+      "necesita": "acciones-mecanicas",
+      "captura": "front-panel/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control.mechanical-action.switch-until-released",
+      "etiqueta": "Switch Until Released",
+      "estado": "todo",
+      "labview": "El valor cambia al pulsar y vuelve a su estado al soltar.",
+      "necesita": "acciones-mecanicas",
+      "captura": "front-panel/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control.mechanical-action.latch-when-pressed",
+      "etiqueta": "Latch When Pressed",
+      "estado": "todo",
+      "labview": "El valor cambia al pulsar y se queda hasta que el VI lo lee; entonces vuelve solo.",
+      "necesita": "acciones-mecanicas",
+      "captura": "front-panel/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control.mechanical-action.latch-when-released",
+      "etiqueta": "Latch When Released",
+      "estado": "todo",
+      "labview": "El valor cambia al soltar y se queda hasta que el VI lo lee; entonces vuelve solo.",
+      "necesita": "acciones-mecanicas",
+      "captura": "front-panel/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control.mechanical-action.latch-until-released",
+      "etiqueta": "Latch Until Released",
+      "estado": "todo",
+      "labview": "El valor cambia al pulsar y se queda hasta soltar o hasta que el VI lo lee, lo que pase más tarde.",
+      "necesita": "acciones-mecanicas",
+      "captura": "front-panel/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control.properties",
+      "etiqueta": "Properties",
+      "estado": "todo",
+      "labview": "Abre el diálogo de propiedades del objeto.",
+      "necesita": "propiedades",
+      "captura": "front-panel/boolean-menu-control.png",
+      "separado": true
+    },
+    {
+      "id": "context.boolean-control-terminal",
+      "etiqueta": "Boolean Control",
+      "estado": "built",
+      "prueba": "editor/test/diagrama.test.mjs::el_terminal_de_un_control_booleano_se_ve_como_icono_o_compacto_y_su_menú_cambia_la_acción_mecánica",
+      "captura": "block-diagram/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control-terminal.visible-items",
+      "etiqueta": "Visible Items",
+      "estado": "todo",
+      "labview": "Qué partes del terminal se ven: su etiqueta.",
+      "necesita": "etiquetas",
+      "captura": "block-diagram/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control-terminal.find-control",
+      "etiqueta": "Find Control",
+      "estado": "todo",
+      "labview": "Enseña el control en el panel, seleccionado.",
+      "necesita": "panel-frontal",
+      "captura": "block-diagram/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control-terminal.make-type-def",
+      "etiqueta": "Make Type Def.",
+      "estado": "todo",
+      "labview": "Convierte el objeto en una definición de tipo guardada aparte.",
+      "necesita": "definiciones-de-tipo",
+      "captura": "block-diagram/boolean-menu-control.png",
+      "separado": true
+    },
+    {
+      "id": "context.boolean-control-terminal.hide-control",
+      "etiqueta": "Hide Control",
+      "estado": "todo",
+      "labview": "Oculta el control en el panel; el terminal sigue en el diagrama.",
+      "necesita": "panel-frontal",
+      "captura": "block-diagram/boolean-menu-control.png",
+      "separado": true
+    },
+    {
+      "id": "context.boolean-control-terminal.change-to-indicator",
+      "etiqueta": "Change to Indicator",
+      "estado": "todo",
+      "labview": "Lo convierte en indicador; los cables que dejen de valer se rompen.",
+      "necesita": "panel-frontal",
+      "captura": "block-diagram/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control-terminal.change-to-array",
+      "etiqueta": "Change to Array",
+      "estado": "todo",
+      "labview": "Lo convierte en un array de su tipo.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control-terminal.change-to-constant",
+      "etiqueta": "Change to Constant",
+      "estado": "todo",
+      "labview": "Lo convierte en una constante del diagrama y lo quita del panel.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control-terminal.description-and-tip",
+      "etiqueta": "Description and Tip...",
+      "estado": "todo",
+      "labview": "Edita la descripción y el tip strip del objeto.",
+      "necesita": "descripciones",
+      "captura": "block-diagram/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control-terminal.boolean-palette",
+      "etiqueta": "Boolean Palette",
+      "estado": "todo",
+      "labview": "Abre, como submenú, la paleta de la que viene el objeto.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/boolean-menu-control.png",
+      "separado": true
+    },
+    {
+      "id": "context.boolean-control-terminal.create",
+      "etiqueta": "Create",
+      "estado": "todo",
+      "labview": "Crea objetos relacionados: una variable local, un nodo de propiedad, una referencia…",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control-terminal.data-operations",
+      "etiqueta": "Data Operations",
+      "estado": "todo",
+      "labview": "Cortar, copiar y pegar datos, y guardar el valor actual como el valor por defecto.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control-terminal.mechanical-action",
+      "etiqueta": "Mechanical Action",
+      "estado": "built",
+      "prueba": "editor/test/diagrama.test.mjs::el_terminal_de_un_control_booleano_se_ve_como_icono_o_compacto_y_su_menú_cambia_la_acción_mecánica",
+      "captura": "block-diagram/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control-terminal.mechanical-action.switch-when-pressed",
+      "etiqueta": "Switch When Pressed",
+      "estado": "built",
+      "prueba": "editor/test/diagrama.test.mjs::el_terminal_de_un_control_booleano_se_ve_como_icono_o_compacto_y_su_menú_cambia_la_acción_mecánica",
+      "captura": "block-diagram/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control-terminal.mechanical-action.switch-when-released",
+      "etiqueta": "Switch When Released",
+      "estado": "todo",
+      "labview": "El valor cambia al soltar el botón del ratón.",
+      "necesita": "acciones-mecanicas",
+      "captura": "block-diagram/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control-terminal.mechanical-action.switch-until-released",
+      "etiqueta": "Switch Until Released",
+      "estado": "todo",
+      "labview": "El valor cambia al pulsar y vuelve a su estado al soltar.",
+      "necesita": "acciones-mecanicas",
+      "captura": "block-diagram/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control-terminal.mechanical-action.latch-when-pressed",
+      "etiqueta": "Latch When Pressed",
+      "estado": "todo",
+      "labview": "El valor cambia al pulsar y se queda hasta que el VI lo lee; entonces vuelve solo.",
+      "necesita": "acciones-mecanicas",
+      "captura": "block-diagram/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control-terminal.mechanical-action.latch-when-released",
+      "etiqueta": "Latch When Released",
+      "estado": "todo",
+      "labview": "El valor cambia al soltar y se queda hasta que el VI lo lee; entonces vuelve solo.",
+      "necesita": "acciones-mecanicas",
+      "captura": "block-diagram/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control-terminal.mechanical-action.latch-until-released",
+      "etiqueta": "Latch Until Released",
+      "estado": "todo",
+      "labview": "El valor cambia al pulsar y se queda hasta soltar o hasta que el VI lo lee, lo que pase más tarde.",
+      "necesita": "acciones-mecanicas",
+      "captura": "block-diagram/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control-terminal.advanced",
+      "etiqueta": "Advanced",
+      "estado": "todo",
+      "labview": "Opciones avanzadas del objeto.",
+      "necesita": "menus-contextuales",
+      "captura": "block-diagram/boolean-menu-control.png"
+    },
+    {
+      "id": "context.boolean-control-terminal.view-as-icon",
+      "etiqueta": "View As Icon",
+      "estado": "built",
+      "prueba": "editor/test/diagrama.test.mjs::el_terminal_de_un_control_booleano_se_ve_como_icono_o_compacto_y_su_menú_cambia_la_acción_mecánica",
+      "captura": "block-diagram/boolean-menu-control.png",
+      "separado": true
+    },
+    {
+      "id": "context.boolean-control-terminal.properties",
+      "etiqueta": "Properties",
+      "estado": "todo",
+      "labview": "Abre el diálogo de propiedades del objeto.",
+      "necesita": "propiedades",
+      "captura": "block-diagram/boolean-menu-control.png",
+      "separado": true
+    },
+    {
+      "id": "context.boolean-indicator",
+      "etiqueta": "Boolean Indicator",
+      "estado": "todo",
+      "labview": "El menú de clic derecho de un indicador booleano en el panel: como el de un control, con Change to Control y sin acción mecánica.",
+      "necesita": "menus-contextuales",
+      "captura": "front-panel/boolean-menu-indicator.png"
+    },
+    {
+      "id": "context.boolean-indicator.visible-items",
+      "etiqueta": "Visible Items",
+      "estado": "todo",
+      "labview": "Qué partes del indicador se ven: su etiqueta y su texto.",
+      "necesita": "etiquetas",
+      "captura": "front-panel/boolean-menu-indicator.png"
+    },
+    {
+      "id": "context.boolean-indicator.find-terminal",
+      "etiqueta": "Find Terminal",
+      "estado": "todo",
+      "labview": "Enseña el terminal del indicador en el diagrama, seleccionado.",
+      "necesita": "diagrama",
+      "captura": "front-panel/boolean-menu-indicator.png"
+    },
+    {
+      "id": "context.boolean-indicator.change-to-control",
+      "etiqueta": "Change to Control",
+      "estado": "todo",
+      "labview": "Lo convierte en control; los cables que dejen de valer se rompen.",
+      "necesita": "panel-frontal",
+      "captura": "front-panel/boolean-menu-indicator.png"
+    },
+    {
+      "id": "context.boolean-indicator.change-to-array",
+      "etiqueta": "Change to Array",
+      "estado": "todo",
+      "labview": "Lo convierte en un array de su tipo.",
+      "necesita": "menus-contextuales",
+      "captura": "front-panel/boolean-menu-indicator.png"
+    },
+    {
+      "id": "context.boolean-indicator.make-type-def",
+      "etiqueta": "Make Type Def.",
+      "estado": "todo",
+      "labview": "Convierte el objeto en una definición de tipo guardada aparte.",
+      "necesita": "definiciones-de-tipo",
+      "captura": "front-panel/boolean-menu-indicator.png",
+      "separado": true
+    },
+    {
+      "id": "context.boolean-indicator.description-and-tip",
+      "etiqueta": "Description and Tip...",
+      "estado": "todo",
+      "labview": "Edita la descripción y el tip strip del objeto.",
+      "necesita": "descripciones",
+      "captura": "front-panel/boolean-menu-indicator.png",
+      "separado": true
+    },
+    {
+      "id": "context.boolean-indicator.create",
+      "etiqueta": "Create",
+      "estado": "todo",
+      "labview": "Crea objetos relacionados: una variable local, un nodo de propiedad, una referencia…",
+      "necesita": "menus-contextuales",
+      "captura": "front-panel/boolean-menu-indicator.png",
+      "separado": true
+    },
+    {
+      "id": "context.boolean-indicator.replace",
+      "etiqueta": "Replace",
+      "estado": "todo",
+      "labview": "Cambia el indicador por otro de la paleta, conservando su terminal.",
+      "necesita": "menus-contextuales",
+      "captura": "front-panel/boolean-menu-indicator.png"
+    },
+    {
+      "id": "context.boolean-indicator.data-operations",
+      "etiqueta": "Data Operations",
+      "estado": "todo",
+      "labview": "Cortar, copiar y pegar datos, y guardar el valor actual como el valor por defecto.",
+      "necesita": "menus-contextuales",
+      "captura": "front-panel/boolean-menu-indicator.png"
+    },
+    {
+      "id": "context.boolean-indicator.advanced",
+      "etiqueta": "Advanced",
+      "estado": "todo",
+      "labview": "Opciones avanzadas del objeto.",
+      "necesita": "menus-contextuales",
+      "captura": "front-panel/boolean-menu-indicator.png"
+    },
+    {
+      "id": "context.boolean-indicator.fit-control-to-pane",
+      "etiqueta": "Fit Control to Pane",
+      "estado": "todo",
+      "labview": "Estira el indicador hasta llenar el panel.",
+      "necesita": "panel-frontal",
+      "captura": "front-panel/boolean-menu-indicator.png"
+    },
+    {
+      "id": "context.boolean-indicator.scale-object-with-pane",
+      "etiqueta": "Scale Object with Pane",
+      "estado": "todo",
+      "labview": "El objeto crece y mengua con el panel cuando se cambia el tamaño de la ventana.",
+      "necesita": "panel-frontal",
+      "captura": "front-panel/boolean-menu-indicator.png"
+    },
+    {
+      "id": "context.boolean-indicator.mechanical-action",
+      "etiqueta": "Mechanical Action",
+      "estado": "never",
+      "labview": "Sale en gris: un indicador no se pulsa, así que no tiene acción mecánica.",
+      "porque": "DT-035: un indicador no tiene acción mecánica; LabVIEW deja la fila desactivada y Telekino la pinta igual.",
+      "captura": "front-panel/boolean-menu-indicator.png",
+      "separado": true
+    },
+    {
+      "id": "context.boolean-indicator.properties",
+      "etiqueta": "Properties",
+      "estado": "todo",
+      "labview": "Abre el diálogo de propiedades del objeto.",
+      "necesita": "propiedades",
+      "captura": "front-panel/boolean-menu-indicator.png",
       "separado": true
     },
     {

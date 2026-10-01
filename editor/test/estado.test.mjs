@@ -167,3 +167,32 @@ test("el menú file se abre bajo su título con sus atajos", async () => {
   assert.equal(clic(e, INV, id, { x: 4, y: 20 }).menuBarra, null, "pulsarlo otra vez lo cierra");
   assert.equal(escape(e).menuBarra, null);
 });
+
+// paletas/controls-boolean.png, capturada en LabVIEW 2026 Q3: tres columnas y
+// trece elementos; los nombres, de pasar el ratón por cada uno.
+test("la carpeta boolean de controls abre su subpaleta", () => {
+  const id = "palette.controls.modern.boolean";
+  const conControles = { ...inicial(), paleta: paletaNueva("palette.controls", 40, 30) };
+  const abierta = clic(conControles, INV, id, AQUI);
+  assert.deepEqual(abierta.paleta.cascada, [{ id, x: 10, y: 20 }]);
+  const { columnas, sitios } = celdasSubpaleta(INV, id);
+  assert.equal(columnas, 3);
+  const nombres = [
+    ["Push Button", "Rocker", "Vert Rocker"],
+    ["Round LED", "Horizontal Toggle Switch", "Vertical Toggle Switch"],
+    ["Square LED", "Slide Switch", "Vertical Slide Switch"],
+    ["OK Button", "Cancel Button", "Stop Button"],
+    ["Radio Buttons"],
+  ];
+  assert.deepEqual(sitios.map((s) => [s.fila, s.columna, s.e.etiqueta]), nombres.flatMap((fila, f) => fila.map((n, c) => [f, c, n])));
+  const html = subpaletas(INV, abierta.paleta);
+  for (const hecho of ["push-button", "round-led", "horizontal-toggle-switch", "square-led", "stop-button"]) {
+    assert.match(html, new RegExp(`class="icono-funcion" data-id="${id}\\.${hecho}"`), `${hecho} está hecho`);
+  }
+  for (const hueco of ["rocker", "vert-rocker", "radio-buttons"]) {
+    assert.match(html, new RegExp(`class="icono-funcion hueco" data-id="${id}\\.${hueco}"`), `${hueco} es un hueco`);
+  }
+  assert.equal(clic(abierta, INV, `${id}.push-button`, AQUI, 1).abierta, null, "un control hecho no se explica: se coge");
+  // Con la carpeta Boolean hecha, Modern ya no la pinta como hueco.
+  assert.doesNotMatch(paleta(INV, { ...conControles.paleta, desplegadas: ["palette.controls.modern"] }), new RegExp(`carpeta hueco" data-id="${id}"`));
+});

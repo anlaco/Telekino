@@ -227,6 +227,27 @@ Front Panel y Block Diagram son dos vistas del **mismo** VI, no dos documentos.
 > cable nunca se rompe —gana un punto de coerción—, así que el aviso previo
 > espera a los tipos que no convierten.
 
+> **Regla 40b.** Un control o indicador **booleano** (Controls ▸ Modern ▸
+> Boolean) es un terminal verde con «TF» en el diagrama, y su valor viaja como
+> un `i32` 0/1 por las importaciones del panel, como el numérico. Qué clase de
+> control es (`style`: Push Button, Round LED, Stop Button…) y su **acción
+> mecánica** (`mechanical-action`) se guardan en el `front-panel` del `.qvi`: la
+> segunda es semántica, porque dice cuándo cambia el valor. LabVIEW pone los
+> LED como indicadores y todo lo demás como controles; la acción de fábrica es
+> Switch When Pressed salvo en OK, Cancel y Stop, que son Latch When Released
+> (capturado en LabVIEW 2026 Q3, 2026-10-01). Un indicador no tiene acción
+> mecánica: su fila sale desactivada.
+
+> **Provisional (2026-10-01).** En LabVIEW, en modo edición, pulsar un booleano
+> sólo lo selecciona; se cambia en modo Run (Ctrl+M) o con la herramienta de
+> operar. El editor aún no tiene modo Run, así que un clic sin arrastre sobre un
+> control booleano **cambia su valor** (el valor por defecto que se guarda) y
+> lo selecciona. De las seis acciones mecánicas sólo Switch When Pressed está
+> hecha; las demás se ven en gris. Lo que falta depende de decisiones que no
+> están escritas: el modo Run del panel, y cómo se ejecuta un VI mientras corre
+> (los Latch se reponen al leerse el control; los indicadores se actualizan en
+> vivo). Mientras tanto, OK, Cancel y Stop se comportan como un interruptor.
+
 *(El acoplamiento entre los dos lienzos es del dominio, no deuda técnica: son una
 unidad 1:1. Lo que sí es deuda es cómo se implementaba —un modelo global mutado
 a través de un campo genérico de la interfaz, sin ningún mecanismo de

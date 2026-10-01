@@ -14,17 +14,20 @@
 //   seleccion  ids de nodos y de etiquetas («n3#etiqueta»)
 //   accion     lo que está a medias:
 //     { tipo: "colocar", bloque, x, y, arrastrado }   un control cogido de la paleta
-//     { tipo: "mover", x, y }                          arrastrando la selección
+//     { tipo: "mover", x, y, nodo, movido }            arrastrando la selección; `nodo`, el objeto pulsado
 //     { tipo: "etiqueta", nodo, x, y }                 arrastrando una etiqueta sola
 //     { tipo: "rectangulo", x0, y0, x1, y1, base }     seleccionar arrastrando por el fondo
 //   edicion    { nodo, etiqueta: true, texto, todo } mientras se escribe en una etiqueta,
 //              o { nodo, valor: true, texto, todo } en la casilla de un control
+//   menu       { raiz, nodo, x, y, abierto } el menú de clic derecho de un control booleano
+//              (se maneja con las mismas funciones que el del diagrama: edicion.mjs)
 
 import * as Et from "./etiquetas.mjs";
+import { BOOLEANOS, dibujoBooleano } from "./glifos.mjs";
 import * as Gr from "../../nucleo/grafo.mjs";
 import { convertirValor, formatear, leerNumero } from "../../nucleo/tipos.mjs";
 
-export const inicial = (g = Gr.nuevo()) => ({ g, seleccion: [], accion: null, edicion: null });
+export const inicial = (g = Gr.nuevo()) => ({ g, seleccion: [], accion: null, edicion: null, menu: null });
 
 /**
  * Los controles del panel que hay hechos, por bloque: la etiqueta con que
@@ -33,7 +36,19 @@ export const inicial = (g = Gr.nuevo()) => ({ g, seleccion: [], accion: null, ed
 export const CONTROLES = {
   control: { etiqueta: "Numeric", incrementador: true },
   indicator: { etiqueta: "Numeric", incrementador: false },
+  "bool-control": { etiqueta: "Boolean", incrementador: false, booleano: true },
+  "bool-indicator": { etiqueta: "Boolean", incrementador: false, booleano: true },
 };
+
+/**
+ * La clase de un control booleano (Push Button, Stop Button…): su tamaño, su
+ * dibujo y su etiqueta de fábrica salen de glifos.mjs (BOOLEANOS), por el
+ * `style` de su configuración. Un bloque que no es booleano no tiene.
+ */
+export const estiloDe = (tipo, config) => (CONTROLES[tipo]?.booleano ? BOOLEANOS[config?.style] ?? BOOLEANOS["push-button"] : null);
+
+/** La etiqueta con que nace un control: la de su clase si es booleano, o la del bloque. */
+const etiquetaNueva = (tipo, config) => estiloDe(tipo, config)?.etiqueta ?? CONTROLES[tipo]?.etiqueta ?? "";
 
 /**
  * Medidas de un control numérico, de numeric-panel.png: la casilla mide
@@ -52,13 +67,15 @@ const nodoDeEtiqueta = (id) => id.slice(0, -CLAVE_ETIQUETA.length);
 const inicioCasilla = (tipo) => (CONTROLES[tipo]?.incrementador ? MEDIDAS_PANEL.incrementador - MEDIDAS_PANEL.solape : 0);
 
 /** La caja de un objeto del panel, sin su etiqueta. */
-export function cajaObjeto(tipo, x, y) {
+export function cajaObjeto(tipo, x, y, config) {
   const M = MEDIDAS_PANEL;
+  const b = estiloDe(tipo, config);
+  if (b) return { x, y, ancho: b.ancho, alto: b.alto, casilla: 0 };
   const casilla = inicioCasilla(tipo);
   return { x, y, ancho: casilla + M.casilla, alto: M.alto, casilla };
 }
 
-export const caja = (n) => cajaObjeto(n.tipo, n.panel.x, n.panel.y);
+export const caja = (n) => cajaObjeto(n.tipo, n.panel.x, n.panel.y, n.config);
 
 /** Una etiqueta que nunca se ha movido va encima de la casilla, alineada con ella. */
 const etiquetaPorDefecto = (k, tam) => [k.casilla, -(tam.alto + MEDIDAS_PANEL.separacion)];
@@ -87,9 +104,17 @@ const INCREMENTADOR = `<div class="incrementador"><svg viewBox="0 0 16 25" aria-
 const tipoDe = (n) => n.config?.type ?? "number";
 const textoValor = (n, ctx, valores) => formatear(valores?.[n.id] ?? n.config?.value ?? 0, tipoDe(n), ctx.separador);
 
+/** El valor de un booleano: el que le dejó el último Run, si es un indicador, o el suyo por defecto. */
+const encendido = (n, valores) => !!(valores?.[n.id] ?? n.config?.value);
+
 function objeto(n, ctx, elegido, edicion, valores) {
   const k = caja(n);
   const c = CONTROLES[n.tipo];
+  // Un booleano es un dibujo de dos estados, sin casilla.
+  if (c?.booleano) {
+    const estilo = n.config?.style ?? "push-button";
+    return `<div class="objeto-panel booleano${elegido ? " seleccionado" : ""}" data-nodo="${esc(n.id)}" data-estilo="${esc(estilo)}" style="left:${px(k.x)};top:${px(k.y)};width:${px(k.ancho)};height:${px(k.alto)}">${dibujoBooleano(estilo, encendido(n, valores))}</div>`;
+  }
   const e = edicion?.valor && edicion.nodo === n.id ? edicion : null;
   // Mientras se escribe en ella, la casilla enseña lo escrito, con el cursor al final o todo seleccionado.
   const valor = e ? (e.todo ? `<span class="texto-elegido">${esc(e.texto)}</span>` : `<span>${esc(e.texto)}</span><span class="caret"></span>`) : `<span>${esc(textoValor(n, ctx, valores))}</span>`;
@@ -109,8 +134,8 @@ export function contenido(p, ctx) {
   if (accion?.tipo === "colocar" && accion.x !== undefined) {
     // Mientras se arrastra desde la paleta, LabVIEW enseña sólo el contorno
     // del objeto y de su etiqueta, punteado.
-    const k = cajaObjeto(accion.bloque, accion.x, accion.y);
-    const t = Et.tamano(CONTROLES[accion.bloque]?.etiqueta ?? "", ctx.medir);
+    const k = cajaObjeto(accion.bloque, accion.x, accion.y, accion.config);
+    const t = Et.tamano(etiquetaNueva(accion.bloque, accion.config), ctx.medir);
     html += `<div class="contorno-colocar" style="left:${px(k.x + k.casilla)};top:${px(k.y - t.alto - MEDIDAS_PANEL.separacion)};width:${px(t.ancho)};height:${px(t.alto)}"></div>`;
     html += `<div class="contorno-colocar objeto" style="left:${px(k.x)};top:${px(k.y)};width:${px(k.ancho)};height:${px(k.alto)}"></div>`;
   }
@@ -124,22 +149,24 @@ export function contenido(p, ctx) {
 // ——— Editar ———
 
 /** Un control cogido de la paleta cuelga del cursor por el centro de su casilla, como en el vídeo. */
-function esquina(bloque, pt) {
-  const k = cajaObjeto(bloque, 0, 0);
-  return { x: Math.round(pt.x - k.casilla - MEDIDAS_PANEL.casilla / 2), y: Math.round(pt.y - k.alto / 2) };
+function esquina(bloque, pt, config) {
+  const k = cajaObjeto(bloque, 0, 0, config);
+  // Un booleano cuelga por el centro de su dibujo.
+  const mitad = estiloDe(bloque, config) ? k.ancho / 2 : k.casilla + MEDIDAS_PANEL.casilla / 2;
+  return { x: Math.round(pt.x - mitad), y: Math.round(pt.y - k.alto / 2) };
 }
 
 /** Coger un control de la paleta: queda colgando del cursor hasta soltarlo en el panel. */
-export const coger = (p, bloque) => ({ ...p, accion: { tipo: "colocar", bloque }, edicion: null });
+export const coger = (p, bloque, config) => ({ ...p, accion: { tipo: "colocar", bloque, config }, edicion: null, menu: null });
 
 /**
  * Soltar el control cogido: se crea con su terminal en el diagrama y su
  * etiqueta queda escrita y seleccionada, lista para cambiarla, como en el vídeo.
  */
 function colocar(p, ctx, pt) {
-  const { bloque } = p.accion;
-  const { x, y } = esquina(bloque, pt);
-  const { g, id } = Gr.crearEnPanel(p.g, ctx.cat, bloque, x, y, CONTROLES[bloque].etiqueta);
+  const { bloque, config } = p.accion;
+  const { x, y } = esquina(bloque, pt, config);
+  const { g, id } = Gr.crearEnPanel(p.g, ctx.cat, bloque, x, y, etiquetaNueva(bloque, config), config);
   const n = g.nodos.find((m) => m.id === id);
   return { ...p, g, seleccion: [], accion: null, edicion: Et.editar(n) };
 }
@@ -165,7 +192,7 @@ export function pulsar(p, ctx, sobre, pt, shift = false) {
   // Un clic en la casilla de un control escribe en ella, con el cursor al final.
   const n = p.g.nodos.find((m) => m.id === sobre.id);
   if (sobre.tipo === "casilla" && CONTROLES[n?.tipo]?.incrementador) return editarValor(p, ctx, sobre.id, false);
-  if (sobre.tipo === "objeto" || sobre.tipo === "casilla") return { ...p, seleccion: elegir(sobre.id), accion: { tipo: "mover", x: pt.x, y: pt.y } };
+  if (sobre.tipo === "objeto" || sobre.tipo === "casilla") return { ...p, seleccion: elegir(sobre.id), accion: { tipo: "mover", x: pt.x, y: pt.y, nodo: sobre.id, movido: false } };
   if (sobre.tipo === "etiqueta") return { ...p, seleccion: elegir(idEtiqueta(sobre.id)), accion: { tipo: "etiqueta", nodo: sobre.id, x: pt.x, y: pt.y } };
   return { ...p, seleccion: shift ? p.seleccion : [], accion: { tipo: "rectangulo", x0: pt.x, y0: pt.y, x1: pt.x, y1: pt.y, base: shift ? p.seleccion : [] } };
 }
@@ -176,7 +203,7 @@ export function moverA(p, ctx, pt) {
   if (!accion) return p;
   switch (accion.tipo) {
     case "colocar":
-      return { ...p, accion: { ...accion, ...esquina(accion.bloque, pt), arrastrado: true } };
+      return { ...p, accion: { ...accion, ...esquina(accion.bloque, pt, accion.config), arrastrado: true } };
     case "mover": {
       const [dx, dy] = [Math.round(pt.x - accion.x), Math.round(pt.y - accion.y)];
       if (!dx && !dy) return p;
@@ -187,7 +214,7 @@ export function moverA(p, ctx, pt) {
         const nodo = nodoDeEtiqueta(id);
         if (!nodos.includes(nodo)) g = moverEtiqueta(g, ctx, nodo, dx, dy);
       }
-      return { ...p, g, accion: { ...accion, x: accion.x + dx, y: accion.y + dy } };
+      return { ...p, g, accion: { ...accion, x: accion.x + dx, y: accion.y + dy, movido: true } };
     }
     case "etiqueta": {
       const [dx, dy] = [Math.round(pt.x - accion.x), Math.round(pt.y - accion.y)];
@@ -231,9 +258,25 @@ export function soltar(p, ctx, sobre, pt) {
       return accion.arrastrado && sobre ? colocar(p, ctx, pt) : p;
     case "rectangulo":
       return { ...p, seleccion: [...new Set([...accion.base, ...dentroDe(p, ctx, accion)])], accion: null };
+    case "mover": {
+      // Pulsar un control booleano sin arrastrarlo cambia su valor (Switch When
+      // Pressed, la acción mecánica de fábrica de los interruptores).
+      const n = p.g.nodos.find((m) => m.id === accion.nodo);
+      return { ...p, g: n?.tipo === "bool-control" && !accion.movido ? alternar(p.g, n) : p.g, accion: null };
+    }
     default:
       return { ...p, accion: null };
   }
+}
+
+/** El valor de un control booleano pasa de TRUE a FALSE y al revés. */
+const alternar = (g, n) => Gr.fijarValor(g, n.id, !n.config?.value);
+
+/** El menú de clic derecho de un objeto del panel, en el inventario; los numéricos aún no están capturados. */
+export function menuDe(n) {
+  if (n.tipo === "bool-control") return "context.boolean-control";
+  if (n.tipo === "bool-indicator") return "context.boolean-indicator";
+  return null;
 }
 
 // ——— Escribir en una etiqueta ———
@@ -287,6 +330,7 @@ export function confirmar(p) {
 
 /** Esc deja la etiqueta como estaba o lo que está a medias; si no hay nada, vacía la selección. */
 export function escape(p) {
+  if (p.menu) return { ...p, menu: null };
   if (p.edicion) return { ...p, edicion: null };
   if (p.accion) return { ...p, accion: null };
   return { ...p, seleccion: [] };
@@ -315,5 +359,5 @@ export function recibir(p, g) {
   const existe = new Set(g.nodos.map((n) => n.id));
   const seleccion = p.seleccion.filter((id) => existe.has(esEtiqueta(id) ? nodoDeEtiqueta(id) : id));
   const edicion = p.edicion && existe.has(p.edicion.nodo) ? p.edicion : null;
-  return { ...p, g, seleccion, edicion };
+  return { ...p, g, seleccion, edicion, menu: p.menu && existe.has(p.menu.nodo) ? p.menu : null };
 }

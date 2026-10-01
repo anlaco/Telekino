@@ -65,7 +65,8 @@ export function escribir(g, cat) {
     });
     if (esPanel) {
       const salida = cat.puertos(n).out.length > 0;
-      panel.push(limpio({ name: n.name, role: salida ? "control" : "indicator", type: n.config?.type ?? "number", default: n.config?.value }));
+      const tipoBase = cat.bloque(n.tipo).config?.default?.type ?? "number";
+      panel.push(limpio({ name: n.name, role: salida ? "control" : "indicator", type: n.config?.type ?? tipoBase, default: n.config?.value, style: n.config?.style, "mechanical-action": n.config?.mechanical }));
       if (n.panel) placPanel[n.name] = limpio({ x: n.panel.x, y: n.panel.y, label: etiqueta, "label-offset": n.panel.etiqueta });
     }
   }
@@ -120,9 +121,11 @@ export function leer(datos, cat) {
     if (cat.bloque(nodo.type).panel) {
       // Un control guarda su tipo y su valor por defecto en el panel, que es donde son programa.
       const item = fp.get(nodo.name);
-      const config = limpio({ type: item && item.type !== "number" ? item.type : undefined, value: item?.default });
-      if (Object.keys(config).length) n.config = config;
-      else delete n.config;
+      const tipoBase = cat.bloque(nodo.type).config?.default?.type ?? "number";
+      // Lo que no es de fábrica del bloque se conserva; lo demás lo pone el bloque al crearse.
+      const config = limpio({ type: item && item.type !== tipoBase ? item.type : undefined, value: item?.default, style: item?.style, mechanical: item?.["mechanical-action"] });
+      n.config = { ...n.config, ...config };
+      if (!Object.keys(n.config).length) delete n.config;
     } else if (nodo.config) n.config = { ...n.config, ...aGrafo(nodo.config) };
     const p = lay.panel?.[nodo.name];
     const texto = d.label?.text ?? p?.label?.text;

@@ -345,3 +345,28 @@ test("un expression node calcula su fórmula", async () => {
   const malo = vi([["k", "const", { value: 1 }], ["f", "expression-node", { expression: "x+y" }]], [["k.result", "f.x"]]);
   assert.match(compilar(malo.g, CAT).errores[0].motivo, /sólo cabe una variable/);
 });
+
+// bool-control lee un booleano del panel y bool-indicator lo escribe, por las
+// importaciones del panel como los numéricos: el booleano viaja como i32 0/1.
+test("un control booleano se lee del panel y un indicador booleano lo recibe", async () => {
+  const { g, id } = vi(
+    [["b", "bool-control"], ["no", "not-op"], ["led", "bool-indicator"], ["pasa", "bool-indicator"]],
+    [["b.result", "no.x"], ["no.result", "led.value"], ["b.result", "pasa.value"]],
+  );
+  const c = compilar(g, CAT);
+  assert.ok(!c.errores, JSON.stringify(c.errores));
+  assert.deepEqual(c.controles.map((k) => k.tipo), ["boolean"]);
+  assert.deepEqual(c.indicadores.map((k) => k.tipo), ["boolean", "boolean"]);
+  assert.deepEqual(await correr({ g, id }, { b: true }), { led: false, pasa: true });
+  assert.deepEqual(await correr({ g, id }, { b: false }), { led: true, pasa: false });
+  // A través de And con otro control: sólo TRUE si los dos lo son.
+  const dos = vi(
+    [["a", "bool-control"], ["b", "bool-control"], ["y", "and-op"], ["led", "bool-indicator"]],
+    [["a.result", "y.x"], ["b.result", "y.y"], ["y.result", "led.value"]],
+  );
+  assert.equal((await correr(dos, { a: true, b: true })).led, true);
+  assert.equal((await correr(dos, { a: true, b: false })).led, false);
+  // Un indicador booleano sin cable no se escribe y el VI sigue ejecutable.
+  const solo = vi([["led", "bool-indicator"]], []);
+  assert.deepEqual(await correr(solo), {});
+});

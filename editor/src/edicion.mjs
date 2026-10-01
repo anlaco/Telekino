@@ -308,6 +308,7 @@ export function orden(d, id, ctx) {
   if (id.endsWith(".remove-input")) return cerrar(Gr.quitarEntrada(d.g, ctx.cat, nodo, puerto));
   if (id.includes(".change-mode.")) return cerrar(Gr.fijarConfig(d.g, nodo, { mode: ultimo }));
   if (id.includes(".representation.") && POR_ABREVIATURA[ultimo]) return cerrar(Gr.fijarRepresentacion(d.g, nodo, POR_ABREVIATURA[ultimo]));
+  if (id.includes(".mechanical-action.")) return cerrar(Gr.fijarConfig(d.g, nodo, { mechanical: ultimo }));
   if (id.endsWith(".create.constant")) return crearConstante({ ...d, menu: null }, ctx, nodo, puerto);
   return d;
 }
@@ -321,6 +322,7 @@ export function marcados(d) {
   if (n.vista?.terminales) m.add(`${r}.visible-items.terminals`);
   if (!n.vista?.compacto) m.add(`${r}.view-as-icon`);
   if (n.config?.mode) m.add(`${r}.change-mode.${n.config.mode}`);
+  if (n.config?.mechanical) m.add(`${r}.mechanical-action.${n.config.mechanical}`);
   const abrev = r.startsWith("context.numeric-") && NUMERICOS[n.config?.type ?? DBL]?.abrev;
   if (abrev) m.add(`${r}.representation.${abrev.toLowerCase()}`);
   if ((n.config?.inverted ?? []).includes(d.menu.puerto ?? "result")) m.add(`${r}.invert`);

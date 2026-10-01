@@ -9,6 +9,7 @@ import { test } from "node:test";
 import { COLORES } from "../../nucleo/tipos.mjs";
 import * as D from "../src/diagrama.mjs";
 import * as ED from "../src/edicion.mjs";
+import * as Gr from "../../nucleo/grafo.mjs";
 import { conectar, crearNodo, nuevo, tipos } from "../../nucleo/grafo.mjs";
 import { idsPintados } from "../src/vista.mjs";
 import { CAT, INV } from "./comun.mjs";
@@ -150,4 +151,42 @@ test("representation se abre como una rejilla de iconos con la actual marcada", 
   assert.deepEqual(celdas.filter((c) => c[1].includes("marcado")).map((c) => c[2]), ["dbl"]);
   assert.equal(html.slice(html.indexOf("menu-contextual rejilla")).match(/<svg/g).length, 15, "un icono por celda");
   assert.equal(R.caja, 32);
+});
+
+// boolean-terminales-icono.png, boolean-terminal-compacto.png y
+// boolean-menu-control.png (diagrama): el terminal de un control booleano es
+// verde, lleva «TF» y el dibujo del control; su menú tiene la rejilla de
+// Mechanical Action y View As Icon.
+test("el terminal de un control booleano se ve como icono o compacto y su menú cambia la acción mecánica", () => {
+  let { g, ids } = con("bool-control", "bool-indicator");
+  g = Gr.fijarConfig(g, ids[0], { style: "stop-button", mechanical: "latch-when-released" });
+  g = Gr.fijarConfig(g, ids[1], { style: "square-led" });
+  const [control, indicador] = g.nodos;
+  const verde = `stroke="${COLORES.booleano}"`;
+  let html = D.contenido({ ...ED.inicial(), g }, CTX, tipos(g, CAT));
+  assert.equal((html.match(/>TF</g) ?? []).length, 2);
+  assert.ok(html.includes(verde));
+  assert.ok(html.includes(">STOP<"), "el terminal enseña el control en pequeño");
+  assert.deepEqual([D.caja(control, CTX).ancho, D.caja(control, CTX).alto], [36, 36], "como el numérico");
+  assert.equal(D.terminales(control, CTX).find((k) => k.puerto === "result").dir, "out");
+  assert.equal(D.terminales(indicador, CTX).find((k) => k.puerto === "value").dir, "in");
+
+  assert.equal(D.menuDe(control), "context.boolean-control-terminal");
+  let d = ED.abrirMenu({ ...ED.inicial(), g }, "context.boolean-control-terminal", ids[0], 0, 0);
+  assert.ok(ED.marcados(d).has("context.boolean-control-terminal.view-as-icon"));
+  assert.ok(ED.marcados(d).has("context.boolean-control-terminal.mechanical-action.latch-when-released"));
+  const lista = D.menuContextual(INV, d.menu, ED.marcados(d));
+  assert.match(lista, /class="item-menu marcado" data-id="context\.boolean-control-terminal\.view-as-icon"/);
+  assert.match(lista, /class="item-menu hueco" data-id="context\.boolean-control-terminal\.change-to-constant"/);
+  assert.equal((lista.match(/separador-menu/g) ?? []).length, 5, "los separadores de boolean-menu-control.png");
+
+  // La acción mecánica se cambia también desde aquí.
+  d = ED.orden(d, "context.boolean-control-terminal.mechanical-action.switch-when-pressed", CTX);
+  assert.equal(d.g.nodos[0].config.mechanical, "switch-when-pressed");
+
+  // Sin View As Icon, la caja compacta con TF.
+  d = ED.orden(ED.abrirMenu(d, "context.boolean-control-terminal", ids[0], 0, 0), "context.boolean-control-terminal.view-as-icon", CTX);
+  html = D.contenido(d, CTX, tipos(d.g, CAT));
+  assert.deepEqual([D.caja(d.g.nodos[0], CTX).ancho, D.caja(d.g.nodos[0], CTX).alto], [33, 17]);
+  assert.ok(!html.includes(">STOP<") && html.includes(">TF<"));
 });

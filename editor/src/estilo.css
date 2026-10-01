@@ -312,6 +312,9 @@ svg { display: block; overflow: visible; }
 .item-menu.celda-rep:hover, .item-menu.celda-rep.activo { background: none; }
 .item-menu.celda-rep.marcado::before { content: ""; left: -1px; top: -1px; width: 34px; height: 34px; transform: none; box-shadow: inset 0 0 0 3px #0078d7; }
 .item-menu.celda-rep.hueco svg { opacity: 0.45; }
+/* El nombre de la celda bajo el ratón sale centrado en la franja de arriba del submenú. */
+.item-menu.celda-rep .nombre-celda { display: none; position: absolute; text-align: center; white-space: nowrap; color: #000; font-style: normal; pointer-events: none; }
+.item-menu.celda-rep:hover .nombre-celda { display: block; }
 /* El tip strip de LabVIEW: el nombre de lo que hay bajo el ratón. */
 /* En el vídeo sale 22 px por debajo del ratón, con el texto centrado en una
    caja alta: «x» ocupa 17 × 30 px. */
@@ -353,6 +356,9 @@ svg { display: block; overflow: visible; }
 /* Mientras se escribe el valor de un control: cursor de texto y un marco negro alrededor. */
 .casilla { cursor: text; }
 .casilla.indicador { cursor: default; }
+/* Un control booleano es un dibujo de dos estados; el clic lo recibe el objeto, no el dibujo. */
+.objeto-panel.booleano svg { display: block; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.objeto-panel.booleano text { font-family: Arial, "Liberation Sans", sans-serif; }
 .objeto-panel.editando-valor { outline: 1px solid #000; outline-offset: 1px; }
 .casilla {
   position: absolute; top: 0; bottom: 0; box-sizing: border-box;

@@ -212,6 +212,7 @@ function pintar() {
     extra.editandoTexto = !!dia.edicion;
   } else {
     extra.lienzo = P.contenido(pan, ctx);
+    extra.encima = pan.menu ? D.menuContextual(inv, pan.menu, ED.marcados(pan), medirMenu) : "";
     extra.editandoTexto = !!pan.edicion;
   }
   // El menú de la barra que está abierto, bajo su título.
@@ -324,6 +325,10 @@ addEventListener("mousedown", (ev) => {
     if (ev.target.closest(".menu-contextual")) return;
     return cambiarDiagrama({ ...dia, menu: null });
   }
+  if (pan.menu) {
+    if (ev.target.closest(".menu-contextual")) return;
+    return cambiarPanel({ ...pan, menu: null });
+  }
   // Una función de la paleta que está hecha se coge: la paleta, que es
   // temporal, se cierra, y el bloque cuelga del cursor hasta soltarlo.
   const funcion = ev.target.closest(".paleta .icono-funcion");
@@ -335,7 +340,7 @@ addEventListener("mousedown", (ev) => {
       dia = ED.moverA(ED.coger(dia, e.bloque, e.config), ctx, punto(ev));
       dia = { ...dia, accion: { ...dia.accion, arrastrado: false } };
     } else {
-      pan = P.moverA(P.coger(pan, e.bloque), ctx, punto(ev));
+      pan = P.moverA(P.coger(pan, e.bloque, e.config), ctx, punto(ev));
       pan = { ...pan, accion: { ...pan.accion, arrastrado: false } };
     }
     return pintar();
@@ -382,6 +387,15 @@ function pulsarPanel(ev) {
 addEventListener("mousemove", (ev) => {
   mostrarTip(ev);
   if (conPanel) {
+    // Pasar por una fila con submenú lo abre; por otra, lo cierra.
+    const fila = pan.menu && ev.target.closest(".item-menu");
+    if (fila) {
+      const nuevo = ED.sobreMenu(pan, fila.dataset.id, inv.tieneContenido(fila.dataset.id));
+      if (nuevo !== pan) {
+        pan = nuevo;
+        pintar();
+      }
+    }
     if (pan.accion) {
       pan = P.moverA(pan, ctx, punto(ev));
       pintar();
@@ -422,14 +436,17 @@ addEventListener("click", (ev) => {
   }
   // Una fila de un menú de clic derecho: un submenú se abre, lo hecho se hace y
   // un hueco se explica (regla 53).
-  const fila = conDiagrama && dia.menu && ev.target.closest(".item-menu");
+  const fila = (conDiagrama ? dia : pan).menu && ev.target.closest(".item-menu");
   if (fila) {
     const id = fila.dataset.id;
-    if (inv.tieneContenido(id)) return cambiarDiagrama(ED.sobreMenu(dia, id, true));
+    // El menú es del diagrama o del panel: los dos se manejan con las mismas funciones (edicion.mjs).
+    const [actual, cambiarActual] = conDiagrama ? [dia, cambiarDiagrama] : [pan, cambiarPanel];
+    if (inv.tieneContenido(id)) return cambiarActual(ED.sobreMenu(actual, id, true));
     const e = inv.resolver(id);
-    if (!esHueco(e)) return cambiarDiagrama(ED.orden(dia, id, ctx));
+    if (!esHueco(e)) return cambiarActual(ED.orden(actual, id, ctx));
     const donde = ancla(fila);
-    dia = { ...dia, menu: null };
+    if (conDiagrama) dia = { ...dia, menu: null };
+    else pan = { ...pan, menu: null };
     return cambiar(E.clic(estado, inv, id, donde));
   }
   const el = ev.target.closest("[data-id]");
@@ -443,11 +460,21 @@ addEventListener("click", (ev) => {
 addEventListener("contextmenu", (ev) => {
   ev.preventDefault();
   if (!ev.target.closest(".lienzo")) return;
-  // En el panel, la paleta sale sobre el fondo. El menú de un control aún no
-  // está capturado: sobre él, el clic derecho no hace nada.
+  // En el panel, la paleta sale sobre el fondo y, sobre un control booleano,
+  // su menú. El de los numéricos aún no está capturado: sobre ellos, el clic
+  // derecho no hace nada.
   if (conPanel) {
     if (pan.edicion) pan = P.confirmar(pan);
-    if (objetivoPanel(ev.target)?.tipo !== "fondo") return cambiarPanel(pan);
+    const sobrePanel = objetivoPanel(ev.target);
+    if (sobrePanel?.tipo === "objeto") {
+      const raizPanel = P.menuDe(pan.g.nodos.find((k) => k.id === sobrePanel.id));
+      if (raizPanel) {
+        estado = { ...estado, paleta: null, abierta: null };
+        return cambiarPanel(ED.abrirMenu(pan, raizPanel, sobrePanel.id, ev.clientX, ev.clientY));
+      }
+    }
+    if (sobrePanel?.tipo !== "fondo") return cambiarPanel(pan);
+    pan = { ...pan, menu: null };
     quieto(pan.g);
   }
   // Sobre un nodo, su menú; sobre el fondo, la paleta.

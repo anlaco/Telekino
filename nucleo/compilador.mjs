@@ -301,6 +301,8 @@ const BLOQUES = {
   "not-a-number": () => [ins("f64.const", NaN)],
   "random-number": () => [ins("call", idImport("random"))],
   control: (e) => [ins("i32.const", e.indice), ins("call", idImport(`leer_${tipoWasm(e.tOut(0))}`))],
+  // Un control booleano se lee igual: el booleano viaja como i32 0/1.
+  "bool-control": (e) => [ins("i32.const", e.indice), ins("call", idImport(`leer_${tipoWasm(e.tOut(0))}`))],
 
   add: (e) => aritmetica(e, "add"),
   sub: (e) => aritmetica(e, "sub"),
@@ -513,7 +515,7 @@ export function compilar(g, cat) {
       return [ins("local.get", valor.get(`${c.de.nodo}.${c.de.puerto}`)), ...convertir(t, tIn(i))];
     };
     // Un indicador sin cable no se escribe: conserva su valor, como en LabVIEW.
-    if (n.tipo === "indicator") {
+    if (n.tipo === "indicator" || n.tipo === "bool-indicator") {
       if (!llegaA.has(`${id}.value`)) continue;
       indicadores.push({ nodo: id, name: n.name, tipo: tIn(0) });
       cuerpo.push(ins("i32.const", indicadores.length - 1), ...entrada(0), ins("call", idImport(`escribir_${tipoWasm(tIn(0))}`)));
@@ -525,7 +527,7 @@ export function compilar(g, cat) {
       continue;
     }
     const e = { nodo: n, cat, tIn, tOut, entrada, temporal: nuevoLocal, indice: controles.length };
-    if (n.tipo === "control") controles.push({ nodo: id, name: n.name, tipo: tOut(0) });
+    if (n.tipo === "control" || n.tipo === "bool-control") controles.push({ nodo: id, name: n.name, tipo: tOut(0) });
     try {
       cuerpo.push(...emitir(e));
     } catch (fallo) {

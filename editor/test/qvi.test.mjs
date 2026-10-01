@@ -104,3 +104,35 @@ test("lo que no se sabe leer se rechaza con el motivo", () => {
   const malCable = { telekino: 1, "block-diagram": { nodes: [{ name: "s", type: "add" }], wires: [{ from: "s.result", to: "s.nada" }] } };
   assert.throws(() => leer(malCable, CAT), /no tiene el puerto de entrada «nada»/);
 });
+
+// Un control booleano guarda en el panel su clase (`style`), su acción
+// mecánica y su valor, que forman parte del programa; el indicador, su clase.
+test("los controles e indicadores booleanos se guardan con su clase y su acción mecánica y se abren igual", () => {
+  let g = Gr.nuevo();
+  let r = Gr.crearEnPanel(g, CAT, "bool-control", 60, 300, "stop", { style: "stop-button", mechanical: "latch-when-released" });
+  g = Gr.fijarValor(r.g, r.id, true);
+  const control = r.id;
+  r = Gr.crearEnPanel(g, CAT, "bool-indicator", 400, 300, "Boolean", { style: "square-led" });
+  g = r.g;
+  const led = r.id;
+  r = Gr.crearEnPanel(g, CAT, "bool-control", 60, 380, "Boolean");
+  g = r.g;
+  const no = Gr.crearNodo(g, CAT, "not-op", 200, 300);
+  g = no.g;
+  g = Gr.conectar(g, CAT, { nodo: control, puerto: "result", dir: "out" }, { nodo: no.id, puerto: "x", dir: "in" }).g;
+  g = Gr.conectar(g, CAT, { nodo: no.id, puerto: "result", dir: "out" }, { nodo: led, puerto: "value", dir: "in" }).g;
+
+  const vi = escribir(g, CAT);
+  assert.ok(validar(vi), errores());
+  assert.deepEqual(vi["front-panel"].map((i) => [i.role, i.type, i.style, i["mechanical-action"], i.default]), [
+    ["control", "boolean", "stop-button", "latch-when-released", true],
+    ["indicator", "boolean", "square-led", undefined, false],
+    ["control", "boolean", "push-button", "switch-when-pressed", false],
+  ]);
+  const texto = aTexto(g, CAT);
+  const abierto = leer(texto, CAT);
+  assert.equal(aTexto(abierto, CAT), texto, "guardar lo abierto da el mismo fichero");
+  assert.equal(dibujo(abierto), dibujo(g), "y se dibuja igual en el panel y en el diagrama");
+  assert.deepEqual(abierto.nodos.map((n) => n.config), g.nodos.map((n) => n.config), "con la misma configuración");
+  assert.ok(Gr.ejecutable(abierto, CAT, Gr.tipos(abierto, CAT)));
+});

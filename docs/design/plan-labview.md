@@ -37,24 +37,24 @@ Cuando quien desarrolla diga «sigue»:
 
 **El circuito completo funciona:** se construye un VI, se guarda en `.qvi`, se
 abre igual y Run lo compila a WebAssembly y enseña el resultado en el panel.
-130 tests en verde.
+137 tests en verde.
 
 | Pieza | Estado |
 |-------|--------|
 | Ventanas del VI (Front Panel, Block Diagram) | Calcadas; menús: sólo File tiene contenido (Open, Save, Save As, Exit hechos). Barra: Run y Enter Text hechos |
 | Paleta Functions ▸ Programming | Numeric: 32 funciones puestas y cableables, más Conversion (13), Data Manipulation (9) y Math & Scientific Constants (17). Boolean: 16. Las demás categorías, huecos |
-| Paleta Controls ▸ Modern | Numeric Control y Numeric Indicator hechos; 19 controles de Numeric y 11 carpetas, huecos |
+| Paleta Controls ▸ Modern | Numeric Control y Numeric Indicator hechos, y Boolean: 10 de sus 13 controles (Push Button, Round/Square LED, interruptores, deslizadores, OK, Cancel, Stop); Rocker, Vert Rocker y Radio Buttons, huecos. 19 controles de Numeric y 10 carpetas, huecos |
 | Edición del diagrama | Colocar, mover, cablear (también en rama desde otro cable), codos, selección, borrar, deshacer, constantes editables, Compound Arithmetic completo, View As Icon, etiquetas |
-| Edición del panel | Colocar controles, etiquetas en los dos lienzos, valor escrito y con las flechas, borrar sincronizado con el diagrama |
-| Tipos | DBL, SGL, enteros de 8 a 64 bits con y sin signo, booleano, con coerción (DT-038) y el tipo lógico de Boolean; constantes, controles e indicadores cambian de representación con el menú Representation. Sin cadenas, arrays ni clusters en el compilador |
+| Edición del panel | Colocar controles, etiquetas en los dos lienzos, valor escrito y con las flechas, borrar sincronizado con el diagrama. Un clic cambia un booleano (provisional, ver M2); clic derecho sobre un booleano abre su menú, con Mechanical Action |
+| Tipos | DBL, SGL, enteros de 8 a 64 bits con y sin signo, booleano (también en el panel: controles e indicadores), con coerción (DT-038) y el tipo lógico de Boolean; constantes, controles e indicadores cambian de representación con el menú Representation. Sin cadenas, arrays ni clusters en el compilador |
 | `.qvi` | Lectura y escritura con round-trip exacto (`nucleo/qvi.mjs`) |
-| Compilador | Numeric (con Conversion, Data Manipulation, constantes, Enum, Ring, Range Limits y Expression Node) y Boolean sobre escalares, controles e indicadores numéricos (`nucleo/compilador.mjs`). `nucleo/cli.mjs run|wat|check` |
+| Compilador | Numeric (con Conversion, Data Manipulation, constantes, Enum, Ring, Range Limits y Expression Node) y Boolean sobre escalares, controles e indicadores numéricos y booleanos (`nucleo/compilador.mjs`). `nucleo/cli.mjs run|wat|check` |
 
 **Bloques del catálogo que el compilador aún no emite:** cadenas (`str-*`,
 `concat`, `str-length`, `to-string`), arrays (`arr-*`, `build-array`,
 `index-array`, `array-size`, `array-subset`, `add/multiply-array-elements`,
 `and/or-array-elements`, `number-to-boolean-array`, `boolean-array-to-number`),
-clusters (`bundle`, `unbundle`, `cluster-*`), `bool-control`, `bool-indicator`,
+clusters (`bundle`, `unbundle`, `cluster-*`),
 comparaciones (`gt-op`, `lt-op`, `eq-op`), estructuras (`while-loop`,
 `for-loop`, `case-structure`), `subvi` y TCP.
 
@@ -194,10 +194,36 @@ menús de clic derecho del panel y los 19 controles que faltan de Numeric.
 
 ### M2 — Boolean, entero
 
-- [ ] **Controls ▸ Boolean**: botones, interruptores y LED, con su **acción
+- [x] **Controls ▸ Boolean**: botones, interruptores y LED, con su **acción
   mecánica** (Switch/Latch When Pressed/Released…), capturada en LabVIEW.
-- [ ] Terminales booleanos en el diagrama (`bool-control`, `bool-indicator`) y su
-  compilación: el panel lee y escribe booleanos.
+  *(2026-10-01.)* Subpaleta de 13 elementos en 3 columnas, capturada con sus
+  nombres: Push Button, Rocker, Vert Rocker, Round LED, Horizontal Toggle
+  Switch, Vertical Toggle Switch, Square LED, Slide Switch, Vertical Slide
+  Switch, OK Button, Cancel Button, Stop Button, Radio Buttons. Hechos 10 (los
+  LED son indicadores; el resto, controles); Rocker y Vert Rocker esperan a
+  que una etiqueta pueda nacer oculta y Radio Buttons, al cluster. Menú de
+  clic derecho del panel y del terminal capturados, con la rejilla de
+  **Mechanical Action**: de fábrica es Switch When Pressed (Push Button,
+  interruptores, deslizadores), y Latch When Released en OK, Cancel y Stop.
+  Sólo Switch When Pressed se puede elegir; las otras cinco, en gris
+  (`acciones-mecanicas`). Los dibujos de los controles son aproximados; falta
+  compararlos píxel a píxel con las capturas (sección 5 de `capturar-labview.md`).
+- [x] Terminales booleanos en el diagrama (`bool-control`, `bool-indicator`) y su
+  compilación: el panel lee y escribe booleanos. *(2026-10-01.)* Terminal verde
+  con «TF» (icono y compacto), cableable a las funciones de Boolean; `.qvi` con
+  `style` y `mechanical-action`; el booleano viaja como i32 0/1 y Run enseña el
+  LED encendido o apagado.
+- [ ] **Pendiente de decisión (no tomada):** el modo Run del panel (Ctrl+M: en
+  LabVIEW, en modo edición un clic sólo selecciona) y la semántica de los Latch
+  y de los indicadores vivos dependen de cómo se ejecuta un VI mientras corre
+  (M4). Mientras tanto, un clic sin arrastre cambia el valor de un booleano
+  (spec/05 regla 40b) y OK, Cancel y Stop se comportan como un interruptor.
+- [ ] Capturar el menú de Stop/OK/Cancel (lleva además *Release Text*), la
+  etiqueta oculta de los Rocker y el menú del terminal de un indicador.
+- [ ] Revisar una medida: a escala 1:1 el terminal de icono de un control mide
+  38 × 38 px tanto en Boolean como en Numeric (que acaba de medirse otra vez), y
+  el compacto, 32 × 16; el código usa 36 × 36 y 33 × 17
+  (`MEDIDAS_TERMINAL_PANEL`), que salieron de una captura a 150 %. Sin tocar.
 - [ ] Menú de la constante booleana y el de las funciones lógicas (capturar).
 - Las funciones sobre arrays de booleanos se compilan en M6.
 
@@ -275,3 +301,4 @@ de errores, las sondas y el resaltado de ejecución.
 - 2026-10-01 — M1: subpaleta Data Manipulation, capturada y compilada (9 funciones).
 - 2026-10-01 — M1: Math & Scientific Constants, Range Limits For Type y Expression Node hechos; Enum y Ring compilan, sin su edición.
 - 2026-10-01 — M1: Expression Node comprobado en LabVIEW y corregido (`**` es la potencia, `^` el o exclusivo; 39 funciones). Range Limits con DBL: −Inf/+Inf. Cerrada la parte de M1 que pide el §3b; lo aplazado sigue sin marcar. Siguiente: M2, Boolean de verdad.
+- 2026-10-01 — M2, primer paso: Controls ▸ Modern ▸ Boolean capturada (13 elementos, 3 columnas, menús y las 6 acciones mecánicas), 10 controles hechos con su terminal «TF» verde, `bool-control` y `bool-indicator` compilados (i32 0/1) y `.qvi` con clase y acción mecánica. Sólo Switch When Pressed es elegible; modo Run del panel y Latch, pendientes de la decisión de ejecución (M4).
