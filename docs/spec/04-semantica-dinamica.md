@@ -186,6 +186,14 @@ número de iteraciones.
 *(Sin esta regla, el valor de salida dependería de qué marco se ejecutó, y podría
 no existir. LabVIEW exige lo mismo.)*
 
+### 5.3b Flat y Stacked Sequence
+
+> **Regla 17c.** Los marcos de una secuencia corren en orden, cada uno cuando
+> acaba el anterior, y un marco sólo pasa datos a los de después. En una **Flat
+> Sequence**, lo que sale de un marco sale **al acabar ese marco** (comprobado en
+> LabVIEW 2026 Q3); en una **Stacked Sequence**, al acabar el último (ayuda de
+> NI).
+
 ### 5.4 Shift registers y túneles
 
 | Elemento | Cuándo se lee | Cuándo se escribe |

@@ -274,7 +274,9 @@ Un marco **DEBE** declarar `match` o `default`. Un marco inalcanzable es código
 muerto declarado, y el esquema lo rechaza.
 
 `active-frame` —qué marco muestra el editor— es **presentación** y vive en
-`layout`, no en la estructura.
+`layout`, no en la estructura. Igual `frame-widths`, el ancho de cada marco de una
+`flat-sequence` (con su borde, en el orden de `frames`); sin él, el editor reparte
+el ancho por igual.
 
 ## 6. Diferencias con el formato anterior
 

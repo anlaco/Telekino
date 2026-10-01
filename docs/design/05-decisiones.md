@@ -1083,3 +1083,30 @@ c. El `init` literal de los shift registers del esquema del `.qvi` no calca
 8. **Fichero:** `frames` con `match` y `default` (los dos en un marco «0,
    Default») y su `body`; el selector se cablea a `caso.selector`.
 
+### Flat y Stacked Sequence (2026-10-01)
+
+9. **Como el Case, con todos los marcos corriendo en orden.** `flat-sequence` y
+   `stacked-sequence` guardan sus marcos en `config.marcos` (`{}` cada uno) y lo
+   de cada marco lleva `marco: k`. Un cable puede ir de un marco a uno
+   **posterior** (en la Flat, cruzando el borde entre marcos; en la Stacked, por
+   una variable local de secuencia), nunca a uno anterior. Los túneles son los
+   del bucle (`tunnel-in`, `tunnel-out`). Cada marco corre entero cuando acaba
+   el anterior (`emitirCuerpo`, en un subplan si tiene varios nodos largos). En
+   el fichero, `frames` con su `body`.
+   **Cuándo sale un dato, comprobado en la VM (2026-10-01):** en una **Flat**, lo
+   que sale de un marco sale **al acabar ese marco**: con una Flat de dos marcos,
+   el 0 con una constante que sale por un túnel y el 1 con un Wait de 2000 ms, el
+   indicador se escribe nada más acabar el marco 0 y la secuencia sigue hasta los
+   2 s (`capturas-labview/structures/secuencia-run*.png`). Por eso, para el flujo
+   de datos, cada marco de una Flat es un elemento propio (`secuencia#k`),
+   encadenado al anterior: un túnel de salida pertenece al marco que lo alimenta
+   y uno de entrada al primero que lo lee. La **Stacked** es un solo nodo: sus
+   salidas salen al acabar el último marco (de la ayuda de NI, sin comprobar).
+10. **El editor de las secuencias (2026-10-01, spec/05 regla 40g).** El ancho de cada
+    marco de una Flat va en `config.marcos[k].ancho` (el de la estructura es su
+    suma), y en el fichero, en el layout (`frame-widths`): es presentación. Una
+    variable local de secuencia no es un nodo: es el cable que va de un marco a uno
+    posterior en una Stacked, y el editor lo pinta como las dos mitades de una
+    variable local; así el modelo y el compilador no cambian. Cambiar una secuencia de
+    forma (Replace with …) conserva los cables.
+

@@ -41,14 +41,14 @@ LabVIEW** (DT-040): las ramas independientes corren a la vez, cada indicador se
 pinta cuando le llega el dato, Abort para en el acto y el panel pasa a modo Run.
 Desde el 2026-10-01 también **con bucles**: el While y el For se colocan, se
 estiran y se cablean en el diagrama, y el compilador los corre (DT-041).
-208 tests en verde.
+221 tests en verde.
 
 | Pieza | Estado |
 |-------|--------|
 | Ventanas del VI (Front Panel, Block Diagram) | Calcadas; menús: sólo File tiene contenido (Open, Save, Save As, Exit hechos). Barra: Run, Abort y Enter Text hechos; en modo Run, la barra de LabVIEW (flecha rellena, sin herramientas de editar) |
-| Paleta Functions ▸ Programming | Numeric: 32 funciones puestas y cableables, más Conversion (13), Data Manipulation (9) y Math & Scientific Constants (17). Boolean: 16. Comparison: 16 de 29 (las doce comparaciones, Select, Max & Min, In Range and Coerce y Not A Number?), con sus menús; el resto, en gris. Timing: 3 de 15 (Tick Count (ms), Wait (ms), Wait Until Next ms Multiple). Structures: 3 de 16 (For Loop, While Loop y Case Structure), con sus 14 huecos en su sitio. Las demás categorías, huecos |
+| Paleta Functions ▸ Programming | Numeric: 32 funciones puestas y cableables, más Conversion (13), Data Manipulation (9) y Math & Scientific Constants (17). Boolean: 16. Comparison: 16 de 29 (las doce comparaciones, Select, Max & Min, In Range and Coerce y Not A Number?), con sus menús; el resto, en gris. Timing: 3 de 15 (Tick Count (ms), Wait (ms), Wait Until Next ms Multiple). Structures: 4 de 16 (For Loop, While Loop, Case Structure y Flat Sequence Structure), con sus huecos en su sitio. Las demás categorías, huecos |
 | Paleta Controls ▸ Modern | Numeric Control y Numeric Indicator hechos, y Boolean: 10 de sus 13 controles (Push Button, Round/Square LED, interruptores, deslizadores, OK, Cancel, Stop); Rocker, Vert Rocker y Radio Buttons, huecos. 19 controles de Numeric y 10 carpetas, huecos |
-| Edición del diagrama | Colocar, mover, cablear (también en rama desde otro cable), codos, selección, borrar, deshacer, constantes editables, Compound Arithmetic completo, View As Icon, etiquetas. **Estructuras** (M4, spec/05 regla 40e): While Loop y For Loop colocados con dos clics o arrastrando un rectángulo, dibujados a 1:1 con sus terminales «i», condición y «N», túneles y shift registers pegados al borde; se mueven con lo de dentro, se estiran por sus ocho asas, un nodo soltado dentro o fuera entra o sale, un cable de un ámbito a otro crea sus túneles, y sus menús (Add Shift Register, Stop if True y Continue if True) |
+| Edición del diagrama | Colocar, mover, cablear (también en rama desde otro cable), codos, selección, borrar, deshacer, constantes editables, Compound Arithmetic completo, View As Icon, etiquetas. **Estructuras** (M4, spec/05 regla 40e): While Loop y For Loop colocados con dos clics o arrastrando un rectángulo, dibujados a 1:1 con sus terminales «i», condición y «N», túneles y shift registers pegados al borde; se mueven con lo de dentro, se estiran por sus ocho asas, un nodo soltado dentro o fuera entra o sale, un cable de un ámbito a otro crea sus túneles, y sus menús (Add Shift Register, Stop if True y Continue if True); Case Structure (regla 40f: marcos, selector, túneles, menús); **Flat y Stacked Sequence** (regla 40g): borde de película a 1:1, marcos de ancho propio, cable entre marcos por túneles en los separadores, selector y variables locales en la Stacked, Add/Delete Frame y Replace |
 | Edición del panel | Colocar controles, etiquetas en los dos lienzos, valor escrito y con las flechas, borrar sincronizado con el diagrama. Un clic en el cuerpo de un booleano lo acciona, como en LabVIEW (spec/05 regla 40c); clic derecho sobre un booleano abre su menú, con Mechanical Action. En modo Run sólo se accionan los controles |
 | Tipos | DBL, SGL, enteros de 8 a 64 bits con y sin signo, booleano (también en el panel: controles e indicadores), con coerción (DT-038) y el tipo lógico de Boolean; constantes, controles e indicadores cambian de representación con el menú Representation. Sin cadenas, arrays ni clusters en el compilador |
 | `.qvi` | Lectura y escritura con round-trip exacto (`nucleo/qvi.mjs`) |
@@ -251,8 +251,21 @@ menús de clic derecho del panel y los 19 controles que faltan de Numeric.
 
 ### M4 — Estructuras: secuencias y bucles
 
-- [ ] **Flat Sequence** y **Stacked Sequence**: dibujarlas, estirarlas, marcos,
-  y compilarlas (orden forzado).
+- [~] **Flat Sequence** y **Stacked Sequence** *(2026-10-01)*: capturadas en la VM
+  (`capturas-labview/structures/secuencia-*.png`: el borde de película, los marcos
+  con sus anchos, el cable entre marcos, el selector y la variable local de la
+  Stacked, y los menús de las dos) y hechas en el editor (spec/05 regla 40g), con
+  el borde cotejado píxel a píxel: se colocan, se estiran por sus marcos de los
+  extremos, un nodo cae en el marco que tiene debajo, Add Frame After/Before,
+  Delete This Frame y Replace with Stacked/Flat Sequence funcionan, y una secuencia
+  hecha con el ratón se compila y se ejecuta. Los anchos de los marcos van en el
+  `.qvi` (`frame-widths`). **Medido en LabVIEW, y distinto del núcleo:** el túnel de
+  salida de una Flat da su valor al acabar el marco de donde sale, no al acabar la
+  secuencia (DT-041 §9). **Falta:** Add Sequence Local y cablear en una Stacked con
+  el ratón (hoy sólo se ven los cables que vienen de una Flat o de un fichero),
+  Duplicate Frame, Show Frame y Make This Frame, Remove Sequence, Replace with
+  Timed Sequence o Case, Auto Grow, túneles en el borde de arriba y de abajo, y
+  corregir el núcleo.
 - [~] **While Loop** y **For Loop**: terminal de iteración, condición, count,
   túneles y **shift registers**. Compilación con `block`/`loop`/`br_if`.
   *(2026-10-01.)* Capturados en LabVIEW (`capturas-labview/structures/`: la
@@ -376,3 +389,4 @@ de errores, las sondas y el resaltado de ejecución.
 - 2026-10-01 — M4, el núcleo de los bucles (DT-041): estructuras en el modelo plano con `dentro`, túneles y shift registers como nodos del borde, compilación en línea dentro del clump del bucle con cesión adaptativa, y `.qvi` anidado (spec/02 enmendada: condición, N y valor inicial se cablean). 13 tests de comportamiento; el ejemplo de la suma da 45.
 - 2026-10-01 — M4, Case Structure en el editor: capturado (marco de trama, selector de marcos, «?», túneles, menús del borde, del selector y de los túneles), comprobado en LabVIEW (DBL al selector redondea al par; For con N = 0 da 0) y hecho con medidas cotejadas píxel a píxel; los marcos pasan a «0, Default» y «1» al cablear un entero. Un Case hecho con el ratón compila y corre. Siguiente: secuencias, o los arrays (M6).
 - 2026-10-01 — M4, el núcleo del Case (DT-041 §6–8: marcos en el plano, selector, túneles con una entrada por marco y Use Default If Unwired, cadena de if/else, `.qvi` con `frames`) y los subplanes: dos esperas en el mismo cuerpo se solapan.
+- 2026-10-01 — M4, Flat y Stacked Sequence en el editor: capturadas en LabVIEW (borde de película de 250 × 200 con marcos, separadores de 5 px y agujeros cada 12; marco mínimo de 38; túneles de 9 × 9 en los separadores; selector «0 [0..1]» de 72 × 17; variable local de 13 × 13 con flecha de escribir, de leer y en tablero; menús de las dos) y hechas con el borde cotejado píxel a píxel (66 px de diferencia, todos del túnel y el cable que LabVIEW no tenía en esa captura). Comprobado construyendo y ejecutando el VI en LabVIEW: el túnel de salida de una Flat escribe el indicador al acabar su marco (a ~1 s con un Wait de 1000 ms en el marco 0), no al acabar la secuencia como hacía el núcleo; corregido el mismo día (cada marco de una Flat es un elemento del flujo de datos, DT-041 §9). Siguiente: Add Sequence Local, o los arrays (M6).

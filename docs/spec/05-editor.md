@@ -346,6 +346,49 @@ Front Panel y Block Diagram son dos vistas del **mismo** VI, no dos documentos.
 > volver a booleano al descablear, Auto Grow y el ancho exacto del texto (depende
 > de la fuente).
 
+> **Regla 40g — Flat y Stacked Sequence en el diagrama.** Capturado en LabVIEW 2026
+> Q3 (`capturas-labview/structures/secuencia-*.png`), a 1:1; el borde de película,
+> cotejado píxel a píxel (tests de `diagrama.test.mjs` y `edicion.test.mjs`):
+>
+> - **Colocar** como un bucle (dos clics o arrastrar; mínimo 48 × 48). Recién
+>   puesta tiene un solo marco. La Stacked no está en la paleta: sale de
+>   *Replace with Stacked Sequence* sobre una Flat.
+> - **Borde de película:** gris #e2e2e2 con una línea negra de 1 px arriba y abajo
+>   (9 px de banda por arriba y por abajo, 5 a los lados), zigzag de 2 px en los
+>   lados y agujeros de 6 × 6 cada 12 px, el primero entero a 9 px de la esquina.
+>   Cada marco es un rectángulo de borde negro de 1 px; entre dos marcos, 5 px de
+>   separador. Mínimo de un marco: 38 × 30.
+> - **Flat:** todos los marcos a la vez, cada uno con su ancho (`marcos[k].ancho`,
+>   borde incluido; se guarda en el fichero como `frame-widths` del layout). La
+>   estructura mide 10 + los marcos + 5 por cada separador. Se estira por la asa
+>   de la derecha (último marco) o de la izquierda (primero). Un nodo cae en el
+>   marco que tiene debajo (el separador, a medias); si al cambiar de marco el cable
+>   iría hacia atrás, se rompe.
+> - **Cable de un marco al siguiente** (Flat): cruza cada separador por un túnel de
+>   9 × 9 del color del tipo, a la altura del cable.
+> - **Stacked:** un solo marco, del ancho del más ancho, con el selector de marcos
+>   del Case (flechas con vuelta, lista desplegable) y el texto «k [0..n-1]», que no
+>   se edita. Sólo se ve y se pulsa lo del marco activo. Un cable de un marco a uno
+>   posterior se ve como su **variable local de secuencia**: una caja de 13 × 13,
+>   pegada al borde, con una flecha hacia el borde en el marco que escribe, hacia
+>   dentro en los posteriores y en tablero en los anteriores.
+> - **Menús** (borde): Add Frame After/Before (el nuevo mide 38; en una Flat, junto al
+>   marco donde se hizo el clic y lo de la derecha se corre; en una Stacked, junto al
+>   que se ve, y pasa a verse), Delete This Frame (el último no se borra) y Replace
+>   with Stacked/Flat Sequence (una Stacked mide el marco más ancho; una Flat reparte
+>   los marcos con ese ancho cada uno), hechos; lo demás, en gris.
+> - **Ejecución, medida en LabVIEW:** el túnel de salida de una Flat da su valor **al
+>   acabar el marco de donde sale**, no al acabar la secuencia; el núcleo lo hace así
+>   (DT-041 §9, spec/04 regla 17c).
+>
+> *Sin comprobar o sin hacer:* Add Sequence Local y cablear en una Stacked (sólo
+> existen los cables que vienen de una Flat o de un fichero), Duplicate Frame,
+> Show Frame / Make This Frame, Remove Sequence, Replace with Timed Sequence / Case,
+> Auto Grow (LabVIEW agrandó un marco al crear un indicador dentro), túneles en el
+> borde de arriba o de abajo (aquí van a los lados, como en un bucle), la lista del
+> selector de una Stacked, Visible Items de la Flat y el tamaño de la Stacked al
+> cambiarla de forma con marcos de anchos distintos más allá de «el más ancho».
+
 *(El acoplamiento entre los dos lienzos es del dominio, no deuda técnica: son una
 unidad 1:1. Lo que sí es deuda es cómo se implementaba —un modelo global mutado
 a través de un campo genérico de la interfaz, sin ningún mecanismo de
@@ -434,6 +477,7 @@ habría exigido nombrar un test que no existía.)*
 | 40e While Loop y For Loop | Tests de `editor/test/diagrama.test.mjs` (medidas a 1:1, cotejadas píxel a píxel contra las capturas) y de `edicion.test.mjs` (colocar, mover, estirar, túneles, menús y un bucle hecho con el ratón que se ejecuta) | **Verificada**; lo sin comprobar, en la propia regla |
 | 28, 29 borrar arrastra los wires | Test: tras borrar no queda ningún wire huérfano | **Verificada la 28** («borrar un nodo borra sus cables»); la 29: un bucle se va con todo lo suyo, pero aún sin pedir confirmación |
 | 40f Case Structure | Tests de `diagrama.test.mjs` y `edicion.test.mjs` (medidas, marcos, menús, compilar y ejecutar) | **Verificada**; lo sin comprobar, en la propia regla |
+| 40g Flat y Stacked Sequence | Tests de `diagrama.test.mjs` (borde de película, marcos, túneles, selector y variables locales), `edicion.test.mjs` (colocar, estirar, marcos, menús, cambiar de forma, compilar y ejecutar) y `estructuras.test.mjs` (anchos en el fichero) | **Verificada**; lo sin comprobar, en la propia regla |
 | 31 el rechazo explica el motivo | Test: cada causa de `can_connect` produce su mensaje | **Verificado** para dos salidas, dos entradas, tipos incompatibles y ciclo (`grafo.test.mjs`); la de ámbito ya no sale en el editor: un cable entre ámbitos crea el túnel (regla 40e); el rechazo sigue en `Gr.conectar` |
 | 32 sustituir en fan-in | Test «un cable a una entrada ocupada sustituye al anterior» | **Verificado** |
 | 36, 37 teclado | Test de interacción | **Verificada la 36** («la selección se mueve con las flechas…»); la 37, pendiente |
