@@ -184,6 +184,9 @@ constante entera la vuelve DBL, como hace LabVIEW. Lo que no es un número no
 cambia nada. Se acepta la coma y el punto, y se enseña con el separador del
 sistema.
 
+Una constante de **cadena** es otra cosa (regla 40h): Intro baja de línea y no
+confirma; se confirma con *Enter Text* o con un clic fuera.
+
 ## 6. Navegación
 
 > **Regla 34.** La rueda del ratón desplaza en vertical; con `Shift`, en
@@ -389,6 +392,42 @@ Front Panel y Block Diagram son dos vistas del **mismo** VI, no dos documentos.
 > selector de una Stacked, Visible Items de la Flat y el tamaño de la Stacked al
 > cambiarla de forma con marcos de anchos distintos más allá de «el más ancho».
 
+> **Regla 40h — Cadenas en el diagrama y en el panel.** Capturado en LabVIEW 2026 Q3
+> (`capturas-labview/string/`), a 1:1:
+>
+> - **Paletas:** Functions ▸ Programming ▸ String es una rejilla de 5 columnas y 28
+>   elementos (`string-subpaleta.png`), con las carpetas Path/Array/String Conversion,
+>   Number/String Conversion (7 columnas, 12 elementos; Scan Value en la última
+>   celda de la segunda fila), Flatten/Unflatten String (2 columnas, 9) y Additional
+>   String Functions (4 columnas, 13). Controls ▸ Modern ▸ String & Path
+>   (`controls-string-path.png`): String Control, String Indicator, Combo Box, File
+>   Path Control y File Path Indicator, en 3 columnas; los dos últimos y el Combo Box
+>   están en gris.
+> - **Funciones de String** (`bd-funciones-1.png`): cajas amarillas de 32 × 17 (String
+>   Length), 44 × 17 (Rotate String), 44 × 20 (Trim Whitespace), 44 × 32 (String
+>   Subset, Replace Substring, Number To Decimal String, Decimal String To Number),
+>   44 × 38 (Number To Fractional String), 32 × 37 (Search and Replace String) y 37 × 11
+>   (To Upper/Lower Case); más anchas que la rejilla de 32 × 32 de la paleta. Los
+>   dibujos de dentro son propios. Concatenate Strings mide 31 × 17 con dos entradas
+>   (15 de terminales, 16 de símbolo, 8,5 por entrada) y se estira por sus asas.
+> - **Constante de cadena:** caja con el borde rosa de 2 px y fondo blanco, de 15 px
+>   de alto por línea más 4 y de ancho el texto más 8 (mínimo 15): 15 × 19 vacía y
+>   22 × 34 con «ab» y «cd». Recién soltada está lista para escribir (con el cursor);
+>   **Intro baja de línea**; se confirma con *Enter Text* o con un clic fuera, y Esc la
+>   deja como estaba. Las constantes fijas (Empty String, Space, Tab, Carriage
+>   Return, Line Feed, End Of Line) llevan un signo y no se editan.
+> - **Control e indicador de cadena** (`panel-string-editando.png`): una casilla de
+>   100 × 24 px con el bisel de las numéricas, blanca en el control y gris en el
+>   indicador, con la etiqueta «String» encima (y «String 2»…). Se escribe en el
+>   control con un clic, en modo edición **y en modo Run** (el VI lee el valor nuevo);
+>   Intro baja de línea; *Enter Text* o un clic fuera confirman. En modo edición la
+>   barra enseña la marca de *Enter Text*. Su terminal en el diagrama es rosa, con
+>   «abc».
+> - **Sin capturar:** los menús de clic derecho de la constante, el control y el
+>   indicador de cadena (no abren menú), *Normal / ‘\’ Codes / Password / Hex
+>   Display* del control (sólo Normal Display) y el desplegable de las constantes de
+>   cadena. Concatenate Strings no tiene el menú *Add Input*: se estira por las asas.
+
 *(El acoplamiento entre los dos lienzos es del dominio, no deuda técnica: son una
 unidad 1:1. Lo que sí es deuda es cómo se implementaba —un modelo global mutado
 a través de un campo genérico de la interfaz, sin ningún mecanismo de
@@ -478,6 +517,7 @@ habría exigido nombrar un test que no existía.)*
 | 28, 29 borrar arrastra los wires | Test: tras borrar no queda ningún wire huérfano | **Verificada la 28** («borrar un nodo borra sus cables»); la 29: un bucle se va con todo lo suyo, pero aún sin pedir confirmación |
 | 40f Case Structure | Tests de `diagrama.test.mjs` y `edicion.test.mjs` (medidas, marcos, menús, compilar y ejecutar) | **Verificada**; lo sin comprobar, en la propia regla |
 | 40g Flat y Stacked Sequence | Tests de `diagrama.test.mjs` (borde de película, marcos, túneles, selector y variables locales), `edicion.test.mjs` (colocar, estirar, marcos, menús, cambiar de forma, compilar y ejecutar) y `estructuras.test.mjs` (anchos en el fichero) | **Verificada**; lo sin comprobar, en la propia regla |
+| 40h Cadenas en el diagrama y en el panel | Tests de `grafo.test.mjs` (cada función de String con sus terminales y medidas), `estado.test.mjs` (las cuatro paletas), `panel.test.mjs` (control e indicador), `edicion.test.mjs` (constante de varias líneas, Concatenate Strings, un VI de cadenas hecho con el ratón que corre) y `qvi.test.mjs` (guardar y abrir) | **Verificada**; lo sin comprobar, en la propia regla |
 | 31 el rechazo explica el motivo | Test: cada causa de `can_connect` produce su mensaje | **Verificado** para dos salidas, dos entradas, tipos incompatibles y ciclo (`grafo.test.mjs`); la de ámbito ya no sale en el editor: un cable entre ámbitos crea el túnel (regla 40e); el rechazo sigue en `Gr.conectar` |
 | 32 sustituir en fan-in | Test «un cable a una entrada ocupada sustituye al anterior» | **Verificado** |
 | 36, 37 teclado | Test de interacción | **Verificada la 36** («la selección se mueve con las flechas…»); la 37, pendiente |

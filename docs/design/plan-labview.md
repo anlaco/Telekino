@@ -41,22 +41,21 @@ LabVIEW** (DT-040): las ramas independientes corren a la vez, cada indicador se
 pinta cuando le llega el dato, Abort para en el acto y el panel pasa a modo Run.
 Desde el 2026-10-01 también **con bucles**: el While y el For se colocan, se
 estiran y se cablean en el diagrama, y el compilador los corre (DT-041).
-221 tests en verde.
+248 tests en verde.
 
 | Pieza | Estado |
 |-------|--------|
 | Ventanas del VI (Front Panel, Block Diagram) | Calcadas; menús: sólo File tiene contenido (Open, Save, Save As, Exit hechos). Barra: Run, Abort y Enter Text hechos; en modo Run, la barra de LabVIEW (flecha rellena, sin herramientas de editar) |
-| Paleta Functions ▸ Programming | Numeric: 32 funciones puestas y cableables, más Conversion (13), Data Manipulation (9) y Math & Scientific Constants (17). Boolean: 16. Comparison: 16 de 29 (las doce comparaciones, Select, Max & Min, In Range and Coerce y Not A Number?), con sus menús; el resto, en gris. Timing: 3 de 15 (Tick Count (ms), Wait (ms), Wait Until Next ms Multiple). Structures: 4 de 16 (For Loop, While Loop, Case Structure y Flat Sequence Structure), con sus huecos en su sitio. Las demás categorías, huecos |
-| Paleta Controls ▸ Modern | Numeric Control y Numeric Indicator hechos, y Boolean: 10 de sus 13 controles (Push Button, Round/Square LED, interruptores, deslizadores, OK, Cancel, Stop); Rocker, Vert Rocker y Radio Buttons, huecos. 19 controles de Numeric y 10 carpetas, huecos |
+| Paleta Functions ▸ Programming | Numeric: 32 funciones puestas y cableables, más Conversion (13), Data Manipulation (9) y Math & Scientific Constants (17). Boolean: 16. Comparison: 16 de 29 (las doce comparaciones, Select, Max & Min, In Range and Coerce y Not A Number?), con sus menús; el resto, en gris. Timing: 3 de 15 (Tick Count (ms), Wait (ms), Wait Until Next ms Multiple). Structures: 4 de 16 (For Loop, While Loop, Case Structure y Flat Sequence Structure), con sus huecos en su sitio. **String: 27 funciones y constantes hechas** (con Number/String Conversion y Additional String Functions; el resto, en gris). Las demás categorías, huecos |
+| Paleta Controls ▸ Modern | Numeric Control y Numeric Indicator hechos, **String & Path: String Control y String Indicator (3 en gris)**, y Boolean: 10 de sus 13 controles (Push Button, Round/Square LED, interruptores, deslizadores, OK, Cancel, Stop); Rocker, Vert Rocker y Radio Buttons, huecos. 19 controles de Numeric y 10 carpetas, huecos |
 | Edición del diagrama | Colocar, mover, cablear (también en rama desde otro cable), codos, selección, borrar, deshacer, constantes editables, Compound Arithmetic completo, View As Icon, etiquetas. **Estructuras** (M4, spec/05 regla 40e): While Loop y For Loop colocados con dos clics o arrastrando un rectángulo, dibujados a 1:1 con sus terminales «i», condición y «N», túneles y shift registers pegados al borde; se mueven con lo de dentro, se estiran por sus ocho asas, un nodo soltado dentro o fuera entra o sale, un cable de un ámbito a otro crea sus túneles, y sus menús (Add Shift Register, Stop if True y Continue if True); Case Structure (regla 40f: marcos, selector, túneles, menús); **Flat y Stacked Sequence** (regla 40g): borde de película a 1:1, marcos de ancho propio, cable entre marcos por túneles en los separadores, selector y variables locales en la Stacked, Add/Delete Frame y Replace |
 | Edición del panel | Colocar controles, etiquetas en los dos lienzos, valor escrito y con las flechas, borrar sincronizado con el diagrama. Un clic en el cuerpo de un booleano lo acciona, como en LabVIEW (spec/05 regla 40c); clic derecho sobre un booleano abre su menú, con Mechanical Action. En modo Run sólo se accionan los controles |
-| Tipos | DBL, SGL, enteros de 8 a 64 bits con y sin signo, booleano (también en el panel: controles e indicadores), con coerción (DT-038) y el tipo lógico de Boolean; constantes, controles e indicadores cambian de representación con el menú Representation. Sin cadenas, arrays ni clusters en el compilador |
+| Tipos | DBL, SGL, enteros de 8 a 64 bits con y sin signo, booleano y **cadena** (también en el panel: controles e indicadores), con coerción (DT-038) y el tipo lógico de Boolean; constantes, controles e indicadores cambian de representación con el menú Representation. Sin arrays ni clusters en el compilador |
 | `.qvi` | Lectura y escritura con round-trip exacto (`nucleo/qvi.mjs`) |
 | Compilador | Numeric (con Conversion, Data Manipulation, constantes, Enum, Ring, Range Limits y Expression Node), Boolean, Comparison y Timing sobre escalares, controles e indicadores numéricos y booleanos (`nucleo/compilador.mjs`). El diagrama se parte en clumps y corre por flujo de datos con JSPI (`nucleo/ejecutar.mjs`, DT-040). `nucleo/cli.mjs run|wat|check` |
 | Ejecución | Indicadores en vivo, ramas en paralelo, Abort (botón y Ctrl+.), Latch When Released (Stop, OK y Cancel) y modo Run en las dos ventanas; While y For con shift registers y túneles (Last Value), sobre los clumps. Falta que cada vuelta ceda y que dos esperas del mismo cuerpo se solapen |
 
-**Bloques del catálogo que el compilador aún no emite:** cadenas (`str-*`,
-`concat`, `str-length`, `to-string`), arrays (`arr-*`, `build-array`,
+**Bloques del catálogo que el compilador aún no emite:** arrays (`arr-*`, `build-array`,
 `index-array`, `array-size`, `array-subset`, `add/multiply-array-elements`,
 `and/or-array-elements`, `number-to-boolean-array`, `boolean-array-to-number`),
 clusters (`bundle`, `unbundle`, `cluster-*`),
@@ -99,8 +98,9 @@ Orden de trabajo, que sustituye al de los módulos mientras dure:
    Structure (M4). La decisión de cómo se ejecuta mientras corre ya está
    tomada (DT-040, 2026-10-01). *While y For hechos en el editor el 2026-10-01;
    falta el Case.*
-5. **String y Array/Cluster** (M3 y M6), con la decisión técnica de WasmGC
-   delante (Opus).
+5. **String y Array/Cluster** (M3 y M6). La decisión técnica ya está tomada
+   (DT-042: memoria lineal, no WasmGC). *String hecho el 2026-10-01; falta
+   Array/Cluster.*
 
 **Aplazado**, sin olvidarlo: Create ▸ Constant / Control / Indicator y Change to
 … (capturado a medias, ver M1), el conmutador *Adapt To Entered Data*, los
@@ -240,14 +240,51 @@ menús de clic derecho del panel y los 19 controles que faltan de Numeric.
 
 ### M3 — String
 
-- [ ] **El tipo cadena en WebAssembly** (WasmGC: array de bytes UTF-8, DT-039
-  plan §2). Es una decisión técnica: se escribe como DT antes de emitir nada.
-- [ ] Functions ▸ String: Concatenate Strings, String Length, Format Into
-  String, Scan From String, Match Pattern… y su subpaleta **Number/String
-  Conversion**.
-- [ ] Controls ▸ String & Path: String Control/Indicator (con sus modos de
-  visualización), Path más tarde, con File I/O.
-- [ ] Constante de cadena editable en el diagrama, de varias líneas.
+- [x] **El tipo cadena en WebAssembly** *(2026-10-01)*: DT-042 (bloques
+  `[longitud][bytes]` en memoria lineal, un búfer por nodo, sin recolector) y su
+  actualización: las funciones que dependen del formato de LabVIEW son importaciones
+  de JavaScript sobre la misma memoria.
+- [~] **Functions ▸ Programming ▸ String** *(2026-10-01)*: capturada entera
+  (`capturas-labview/string/`: 28 elementos en 5 columnas; Number/String Conversion,
+  12 en 7 columnas; Additional String Functions, 13 en 4; Path/Array/String
+  Conversion, 6 en 4; Flatten/Unflatten String, 9 en 2; con la ayuda contextual de
+  cada una) y declarada en el inventario. **Hechas (27):** String Length, Concatenate
+  Strings (expandible), String Subset, Trim Whitespace.vi, Replace Substring, Search
+  and Replace String, To Upper Case, To Lower Case, String Constant y las seis
+  constantes fijas, Rotate String, Reverse String, Number To Decimal / Hexadecimal /
+  Octal / Fractional / Exponential / Engineering String, y Decimal / Hexadecimal /
+  Octal / Fract-Exp String To Number. **Comprobado en LabVIEW** (reglas 21b–21f de
+  `spec/04`, pruebas en `capturas-labview/string/prueba-*.png`): String Subset y
+  Replace Substring con offsets y longitudes fuera de rango, Search and Replace String
+  (primera, todas, sin distinguir mayúsculas, offset, cadena vacía), Number To
+  Decimal / Hexadecimal / Fractional / Exponential / Engineering String (redondeo al
+  par, anchos, ceros del hexadecimal, exponente sin ceros), Decimal y Fract/Exp
+  String To Number (blancos, signo, saturación, `1,5` da 1) y las comparaciones de
+  cadenas (byte a byte). **En gris** (con su motivo en el inventario): Normalize End
+  Of Line, Match Pattern y Match Regular Expression (expresiones regulares), Scan
+  From String, Format Into String, Format Value y Scan Value (el diálogo Edit Format
+  String y entradas que crecen), Format Date/Time String (time stamp), Build Text
+  (Express VI), Spreadsheet String To Array y Array To Spreadsheet String (arrays), las
+  funciones de Additional String Functions con arrays o expresiones regulares y las
+  carpetas Path/Array/String Conversion (rutas) y Flatten/Unflatten String.
+  **Sin comprobar en LabVIEW:** el orden de `location` de Trim Whitespace.vi, Replace
+  Substring con offset igual a la longitud y con length negativo, Octal String To
+  Number y Hexadecimal String To Number (prefijos), el redondeo de un DBL en Number To
+  Decimal String (el control creado era I32), el formato de Number To Octal String, y
+  la constante End Of Line, que en Windows es CR LF (aquí, LF).
+- [x] **Comparison con cadenas** *(2026-10-01)*: Equal?, Not Equal?, Greater?, Less?,
+  Greater Or Equal?, Less Or Equal? y Select aceptan cadenas (spec/03 regla 2j);
+  hechas Empty String/Path?, Decimal Digit?, Hex Digit?, Octal Digit? y White Space?.
+  Siguen en gris Printable? y Lexical Class (sin medir qué bytes cuentan).
+- [x] **Controls ▸ Modern ▸ String & Path** *(2026-10-01)*: capturada (5 elementos en 3
+  columnas) y hechos String Control y String Indicator, escribibles en el panel (en
+  edición y en modo Run) con Intro como salto de línea; Combo Box, File Path Control y
+  File Path Indicator, en gris. **En gris:** los modos de visualización del control
+  (`\` Codes, Password, Hex Display) y sus menús de clic derecho, sin capturar.
+- [x] **Constante de cadena editable en el diagrama**, de varias líneas *(2026-10-01)*:
+  15 × 19 px vacía y 22 × 34 con dos líneas, medidas en LabVIEW; recién soltada queda
+  lista para escribir; Intro baja de línea, se confirma con Enter Text o un clic
+  fuera. Un VI con cadenas se guarda, se abre y corre (`qvi.test.mjs`).
 
 ### M4 — Estructuras: secuencias y bucles
 
@@ -390,3 +427,4 @@ de errores, las sondas y el resaltado de ejecución.
 - 2026-10-01 — M4, Case Structure en el editor: capturado (marco de trama, selector de marcos, «?», túneles, menús del borde, del selector y de los túneles), comprobado en LabVIEW (DBL al selector redondea al par; For con N = 0 da 0) y hecho con medidas cotejadas píxel a píxel; los marcos pasan a «0, Default» y «1» al cablear un entero. Un Case hecho con el ratón compila y corre. Siguiente: secuencias, o los arrays (M6).
 - 2026-10-01 — M4, el núcleo del Case (DT-041 §6–8: marcos en el plano, selector, túneles con una entrada por marco y Use Default If Unwired, cadena de if/else, `.qvi` con `frames`) y los subplanes: dos esperas en el mismo cuerpo se solapan.
 - 2026-10-01 — M4, Flat y Stacked Sequence en el editor: capturadas en LabVIEW (borde de película de 250 × 200 con marcos, separadores de 5 px y agujeros cada 12; marco mínimo de 38; túneles de 9 × 9 en los separadores; selector «0 [0..1]» de 72 × 17; variable local de 13 × 13 con flecha de escribir, de leer y en tablero; menús de las dos) y hechas con el borde cotejado píxel a píxel (66 px de diferencia, todos del túnel y el cable que LabVIEW no tenía en esa captura). Comprobado construyendo y ejecutando el VI en LabVIEW: el túnel de salida de una Flat escribe el indicador al acabar su marco (a ~1 s con un Wait de 1000 ms en el marco 0), no al acabar la secuencia como hacía el núcleo; corregido el mismo día (cada marco de una Flat es un elemento del flujo de datos, DT-041 §9). Siguiente: Add Sequence Local, o los arrays (M6).
+- 2026-10-01 — M3, String: Functions ▸ Programming ▸ String capturada entera (28 elementos en 5 columnas, más Number/String Conversion de 12, Additional String Functions de 13, Path/Array/String Conversion de 6 y Flatten/Unflatten String de 9, con la ayuda contextual de cada función), Controls ▸ Modern ▸ String & Path (5) y la constante y el control de cadena (medidas a 1:1: constante de 15 × 19 px vacía y 22 × 34 con dos líneas; control de 100 × 24 px). Hechas 27 funciones y constantes y los dos controles; el resto, en gris con su motivo. Resultados medidos construyendo cada función en LabVIEW (String Subset, Replace Substring, Search and Replace String, los Number To … String y … String To Number, y las comparaciones de cadenas, byte a byte) y pasados a `spec/04` (reglas 21b–21f) y a tests. Las funciones que dependen del formato de LabVIEW son importaciones de JavaScript sobre la memoria de DT-042 (`cad.*`), con el redondeo al par de los números exactos; el asignador y las celdas no cambian. Comparison acepta cadenas y gana Empty String/Path?, Decimal/Hex/Octal Digit? y White Space?. El editor escribe la constante y el control con Intro como salto de línea; un VI de cadenas se guarda, se abre y corre. 248 tests. Siguiente: M6 (arrays y clusters), o los menús de clic derecho de la constante y el control de cadena, y Format Into String.

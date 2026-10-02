@@ -23,6 +23,7 @@ toda la historia del proyecto, sin tener que aclarar de qué etapa es.
 | [039](#dt-039) | El núcleo se escribe en JavaScript y el VI corre en el motor WASM de la página; Rust, sólo para el hardware | Aceptada · en implementación |
 | [040](#dt-040) | Cómo corre un VI mientras el panel sigue vivo: flujo de datos por clumps con JSPI, indicadores en vivo, Abort, Latch y Wait | Aceptada · en implementación |
 | [041](#dt-041) | Las estructuras en el modelo plano: nodos `dentro` de su estructura, túneles y shift registers como nodos del borde, y su compilación sobre los clumps | Aceptada · en implementación |
+| [042](#dt-042) | Cadenas, arrays y clusters como en LabVIEW: data space de handles en memoria lineal, sin recolector, con copias decididas al compilar | Aceptada · en implementación |
 
 ## Las 34 decisiones de Red
 
@@ -1109,4 +1110,94 @@ c. El `init` literal de los shift registers del esquema del `.qvi` no calca
     posterior en una Stacked, y el editor lo pinta como las dos mitades de una
     variable local; así el modelo y el compilador no cambian. Cambiar una secuencia de
     forma (Replace with …) conserva los cables.
+
+## DT-042
+
+**Cómo se guardan y se mueven cadenas, arrays y clusters en el VI compilado.**
+
+- **Estado:** **Aceptada el 2026-10-01** por quien desarrolla («igual que
+  LabVIEW»), tras estudiar cómo lo hace LabVIEW. Sustituye a la idea de usar
+  WasmGC del plan de DT-039.
+- **Complementa:** [DT-039](#dt-039), [DT-040](#dt-040), [DT-041](#dt-041).
+
+### Cómo lo hace LabVIEW (documentación de NI y de la comunidad)
+
+1. **No hay recolector de basura.** NI lo dice expresamente; *Request
+   Deallocation* «no es un recolector en ningún sentido».
+2. **Los búferes son de los nodos, no de los cables,** y viven en el *data space*
+   del VI: se reservan al cargarlo y se reutilizan de una ejecución a otra y de
+   una vuelta de bucle a otra.
+3. **Una cadena es un handle** (puntero a puntero) a un bloque con 4 bytes de
+   longitud y los bytes: admite cualquier byte, también el 0. **Un array**, igual,
+   con el tamaño de cada dimensión (I32) delante de los datos; el handle 0 es el
+   array vacío. **Un cluster** lleva dentro sus escalares y, por handle, sus
+   cadenas y arrays.
+4. **Copiar sólo cuando hace falta («inplaceness»):** ramificar un cable no
+   copia; un nodo escribe sobre el búfer de su entrada cuando nadie más lo
+   necesita, y lo decide **el compilador**. El gestor de memoria intenta crecer un
+   bloque en su sitio antes de moverlo.
+
+Fuentes: *How LabVIEW Stores Data in Memory* y *In Place Element Structures*
+(ayuda de NI), *Deallocating Memory in LabVIEW* (NI Support), los foros de NI y
+LAVA (ver la sesión del 2026-10-01).
+
+### Decisión
+
+1. **Memoria lineal, sin recolector.** El módulo exporta su memoria. Al
+   principio, el *data space*: una celda de 4 bytes por cada salida de tipo
+   cadena, array o cluster con handles (su **handle**: la dirección de la celda,
+   que guarda la del bloque). Detrás, el montón.
+2. **Bloques como los de LabVIEW:** cadena = `[longitud I32][bytes]`; array =
+   `[tamaño de cada dimensión I32][datos]`. Por un cable viaja el handle (I32); el
+   bloque puede moverse al crecer sin que el handle cambie.
+3. **Un asignador propio en WebAssembly**, por clases de tamaño en potencias de
+   dos: `redimensionar` crece en el sitio mientras cabe y, si no, mueve el bloque
+   y libera el viejo. Determinista: nada se recoge «más tarde».
+4. **Cada nodo escribe en su propio búfer** (su celda del data space), que se
+   reutiliza en cada vuelta. Las constantes viven en una zona estática que no se
+   escribe nunca. Esto da ya la semántica por valor de LabVIEW.
+5. **Inplaceness después:** que un nodo escriba sobre el búfer de su entrada (la
+   misma celda) cuando es el último que lo usa, como LabVIEW. Cambia la memoria y
+   la velocidad, no los resultados; se añade cuando las cadenas y los arrays
+   funcionen.
+6. **El panel lee y escribe la memoria directamente:** una cadena se copia con
+   `TextEncoder`/`TextDecoder`; un array numérico, como una vista tipada
+   (`Float64Array`…). Lo que el usuario escribe se guarda en UTF-8.
+
+### Consecuencias
+
+a. El codificador gana memoria lineal (secciones de memoria y de datos, cargas,
+   escrituras, `memory.copy`, `memory.grow`) y funciones internas.
+b. Las funciones de cadena que dependen del formato de LabVIEW (Format Into
+   String, Scan From String, las de número a cadena) se pueden importar de JS
+   sobre la misma memoria.
+c. El data space vive lo que viva la instancia del módulo. Para que un shift
+   register sin inicializar conserve su valor entre ejecuciones, como en
+   LabVIEW, la instancia tendrá que sobrevivir entre Runs.
+
+### Actualización 2026-10-01: las funciones de String (M3)
+
+Las funciones de cadena que dependen del formato de LabVIEW son, como dice la
+consecuencia b, **importaciones de JavaScript** (módulo `cad` del `.wasm`) que leen
+los handles de entrada de la memoria y escriben el resultado en la celda del nodo
+con `ex.redimensionar`, como `panel.leer_cad`: `sub`, `mayus`, `minus`, `invertir`,
+`rotar`, `recortar`, `reemplazar`, `buscar` (+ `extra`), `cmp`, `dec`, `hex`, `oct`,
+`frac`, `exp`, `eng` y las cuatro `leer_*` (`nucleo/ejecutar.mjs`, objeto `CADENAS`,
+que son funciones puras sobre «cadenas binarias»: un carácter de JavaScript por
+byte, así que un byte >127 llega intacto). Se quedan en WebAssembly String Length,
+Concatenate Strings (N entradas, una sola `redimensionar` y `memory.copy`), las
+constantes (zona estática), las comparaciones de carácter y Empty String/Path?. Un
+nodo que da dos cadenas (Replace Substring) o una cadena y números (Search and
+Replace String, los `… String To Number`) usa una celda por cadena y un escalar de
+paso (`cad.extra()`), porque un import sólo devuelve un valor.
+
+- Los números llegan a Number To … String como `f64` (más los bits de su tipo, para
+  el complemento a dos de un hexadecimal negativo): un I64 o U64 de más de 53 bits
+  pierde precisión.
+- El separador decimal del sistema es una opción del ejecutor
+  (`opciones.separador`), que el worker del editor recibe de la página; sin ella, el
+  punto. Sólo lo usan las funciones con `use system decimal point`.
+- Una cadena **no se copia al cablear**: dos nodos que leen la misma salida leen
+  el mismo handle. Select con cadenas devuelve el handle de la rama elegida.
+- No se tocó el asignador, la memoria ni las celdas (nada cambia en `memoria.mjs`).
 

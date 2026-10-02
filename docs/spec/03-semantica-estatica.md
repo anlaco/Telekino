@@ -143,6 +143,37 @@ entero, saturando; entre enteros, extendiendo o truncando los bits.)*
 >   *Comparison Mode* (Compare Elements / Compare Aggregates), que sólo cambia
 >   algo con arrays y clusters.
 
+> **Regla 2j — Cadenas (M3).** Una cadena (`string`, cable rosa) son **bytes**, no
+> caracteres (DT-042). Comprobado en LabVIEW 2026 Q3
+> (`capturas-labview/string/prueba-*.png`):
+>
+> - **Comparison** admite cadenas en las seis comparaciones y en Select: la
+>   variable `C` (regla 2i) liga también una cadena, y una cadena con un número o
+>   un booleano rompe el cable. Se comparan **byte a byte**: gana el primer byte
+>   distinto, y si una es el principio de la otra, la más corta es la menor
+>   (`"B" > "a"` es FALSE; `"ab" > "abc"`, FALSE; `"" < "a"`, TRUE).
+> - **Empty String/Path?** es TRUE con la cadena vacía. **Decimal Digit?**, **Hex
+>   Digit?**, **Octal Digit?** y **White Space?** comparten la variable `{ "texto":
+>   "T" }`: una cadena (miran su primer byte; vacía, FALSE) o un número (su código
+>   ASCII, según la ayuda de NI); sin cablear, una cadena. White Space? es TRUE con
+>   espacio, HT, LF, VT, FF y CR. **Printable?** y **Lexical Class** no están
+>   hechas: no se ha medido qué bytes cuentan.
+> - **Los números de las funciones de String** (offset, length, width,
+>   precision, offset past…) son I32: un DBL cableado entra con punto de coerción
+>   (regla 2f). Las que dan o leen un número lo hacen con la variable numérica `N`
+>   (`defecto`: I32 en Number To Decimal/Hexadecimal/Octal String y en Decimal String
+>   To Number; DBL en las fraccionarias; U32 en Hexadecimal y Octal String To
+>   Number); en las que leen, el tipo de `number` es el de `default`.
+> - **Concatenate Strings** tiene un número variable de entradas, como Compound
+>   Arithmetic (`dynamic:compound-inputs`, mínimo 2): se estira por sus asas. Las
+>   entradas de array, con los arrays (M6).
+> - Las entradas sin cablear valen su valor por defecto del catálogo: `offset` 0,
+>   `length` de String Subset el resto de la cadena, `length` de Replace
+>   Substring los bytes de `substring`, `precision` 6, los booleanos de Search and
+>   Replace String FALSE. Un número sin cablear en Number To Decimal String es I32.
+> - **Sin las entradas y salidas de error** (`error in`, `error out`) de Search
+>   and Replace String, Format Into String y demás: esperan al cluster de error.
+
 ### 3.3 Los tipos compuestos llevan su forma dentro
 
 Un tipo es **una cadena** si es escalar y **un objeto** si es compuesto:
