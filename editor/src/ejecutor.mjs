@@ -2,7 +2,7 @@
 // la página, para que la interfaz no se congele mientras el VI trabaja.
 //
 // Recibe:
-//   { orden: "run", compilado, valores }  el módulo y el valor de los controles
+//   { orden: "run", compilado, valores, separador }  el módulo, el valor de los controles y el separador decimal del sistema
 //   { orden: "control", nodo, valor }      un control cambiado mientras corre
 //   { orden: "abort" }                     Abort
 // Manda:
@@ -39,6 +39,7 @@ onmessage = async ({ data }) => {
   parar = new AbortController();
   const opciones = {
     senal: parar.signal,
+    separador: data.separador,
     alEscribir: (nodo, v) => {
       pendientes[nodo] = v;
       if (!programado) {

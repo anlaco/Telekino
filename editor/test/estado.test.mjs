@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { abrirSubpaleta, cerrarSubpaletas, clic, clicDerecho, clicFuera, escape, inicial, paletaNueva, tecla } from "../src/estado.mjs";
 import { cargarInventario, esHueco } from "../src/inventario.mjs";
 import { celdasSubpaleta, idsPintados, paleta, subpaletas } from "../src/vista.mjs";
+import { ultimo } from "../src/inventario.mjs";
 import { INV } from "./comun.mjs";
 
 const AQUI = { x: 10, y: 20 };
@@ -79,7 +80,7 @@ test("una categoría con contenido se abre y se cierra", () => {
 
 test("una categoría sin contenido explica lo que falta", () => {
   assert.equal(clic(conPaleta(), INV, "palette.functions.measurement-io", AQUI).abierta.id, "palette.functions.measurement-io");
-  assert.equal(clic(conPaleta(), INV, "palette.functions.programming.string", AQUI).abierta.id, "palette.functions.programming.string");
+  assert.equal(clic(conPaleta(), INV, "palette.functions.programming.array", AQUI).abierta.id, "palette.functions.programming.array");
 });
 
 // Regla 53b en una rejilla: la carpeta con contenido abre su subpaleta al lado,
@@ -171,7 +172,7 @@ test("la carpeta comparison abre su subpaleta", () => {
   assert.deepEqual(donde["not-a-number-path-refnum"], [5, 0]);
   assert.deepEqual(donde["fixed-point-overflow"], [9, 1]);
   const huecos = INV.hijos(id).filter((e) => esHueco(e) && !e.id.endsWith(".thumbtack"));
-  assert.equal(huecos.length, 13, "lo que pide tipos que Telekino aún no tiene");
+  assert.equal(huecos.length, 8, "lo que pide arrays, rutas, VIs maleables, punto fijo y lo que no se ha medido (Printable?, Lexical Class)");
 });
 
 // run/timing-paleta.png, capturada en LabVIEW 2026 Q3: cuatro columnas y 15
@@ -264,5 +265,85 @@ test("la carpeta boolean de controls abre su subpaleta", () => {
   }
   assert.equal(clic(abierta, INV, `${id}.push-button`, AQUI, 1).abierta, null, "un control hecho no se explica: se coge");
   // Con la carpeta Boolean hecha, Modern ya no la pinta como hueco.
+  assert.doesNotMatch(paleta(INV, { ...conControles.paleta, desplegadas: ["palette.controls.modern"] }), new RegExp(`carpeta hueco" data-id="${id}"`));
+});
+
+// paletas/functions-programming.png y string/string-subpaleta.png, capturadas en
+// LabVIEW 2026 Q3: cinco columnas y 28 elementos, de String Length a End Of Line
+// Constant; cuatro de ellos son carpetas.
+test("la carpeta string abre su subpaleta", () => {
+  const id = "palette.functions.programming.string";
+  const abierta = clic(conPaleta(), INV, id, AQUI);
+  assert.deepEqual(abierta.paleta.cascada, [{ id, x: 10, y: 20 }]);
+  assert.equal(abierta.abierta, null, "la carpeta está hecha: se abre, no se explica");
+  const { columnas, sitios } = celdasSubpaleta(INV, id);
+  assert.equal(columnas, 5);
+  assert.equal(sitios.length, 28, "los 28 elementos de la captura; la chincheta va en el título");
+  const nombres = [
+    ["String Length", "Concatenate Strings", "String Subset", "Trim Whitespace.vi", "Normalize End Of Line.vi"],
+    ["Replace Substring", "Search and Replace String", "Match Pattern", "Match Regular Expression", "Path/Array/String Conversion"],
+    ["Scan From String", "Format Into String", "Format Date/Time String", "Build Text", "Number/String Conversion"],
+    ["Spreadsheet String To Array", "Array To Spreadsheet String", "To Upper Case", "To Lower Case", "Flatten/Unflatten String"],
+    ["String Constant", "Empty String Constant", "Space Constant", "Tab Constant", "Additional String Functions"],
+    ["Carriage Return Constant", "Line Feed Constant", "End Of Line Constant"],
+  ];
+  assert.deepEqual(sitios.map((s) => [s.fila, s.columna, s.e.etiqueta]), nombres.flatMap((fila, f) => fila.map((n, c) => [f, c, n])));
+  // Lo hecho y lo que está en gris.
+  const hechos = INV.hijos(id).filter((e) => !esHueco(e) && e.bloque).map((e) => ultimo(e.id));
+  assert.deepEqual(hechos, ["string-length", "concatenate-strings", "string-subset", "trim-whitespace", "replace-substring", "search-and-replace-string", "to-upper-case", "to-lower-case", "string-constant", "empty-string-constant", "space-constant", "tab-constant", "carriage-return-constant", "line-feed-constant", "end-of-line-constant"]);
+  const html = subpaletas(INV, abierta.paleta);
+  assert.match(html, new RegExp(`class="icono-funcion" data-id="${id}\\.string-length"`));
+  assert.match(html, new RegExp(`class="icono-funcion hueco" data-id="${id}\\.match-pattern"`));
+  assert.match(html, new RegExp(`class="carpeta" data-id="${id}\\.number-string-conversion"`), "una carpeta con algo hecho no se pinta como hueco");
+  assert.match(html, new RegExp(`class="carpeta hueco" data-id="${id}\\.flatten-unflatten-string"`));
+  assert.equal(clic(abierta, INV, `${id}.string-length`, AQUI, 1).abierta, null, "una función hecha no se explica: se coge");
+});
+
+// string/string-numstr-abierta.png: siete columnas; la segunda fila, cuatro funciones y Scan Value al final.
+test("la carpeta number-string conversion abre su subpaleta", () => {
+  const padre = "palette.functions.programming.string";
+  const id = `${padre}.number-string-conversion`;
+  const abierta = clic(clic(conPaleta(), INV, padre, AQUI), INV, id, AQUI, 1);
+  assert.equal(abierta.paleta.cascada.length, 2, "se abre en cascada, al lado de String");
+  assert.equal(abierta.abierta, null);
+  const { columnas, sitios } = celdasSubpaleta(INV, id);
+  assert.equal(columnas, 7);
+  assert.equal(sitios.length, 12);
+  const donde = Object.fromEntries(sitios.map((s) => [ultimo(s.e.id), [s.fila, s.columna]]));
+  assert.deepEqual(donde["number-to-decimal-string"], [0, 0]);
+  assert.deepEqual(donde["format-value"], [0, 6]);
+  assert.deepEqual(donde["decimal-string-to-number"], [1, 0]);
+  assert.deepEqual(donde["fract-exp-string-to-number"], [1, 3]);
+  assert.deepEqual(donde["scan-value"], [1, 6]);
+  assert.deepEqual(INV.hijos(id).filter((e) => esHueco(e) && !e.id.endsWith(".thumbtack")).map((e) => ultimo(e.id)), ["format-value", "scan-value"]);
+});
+
+// string/string-additional-abierta.png: cuatro columnas y 13 elementos; Rotate String y Reverse String, hechos.
+test("la carpeta additional string functions abre su subpaleta", () => {
+  const id = "palette.functions.programming.string.additional-string-functions";
+  const { columnas, sitios } = celdasSubpaleta(INV, id);
+  assert.equal(columnas, 4);
+  assert.equal(sitios.length, 13);
+  const donde = Object.fromEntries(sitios.map((s) => [ultimo(s.e.id), [s.fila, s.columna]]));
+  assert.deepEqual(donde["search-split-string"], [0, 0]);
+  assert.deepEqual(donde["rotate-string"], [2, 0]);
+  assert.deepEqual(donde["reverse-string"], [2, 1]);
+  assert.deepEqual(donde["create-ni-guid"], [3, 0]);
+  assert.deepEqual(INV.hijos(id).filter((e) => !esHueco(e)).map((e) => ultimo(e.id)), ["rotate-string", "reverse-string"]);
+});
+
+// controls-string-path.png: tres columnas y cinco elementos; los dos de cadena, hechos, y el resto, en gris.
+test("la carpeta string and path de controls abre su subpaleta", () => {
+  const id = "palette.controls.modern.string-and-path";
+  const conControles = { ...inicial(), paleta: paletaNueva("palette.controls", 40, 30) };
+  const abierta = clic(conControles, INV, id, AQUI);
+  assert.deepEqual(abierta.paleta.cascada, [{ id, x: 10, y: 20 }]);
+  assert.equal(abierta.abierta, null);
+  const { columnas, sitios } = celdasSubpaleta(INV, id);
+  assert.equal(columnas, 3);
+  assert.deepEqual(sitios.map((s) => [s.fila, s.columna, s.e.etiqueta]), [[0, 0, "String Control"], [0, 1, "String Indicator"], [0, 2, "Combo Box"], [1, 0, "File Path Control"], [1, 1, "File Path Indicator"]]);
+  const html = subpaletas(INV, abierta.paleta);
+  for (const hecho of ["string-control", "string-indicator"]) assert.match(html, new RegExp(`class="icono-funcion" data-id="${id}\\.${hecho}"`), `${hecho} está hecho`);
+  for (const hueco of ["combo-box", "file-path-control", "file-path-indicator"]) assert.match(html, new RegExp(`class="icono-funcion hueco" data-id="${id}\\.${hueco}"`), `${hueco} es un hueco`);
   assert.doesNotMatch(paleta(INV, { ...conControles.paleta, desplegadas: ["palette.controls.modern"] }), new RegExp(`carpeta hueco" data-id="${id}"`));
 });

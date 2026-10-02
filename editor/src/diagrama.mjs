@@ -52,12 +52,23 @@ export const CONSTANTES = {
   "positive-infinity": { texto: () => "+Inf" },
   "negative-infinity": { texto: () => "-Inf" },
   ...Object.fromEntries(Object.entries(CONSTANTES_MATEMATICAS).map(([n, k]) => [n, { texto: () => k.simbolo }])),
+  // Cadenas: una caja con el borde rosa. La de la paleta se escribe, con varias líneas
+  // (Intro baja de línea y se confirma con Enter Text o con un clic fuera); las fijas
+  // llevan un signo y no se editan.
+  "str-const": { editable: true, cadena: true, texto: (n) => n.config?.value ?? "" },
+  ...Object.fromEntries(Object.entries(G.SIGNOS_CADENA).map(([id, signo]) => [id, { cadena: true, texto: () => signo }])),
   "enum-const": { texto: () => "", selector: true },
   "ring-const": { texto: () => "", selector: true },
 };
 
 /** Medidas de una constante: «32» ocupa 27 × 27 px del vídeo y «43,3», 39 × 27. */
 export const MEDIDAS_CONSTANTE = { alto: 18, borde: 2, relleno: 5, minimo: 13 };
+/**
+ * Una constante de cadena (capturas-labview/string/bd-string-constant*.png, a 1:1): 15 × 19 px
+ * vacía, y 22 × 34 con «ab» y «cd» en dos líneas; es decir, 15 px de alto por línea más 4, y
+ * el texto más 8 de ancho, con 15 de mínimo.
+ */
+export const MEDIDAS_CADENA = { linea: 15, vertical: 4, horizontal: 8, minimo: 15 };
 const ANCHOS = { ",": 3, ".": 3, "-": 4, "+": 7, " ": 3 };
 /** El ancho de un texto en la fuente del diagrama, a falta de medirlo en pantalla. */
 export const anchoTexto = (t) => [...t].reduce((s, c) => s + (ANCHOS[c] ?? (/\d/.test(c) ? 6.4 : 7)), 0);
@@ -85,6 +96,13 @@ export const MEDIDAS_COMPUESTO = {
   asa: 4,
 };
 const esCompuesto = (n, ctx) => ctx.cat.bloque(n.tipo).in === "dynamic:compound-inputs";
+/**
+ * Concatenate Strings, que se estira como Compound Arithmetic, mide 31 × 17 px con dos
+ * entradas (capturas-labview/string/bd-funciones-1.png): 15 de columna de terminales, 16 de
+ * símbolo y 8,5 por celda.
+ */
+const MEDIDAS_CONCATENAR = { izquierda: 15, derecha: 16, celda: 8.5, asa: 4 };
+export const medidasCompuesto = (n, ctx) => (ctx.cat.bloque(n.tipo).simbolo ? MEDIDAS_CONCATENAR : MEDIDAS_COMPUESTO);
 
 /**
  * Expression Node: tres celdas, el terminal de entrada, el texto y el de salida
@@ -293,11 +311,16 @@ export function caja(n, ctx, edicion) {
     return { x: n.x, y: n.y, ancho: 2 * M.lado + Math.max(M.minimoTexto, anchoTexto(textoExpresion(n, edicion)) + M.relleno), alto: M.alto };
   }
   if (esCompuesto(n, ctx)) {
-    const M = MEDIDAS_COMPUESTO;
+    const M = medidasCompuesto(n, ctx);
     const entradas = ctx.cat.puertos(n).in.length;
     return { x: n.x, y: n.y, ancho: M.izquierda + M.derecha, alto: entradas * M.celda };
   }
   const c = CONSTANTES[n.tipo];
+  if (c?.cadena) {
+    const M = MEDIDAS_CADENA;
+    const lineas = textoConstante(n, ctx, edicion).split("\n");
+    return { x: n.x, y: n.y, ancho: Math.max(M.minimo, Math.max(...lineas.map(anchoTexto)) + M.horizontal), alto: lineas.length * M.linea + M.vertical };
+  }
   if (c) {
     const M = MEDIDAS_CONSTANTE;
     const ancho = Math.max(M.minimo, anchoTexto(textoConstante(n, ctx, edicion)) + M.relleno) + (c.selector ? 9 : 0);
@@ -320,7 +343,7 @@ export function terminales(n, ctx, edicion) {
   // Cada lado se queda con algo más de un tercio del nodo; lo del medio es el
   // cuerpo, que es lo que se agarra para moverlo. Una constante sólo tiene
   // salida: su mitad derecha.
-  const anchoZona = esBorde(n) ? k.ancho / (ins.length && outs.length ? 2 : 1) : esCompuesto(n, ctx) ? MEDIDAS_COMPUESTO.izquierda * 0.7 : ins.length ? Math.max(6, k.ancho * 0.36) : Math.max(6, k.ancho * 0.5);
+  const anchoZona = esBorde(n) ? k.ancho / (ins.length && outs.length ? 2 : 1) : esCompuesto(n, ctx) ? medidasCompuesto(n, ctx).izquierda * 0.7 : ins.length ? Math.max(6, k.ancho * 0.36) : Math.max(6, k.ancho * 0.5);
   // Un terminal del panel recibe o da el dato por su flecha.
   const flecha = esDelPanel(n, ctx) ? medidasPanel(n).flecha : null;
   const reparte = (lista, dir) =>
@@ -635,13 +658,15 @@ function nodo(n, d, ctx, resueltos, elegido) {
     const ed = d.edicion?.nodo === n.id ? d.edicion : null;
     const texto = esc(textoConstante(n, ctx, d.edicion));
     const valor = ed ? (ed.todo ? `<span class="texto-elegido">${texto}</span>` : `<span>${texto}</span><span class="caret"></span>`) : `<span>${texto}</span>`;
-    cuerpo = `<div class="constante${ed ? " editando" : ""}" style="border-color:${color}">${selector}${valor}</div>`;
+    cuerpo = `<div class="constante${c.cadena ? " cadena" : ""}${ed ? " editando" : ""}" style="border-color:${color}">${selector}${valor}</div>`;
   } else if (esDelPanel(n, ctx)) {
     const tipo = resueltos?.salidas.get(`${n.id}.result`) ?? resueltos?.entradas.get(`${n.id}.value`) ?? "number";
     const control = ctx.cat.puertos(n).out.length > 0;
     const glifo = tipo === "boolean"
       ? G.terminalBooleano(n.config?.style, control, aspecto(tipo).color, !!n.vista?.compacto, !!n.config?.value)
-      : (n.vista?.compacto ? G.terminalPanelCompacto : G.terminalPanelIcono)(control, aspecto(tipo).color, nombre(tipo));
+      : tipo === "string"
+        ? (n.vista?.compacto ? G.terminalPanelCompacto(control, aspecto(tipo).color, "abc") : G.terminalPanelIcono(control, aspecto(tipo).color, "abc", G.dibujoCadena(control)))
+        : (n.vista?.compacto ? G.terminalPanelCompacto : G.terminalPanelIcono)(control, aspecto(tipo).color, nombre(tipo));
     cuerpo = `<div class="glifo-terminal-panel">${glifo}</div>`;
   } else if (esExpresion(n)) {
     cuerpo = expresion(n, k, ctx, resueltos, d.edicion);
@@ -650,8 +675,11 @@ function nodo(n, d, ctx, resueltos, elegido) {
   } else if (n.vista?.terminales && resueltos) {
     cuerpo = vistaTerminales(n, k, d.g, ctx, resueltos);
   } else {
-    const glifo = G.FUNCIONES[glifoDe(n, ctx)] ?? "";
-    cuerpo = `<div class="glifo-nodo" style="left:${px(-k.dx)};top:${px(-k.dy)}">${glifo}</div>`;
+    const clave = glifoDe(n, ctx);
+    const glifo = G.FUNCIONES[clave] ?? "";
+    // Un glifo de cadena trae su tamaño (más ancho que los 32 px de la rejilla).
+    const [gw, gh] = G.TAMANOS[clave] ?? [];
+    cuerpo = `<div class="glifo-nodo" style="left:${px(-k.dx)};top:${px(-k.dy)}${gw ? `;width:${px(gw)};height:${px(gh)}` : ""}">${glifo}</div>`;
   }
   const zonas = terminales(n, ctx, d.edicion)
     .filter((t) => terminalVisible(n, t, d.g))
@@ -664,7 +692,7 @@ function nodo(n, d, ctx, resueltos, elegido) {
   // Las asas para estirar un nodo de entradas variables, si está seleccionado.
   let asas = "";
   if (elegido && esCompuesto(n, ctx)) {
-    const M = MEDIDAS_COMPUESTO;
+    const M = medidasCompuesto(n, ctx);
     const x = M.izquierda - M.asa / 2;
     asas = `<div class="asa" data-nodo="${esc(n.id)}" data-asa="arriba" style="left:${px(x)};top:${px(0.7)}"></div><div class="asa" data-nodo="${esc(n.id)}" data-asa="abajo" style="left:${px(x)};top:${px(k.alto - M.asa - 0.7)}"></div>`;
   }
@@ -805,9 +833,9 @@ function expresion(n, k, ctx, resueltos, edicion) {
 }
 
 function compuesto(n, k, ctx) {
-  const M = MEDIDAS_COMPUESTO;
+  const M = medidasCompuesto(n, ctx);
   const b = ctx.cat.bloque(n.tipo);
-  const simbolo = b.modos[n.config?.mode ?? b.config.mode.value];
+  const simbolo = b.modos ? b.modos[n.config?.mode ?? b.config.mode.value] : b.simbolo;
   const entradas = ctx.cat.puertos(n).in.length;
   let lineas = "";
   for (let i = 1; i < entradas; i++) lineas += `<line x1="0" y1="${f2(i * M.celda)}" x2="${f2(M.izquierda)}" y2="${f2(i * M.celda)}"/>`;
@@ -870,6 +898,8 @@ export function menuDe(n, puerto, g) {
   if (n.tipo === "bool-control") return "context.boolean-control-terminal";
   // El menú de la constante booleana no está capturado.
   if (n.tipo === "bool-const") return null;
+  // Los menús de la constante, el control y el indicador de cadena tampoco (M3: sin capturar).
+  if (n.tipo === "str-control" || n.tipo === "str-indicator" || CONSTANTES[n.tipo]?.cadena) return null;
   if (n.tipo === "indicator") return "context.numeric-indicator";
   if (n.tipo === "compound-arithmetic") return puerto?.startsWith("value-") ? "context.compound-arithmetic-input" : "context.compound-arithmetic";
   if (n.tipo in MENU_COMPARISON) return MENU_COMPARISON[n.tipo];

@@ -264,6 +264,9 @@ svg { display: block; overflow: visible; }
   font-size: var(--fuente); line-height: 1; white-space: nowrap;
 }
 .constante.editando { cursor: text; }
+/* Una constante de cadena puede tener varias líneas: Intro baja de línea. */
+.constante.cadena { white-space: pre; line-height: 15px; justify-content: flex-start; align-items: flex-start; padding: 0 2px; box-sizing: border-box; font-size: var(--fuente); }
+.constante.cadena .caret { display: inline-block; vertical-align: -2px; }
 /* Expression Node: celdas de terminal y la expresión en medio, de block-diagram/numeric-expression-node.png. */
 .expresion { position: relative; box-sizing: border-box; width: 100%; height: 100%; background: #fff; border: 1px solid #000; display: flex; align-items: center; justify-content: center; font-size: 11px; white-space: nowrap; }
 .expresion .expresion-lados { position: absolute; left: -1px; top: -1px; width: calc(100% + 2px); height: calc(100% + 2px); pointer-events: none; }
@@ -370,6 +373,8 @@ svg { display: block; overflow: visible; }
   font-size: var(--fuente); line-height: 1; white-space: nowrap; overflow: hidden;
 }
 .casilla.indicador { background: #d1d1d1; }
+/* La casilla de un control de cadena: texto a la izquierda, con las líneas que tenga. */
+.casilla.cadena { white-space: pre; line-height: 15px; }
 .objeto-panel.seleccionado::before, .etiqueta.seleccionada::before {
   content: ""; position: absolute; inset: -2.5px; pointer-events: none;
   background:

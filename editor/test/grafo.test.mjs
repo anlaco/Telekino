@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { CONSTANTES, contexto, glifosPorBloque, terminales } from "../src/diagrama.mjs";
+import { CONSTANTES, caja, contexto, glifosPorBloque, terminales } from "../src/diagrama.mjs";
 import { CONSTANTES_MATEMATICAS } from "../../nucleo/constantes.mjs";
 import * as G from "../src/glifos.mjs";
 import { borrar, conectar, crearNodo, ejecutable, fijarConfig, nuevo, orden, tipos } from "../../nucleo/grafo.mjs";
@@ -169,7 +169,7 @@ test("cada función de boolean se pone en el diagrama con sus terminales", () =>
 test("cada función de comparison se pone en el diagrama con sus terminales", () => {
   const COMPARISON = "palette.functions.programming.comparison";
   const hechas = INV.hijos(COMPARISON).filter((e) => !esHueco(e) && e.bloque);
-  assert.equal(hechas.length, 16);
+  assert.equal(hechas.length, 21, "las 16 de números y booleanos, Empty String/Path? y las cuatro de carácter");
   for (const e of hechas) {
     assert.ok(CAT.tiene(e.bloque), `${e.id}: su bloque ${e.bloque} no está en el catálogo`);
     assert.ok(G.FUNCIONES[ultimo(e.id)] && G.CAJAS[ultimo(e.id)], `${e.id}: sin glifo o sin caja`);
@@ -384,4 +384,74 @@ test("cada constante de math and scientific constants se pone en el diagrama y v
   assert.equal(v("rydberg-constant"), 10973731.56816);
   assert.equal(v("molar-gas-constant"), 8.314462618);
   assert.equal(v("natural-logarithm-of-10"), 2.302585092994046);
+});
+
+// String, capturada en LabVIEW 2026 Q3 (string/string-subpaleta.png, las tres carpetas
+// y las hojas de ayuda contextual): los terminales con los nombres de la ayuda y las
+// cajas con las medidas del diagrama a 1:1 (string/bd-funciones-1.png).
+test("cada función de string se pone en el diagrama con sus terminales", () => {
+  const STRING = "palette.functions.programming.string";
+  const todas = [
+    ...INV.hijos(STRING),
+    ...INV.hijos(`${STRING}.number-string-conversion`),
+    ...INV.hijos(`${STRING}.additional-string-functions`),
+  ].filter((e) => !e.id.endsWith(".thumbtack") && !INV.tieneContenido(e.id) && !e.etiqueta.includes("Conversion"));
+  const hechas = todas.filter((e) => !esHueco(e) && e.bloque);
+  assert.equal(hechas.length, 15 + 10 + 2, "String, Number/String Conversion y Additional String Functions");
+  for (const e of hechas) {
+    assert.ok(CAT.tiene(e.bloque), `${e.id}: su bloque ${e.bloque} no está en el catálogo`);
+    assert.ok(G.FUNCIONES[ultimo(e.id)] && G.CAJAS[ultimo(e.id)], `${e.id}: sin glifo o sin caja`);
+    const { g, ids } = con(e.bloque);
+    const nodo = g.nodos.find((n) => n.id === ids[0]);
+    const { in: ins, out: outs } = CAT.puertos(nodo);
+    assert.deepEqual(terminales(nodo, CTX).map((t) => t.puerto), [...ins, ...outs].map((p) => p.name), e.id);
+    tipos(g, CAT); // se resuelve sin cables
+  }
+  // Cada hueco, con su glifo en gris.
+  for (const e of todas.filter((x) => esHueco(x))) assert.ok(G.FUNCIONES[ultimo(e.id)] && G.CAJAS[ultimo(e.id)], `${e.id}: sin glifo`);
+  const etiquetas = (b) => {
+    const p = CAT.puertos({ tipo: b });
+    return [...p.in, ...p.out].map((q) => q.label);
+  };
+  assert.deepEqual(etiquetas("string-length"), ["string", "length"]);
+  assert.deepEqual(etiquetas("concatenate-strings"), ["string", "string", "concatenated string"]);
+  assert.deepEqual(etiquetas("string-subset"), ["string", "offset", "length", "substring"]);
+  assert.deepEqual(etiquetas("trim-whitespace"), ["location", "string", "trimmed string"]);
+  assert.deepEqual(etiquetas("replace-substring"), ["string", 'substring ("")', "offset (0)", "length (len. of substring)", "result string", "replaced substring"]);
+  assert.deepEqual(etiquetas("search-and-replace-string"), ["multiline? (F)", "ignore case? (F)", "replace all? (F)", "input string", "search string", 'replace string ("")', "offset (0)", "result string", "number of replacements", "offset past replacement"]);
+  assert.deepEqual(etiquetas("number-to-fractional-string"), ["use system decimal point (T)", "number", "width (-)", "precision (6)", "F-format string"]);
+  assert.deepEqual(etiquetas("decimal-string-to-number"), ["string", "offset", "default (0 I32)", "offset past number", "number"]);
+  assert.deepEqual(etiquetas("fract-exp-string-to-number"), ["use system decimal point (T)", "string", "offset", "default (0 DBL)", "offset past number", "number"]);
+  // Las medidas del diagrama, a 1:1, en píxeles: String Length, 32 × 17; String Subset, 44 × 32; To Upper Case, 37 × 11.
+  const medida = (b) => {
+    const [x0, y0, x1, y1] = G.CAJAS[b];
+    return [(x1 - x0) / 1.5, (y1 - y0) / 1.5];
+  };
+  assert.deepEqual(medida("string-length"), [32, 17]);
+  assert.deepEqual(medida("string-subset"), [44, 32]);
+  assert.deepEqual(medida("to-upper-case"), [37, 11]);
+  assert.deepEqual(medida("number-to-fractional-string"), [44, 38]);
+  assert.deepEqual(G.TAMANOS["string-subset"], [44, 32], "el glifo trae su tamaño: es más ancho que la rejilla de la paleta");
+  // Una caja que el diagrama mide como el glifo.
+  const { g, ids } = con("string-subset");
+  const k = caja(g.nodos.find((n) => n.id === ids[0]), CTX);
+  assert.deepEqual([k.ancho, k.alto], [44, 32]);
+});
+
+test("las comparaciones y Select toman cadenas y no las mezclan con números", () => {
+  let { g, ids } = con("const", "equal", "str-const");
+  g = conectar(g, CAT, sal(ids[2]), ent(ids[1], "x")).g;
+  assert.equal(tipos(g, CAT).entradas.get(`${ids[1]}.y`), "string", "con una cadena en x, y es una cadena");
+  g = conectar(g, CAT, sal(ids[0]), ent(ids[1], "y")).g;
+  assert.match(tipos(g, CAT).cables.get(g.cables.at(-1).id).roto, /Tipos incompatibles/, "un número en una entrada de cadena rompe el cable");
+  // Select con cadenas da una cadena.
+  let s = con("str-const", "str-const", "select");
+  let h = conectar(s.g, CAT, sal(s.ids[0]), ent(s.ids[2], "t")).g;
+  h = conectar(h, CAT, sal(s.ids[1]), ent(s.ids[2], "f")).g;
+  assert.equal(tipos(h, CAT).salidas.get(`${s.ids[2]}.result`), "string");
+  // Las funciones de carácter aceptan una cadena o un número; sin cablear, una cadena.
+  const d = con("decimal-digit", "const");
+  assert.equal(tipos(d.g, CAT).entradas.get(`${d.ids[0]}.char`), "string");
+  const c = conectar(d.g, CAT, sal(d.ids[1]), ent(d.ids[0], "char")).g;
+  assert.equal(tipos(c, CAT).entradas.get(`${d.ids[0]}.char`), "number");
 });

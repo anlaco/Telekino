@@ -38,7 +38,16 @@ export const CONTROLES = {
   indicator: { etiqueta: "Numeric", incrementador: false },
   "bool-control": { etiqueta: "Boolean", incrementador: false, booleano: true },
   "bool-indicator": { etiqueta: "Boolean", incrementador: false, booleano: true },
+  // Un control o indicador de cadena: LabVIEW llama «String» a los dos (capturas-labview/string/).
+  "str-control": { etiqueta: "String", incrementador: false, cadena: true },
+  "str-indicator": { etiqueta: "String", incrementador: false, cadena: true },
 };
+
+/**
+ * La casilla de un control de cadena, medida a 1:1 en capturas-labview/string/panel-string-editando.png:
+ * 100 × 24 px con un bisel de 4 (el interior, 92 × 17) y la etiqueta a 2 px por encima.
+ */
+export const MEDIDAS_CADENA_PANEL = { ancho: 100, alto: 24 };
 
 /**
  * La clase de un control booleano (Push Button, Stop Button…): su tamaño, su
@@ -78,6 +87,7 @@ export function cajaObjeto(tipo, x, y, config) {
   const M = MEDIDAS_PANEL;
   const b = estiloDe(tipo, config);
   if (b) return { x, y, ancho: b.ancho, alto: b.alto, casilla: 0, separacion: SEPARACION_BOOLEANO };
+  if (CONTROLES[tipo]?.cadena) return { x, y, ancho: MEDIDAS_CADENA_PANEL.ancho, alto: MEDIDAS_CADENA_PANEL.alto, casilla: 0 };
   const casilla = inicioCasilla(tipo);
   return { x, y, ancho: casilla + M.casilla, alto: M.alto, casilla };
 }
@@ -108,8 +118,9 @@ const INCREMENTADOR = `<div class="incrementador"><svg viewBox="0 0 16 25" aria-
  * El valor de un control o indicador, como lo enseña su casilla: el que le dejó
  * el último Run, si lo hay, o el suyo por defecto.
  */
+const esCadena = (n) => !!CONTROLES[n?.tipo]?.cadena;
 const tipoDe = (n) => n.config?.type ?? "number";
-const textoValor = (n, ctx, valores) => formatear(valores?.[n.id] ?? n.config?.value ?? 0, tipoDe(n), ctx.separador);
+const textoValor = (n, ctx, valores) => (esCadena(n) ? String(valores?.[n.id] ?? n.config?.value ?? "") : formatear(valores?.[n.id] ?? n.config?.value ?? 0, tipoDe(n), ctx.separador));
 
 /** El valor de un booleano: el que le dejó el último Run, si es un indicador, o el suyo por defecto. */
 const encendido = (n, valores) => !!(valores?.[n.id] ?? n.config?.value);
@@ -125,7 +136,8 @@ function objeto(n, ctx, elegido, edicion, valores) {
   const e = edicion?.valor && edicion.nodo === n.id ? edicion : null;
   // Mientras se escribe en ella, la casilla enseña lo escrito, con el cursor al final o todo seleccionado.
   const valor = e ? (e.todo ? `<span class="texto-elegido">${esc(e.texto)}</span>` : `<span>${esc(e.texto)}</span><span class="caret"></span>`) : `<span>${esc(textoValor(n, ctx, valores))}</span>`;
-  const casilla = `<div class="casilla${c?.incrementador ? "" : " indicador"}" data-casilla="${esc(n.id)}" style="left:${px(k.casilla)};width:${px(MEDIDAS_PANEL.casilla)}"><span class="valor">${valor}</span></div>`;
+  const ancho = c?.cadena ? k.ancho : MEDIDAS_PANEL.casilla;
+  const casilla = `<div class="casilla${c?.incrementador || n.tipo === "str-control" ? "" : " indicador"}${c?.cadena ? " cadena" : ""}" data-casilla="${esc(n.id)}" style="left:${px(k.casilla)};width:${px(ancho)}"><span class="valor">${valor}</span></div>`;
   return `<div class="objeto-panel${elegido ? " seleccionado" : ""}${e ? " editando-valor" : ""}" data-nodo="${esc(n.id)}" style="left:${px(k.x)};top:${px(k.y)};width:${px(k.ancho)};height:${px(k.alto)}">${c?.incrementador ? INCREMENTADOR : ""}${casilla}</div>`;
 }
 
@@ -159,7 +171,7 @@ export function contenido(p, ctx) {
 function esquina(bloque, pt, config) {
   const k = cajaObjeto(bloque, 0, 0, config);
   // Un booleano cuelga por el centro de su dibujo.
-  const mitad = estiloDe(bloque, config) ? k.ancho / 2 : k.casilla + MEDIDAS_PANEL.casilla / 2;
+  const mitad = estiloDe(bloque, config) || CONTROLES[bloque]?.cadena ? k.ancho / 2 : k.casilla + MEDIDAS_PANEL.casilla / 2;
   return { x: Math.round(pt.x - mitad), y: Math.round(pt.y - k.alto / 2) };
 }
 
@@ -198,7 +210,7 @@ export function pulsar(p, ctx, sobre, pt, shift = false) {
   if (sobre.tipo === "paso") return { ...p, g: pasoValor(p.g, sobre.id, sobre.paso) };
   // Un clic en la casilla de un control escribe en ella, con el cursor al final.
   const n = p.g.nodos.find((m) => m.id === sobre.id);
-  if (sobre.tipo === "casilla" && CONTROLES[n?.tipo]?.incrementador) return editarValor(p, ctx, sobre.id, false);
+  if (sobre.tipo === "casilla" && (CONTROLES[n?.tipo]?.incrementador || n?.tipo === "str-control")) return editarValor(p, ctx, sobre.id, false);
   if (sobre.tipo === "objeto" || sobre.tipo === "casilla") return { ...p, seleccion: elegir(sobre.id), accion: { tipo: "mover", x: pt.x, y: pt.y, nodo: sobre.id, movido: false } };
   if (sobre.tipo === "etiqueta") return { ...p, seleccion: elegir(idEtiqueta(sobre.id)), accion: { tipo: "etiqueta", nodo: sobre.id, x: pt.x, y: pt.y } };
   return { ...p, seleccion: shift ? p.seleccion : [], accion: { tipo: "rectangulo", x0: pt.x, y0: pt.y, x1: pt.x, y1: pt.y, base: shift ? p.seleccion : [] } };
@@ -296,8 +308,9 @@ export function editar(p, id) {
 
 export const teclear = (p, tecla) => {
   if (!p.edicion) return p;
-  // En la casilla de un control Intro no baja de línea: confirma.
-  if (p.edicion.valor && tecla === "Enter") return confirmar(p);
+  // En la casilla de un control numérico Intro no baja de línea: confirma. En la de
+  // uno de cadena sí baja, y se confirma con Enter Text o con un clic fuera.
+  if (p.edicion.valor && !p.edicion.cadena && tecla === "Enter") return confirmar(p);
   return { ...p, edicion: Et.teclear(p.edicion, tecla) };
 };
 
@@ -307,7 +320,7 @@ export const teclear = (p, tecla) => {
  */
 export function editarValor(p, ctx, id, todo) {
   const n = p.g.nodos.find((m) => m.id === id);
-  return n ? { ...p, edicion: { nodo: id, valor: true, texto: textoValor(n, ctx, p.valores), todo }, seleccion: [], accion: null } : p;
+  return n ? { ...p, edicion: { nodo: id, valor: true, texto: textoValor(n, ctx, p.valores), todo, ...(esCadena(n) ? { cadena: true } : {}) }, seleccion: [], accion: null } : p;
 }
 
 /** Una flecha del incrementador: el valor sube o baja 1. */
@@ -325,6 +338,11 @@ export function confirmar(p) {
   const e = p.edicion;
   if (!e) return p;
   if (!e.valor) return { ...p, g: Gr.fijarEtiqueta(p.g, e.nodo, e.texto), edicion: null };
+  // Una cadena se guarda tal cual, con sus saltos de línea.
+  if (e.cadena) {
+    const { [e.nodo]: _, ...valores } = p.valores ?? {};
+    return { ...p, g: Gr.fijarValor(p.g, e.nodo, e.texto), valores, edicion: null };
+  }
   const leido = leerNumero(e.texto, "number");
   if (!leido) return { ...p, edicion: null };
   // El tipo de un control no cambia al escribirle: el valor se lleva a su representación.

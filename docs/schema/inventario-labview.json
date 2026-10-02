@@ -35,6 +35,14 @@
     "and Motion, Control & Simulation, FPGA Interface y TestStand, y tres iconos de",
     "Programming que no son de LabVIEW (uno, el del Unit Test Framework).",
     "",
+    "FUNCTIONS ▸ PROGRAMMING ▸ STRING y CONTROLS ▸ MODERN ▸ STRING & PATH (2026-10-01): capturas",
+    "string/string-subpaleta.png (28 elementos en 5 columnas), string-numstr-abierta.png (12 en 7),",
+    "string-additional-abierta.png (13 en 4), string-path-array-string-abierta.png (6 en 4),",
+    "string-flatten-abierta.png (9 en 2) y controls-string-path.png (5 en 3), con los nombres de la",
+    "ayuda contextual de cada función (ayuda-*.png) y las pruebas que dan los resultados medidos",
+    "(prueba-*.png). 27 funciones y constantes hechas, y String Control y String Indicator; el",
+    "resto, en gris con su motivo (expresiones regulares, el diálogo de formato, arrays, rutas…).",
+    "",
     "SUBPALETA NUMERIC: captura paletas/functions-numeric.png (abierta desde la",
     "paleta); nombres según la página «Numeric» de la ayuda de NI, sin el sufijo",
     "Function o VI que lleva allí el título de cada tema. Sus 32 funciones están",
@@ -169,7 +177,10 @@
       "desc": "Declarar en el catálogo los bloques de la categoría, con sus terminales y su icono, para ponerlos en el diagrama. Compilarlos es otra pieza: ejecutar-vi",
       "ref": "schema/blocks.json; design/00-plan-provisional.md §7, fases R2 a R5"
     },
-    "tipo-cadena": {"desc": "El tipo cadena en WebAssembly, con sus operaciones", "ref": "design/00-plan-provisional.md §2 y design/plan-labview.md, M3"},
+    "expresiones-regulares": {"desc": "Las expresiones regulares de LabVIEW: Match Pattern, Match Regular Expression y el modo Regular Expression de Search and Replace String", "ref": "design/plan-labview.md, M3"},
+    "formato-con-dialogo": {"desc": "El diálogo Edit Format String y las funciones que dan o leen texto según una cadena de formato, con entradas que crecen y de tipos distintos (Format Into String, Scan From String, Format Value, Scan Value)", "ref": "design/plan-labview.md, M3"},
+    "clase-de-caracteres": {"desc": "Qué bytes cuentan como imprimibles y cómo numera LabVIEW las clases léxicas: Printable? y Lexical Class, sin medir todavía en LabVIEW", "ref": "design/plan-labview.md, M3"},
+    "aplanar-datos": {"desc": "Aplanar datos a cadenas binarias, XML o JSON y reconstruirlos, con variants", "ref": "design/plan-labview.md, M3 y M6"},
     "tipos-numericos": {
       "desc": "Añadir los tipos que Telekino aún no tiene: la precisión extendida de 80 bits (EXT), los complejos (CSG, CDB, CXT) y el punto fijo (FXP), con su conversión",
       "ref": "design/05-decisiones.md, DT-038 §5: los dejó fuera; reabierto el 2026-10-01 como pendiente, sin decisión de cómo"
@@ -1952,7 +1963,7 @@
       "etiqueta": "Flatten To String",
       "estado": "todo",
       "labview": "Convierte cualquier dato en una cadena binaria, con el orden de bytes elegido.",
-      "necesita": "tipo-cadena",
+      "necesita": "aplanar-datos",
       "captura": "paletas/functions-numeric-data-manipulation.png"
     },
     {
@@ -1960,7 +1971,7 @@
       "etiqueta": "Unflatten From String",
       "estado": "todo",
       "labview": "Reconstruye un dato a partir de su cadena binaria y un tipo.",
-      "necesita": "tipo-cadena",
+      "necesita": "aplanar-datos",
       "captura": "paletas/functions-numeric-data-manipulation.png"
     },
     {
@@ -2541,10 +2552,607 @@
     {
       "id": "palette.functions.programming.string",
       "etiqueta": "String",
+      "estado": "built",
+      "prueba": "editor/test/estado.test.mjs::la carpeta string abre su subpaleta",
+      "captura": "string/string-subpaleta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.thumbtack",
+      "etiqueta": "Thumbtack",
       "estado": "todo",
-      "labview": "Concatenar, extraer, dar formato y convertir cadenas.",
+      "labview": "Fija la subpaleta: deja de ser temporal y pasa a ser una ventana que recuerda su posición y su tamaño.",
+      "necesita": "paletas-fijas",
+      "captura": "string/string-subpaleta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.string-length",
+      "etiqueta": "String Length",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de string se pone en el diagrama con sus terminales",
+      "captura": "string/string-subpaleta.png",
+      "bloque": "string-length"
+    },
+    {
+      "id": "palette.functions.programming.string.concatenate-strings",
+      "etiqueta": "Concatenate Strings",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de string se pone en el diagrama con sus terminales",
+      "captura": "string/string-subpaleta.png",
+      "bloque": "concatenate-strings"
+    },
+    {
+      "id": "palette.functions.programming.string.string-subset",
+      "etiqueta": "String Subset",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de string se pone en el diagrama con sus terminales",
+      "captura": "string/string-subpaleta.png",
+      "bloque": "string-subset"
+    },
+    {
+      "id": "palette.functions.programming.string.trim-whitespace",
+      "etiqueta": "Trim Whitespace.vi",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de string se pone en el diagrama con sus terminales",
+      "captura": "string/string-subpaleta.png",
+      "bloque": "trim-whitespace"
+    },
+    {
+      "id": "palette.functions.programming.string.normalize-end-of-line",
+      "etiqueta": "Normalize End Of Line.vi",
+      "estado": "todo",
+      "labview": "Cambia los finales de línea de una cadena al formato que se elija (CR LF, LF o CR).",
       "necesita": "bloques",
-      "captura": "paletas/functions-programming.png"
+      "captura": "string/string-subpaleta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.replace-substring",
+      "etiqueta": "Replace Substring",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de string se pone en el diagrama con sus terminales",
+      "captura": "string/string-subpaleta.png",
+      "bloque": "replace-substring"
+    },
+    {
+      "id": "palette.functions.programming.string.search-and-replace-string",
+      "etiqueta": "Search and Replace String",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de string se pone en el diagrama con sus terminales",
+      "captura": "string/string-subpaleta.png",
+      "bloque": "search-and-replace-string"
+    },
+    {
+      "id": "palette.functions.programming.string.match-pattern",
+      "etiqueta": "Match Pattern",
+      "estado": "todo",
+      "labview": "Busca una expresión regular sencilla en una cadena y la parte en antes, coincidencia y después.",
+      "necesita": "expresiones-regulares",
+      "captura": "string/string-subpaleta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.match-regular-expression",
+      "etiqueta": "Match Regular Expression",
+      "estado": "todo",
+      "labview": "Busca una expresión regular completa en una cadena, con submatches.",
+      "necesita": "expresiones-regulares",
+      "captura": "string/string-subpaleta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.path-array-string-conversion",
+      "etiqueta": "Path/Array/String Conversion",
+      "estado": "todo",
+      "labview": "Convierte rutas, arrays y cadenas entre sí. Capturada: 6 funciones en 4 columnas, todas en gris.",
+      "necesita": "tipo-ruta",
+      "captura": "string/string-path-array-string-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.scan-from-string",
+      "etiqueta": "Scan From String",
+      "estado": "todo",
+      "labview": "Convierte una cadena en números y otros datos según una cadena de formato; admite entradas que crecen.",
+      "necesita": "formato-con-dialogo",
+      "captura": "string/string-subpaleta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.format-into-string",
+      "etiqueta": "Format Into String",
+      "estado": "todo",
+      "labview": "Da formato a números, cadenas, booleanos y rutas como texto según una cadena de formato; admite entradas que crecen.",
+      "necesita": "formato-con-dialogo",
+      "captura": "string/string-subpaleta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.format-date-time-string",
+      "etiqueta": "Format Date/Time String",
+      "estado": "todo",
+      "labview": "Un time stamp como cadena, con un formato.",
+      "necesita": "tipo-timestamp",
+      "captura": "string/string-subpaleta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.build-text",
+      "etiqueta": "Build Text",
+      "estado": "todo",
+      "labview": "El Express VI que arma una cadena con texto y valores parametrizados.",
+      "necesita": "express-vis",
+      "captura": "string/string-subpaleta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.number-string-conversion",
+      "etiqueta": "Number/String Conversion",
+      "estado": "built",
+      "prueba": "editor/test/estado.test.mjs::la carpeta number-string conversion abre su subpaleta",
+      "captura": "string/string-numstr-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.spreadsheet-string-to-array",
+      "etiqueta": "Spreadsheet String To Array",
+      "estado": "todo",
+      "labview": "Convierte una cadena de hoja de cálculo (filas y columnas separadas) en un array.",
+      "necesita": "tipo-array",
+      "captura": "string/string-subpaleta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.array-to-spreadsheet-string",
+      "etiqueta": "Array To Spreadsheet String",
+      "estado": "todo",
+      "labview": "Convierte un array en una cadena de hoja de cálculo, con tabuladores y saltos de línea.",
+      "necesita": "tipo-array",
+      "captura": "string/string-subpaleta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.to-upper-case",
+      "etiqueta": "To Upper Case",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de string se pone en el diagrama con sus terminales",
+      "captura": "string/string-subpaleta.png",
+      "bloque": "to-upper-case"
+    },
+    {
+      "id": "palette.functions.programming.string.to-lower-case",
+      "etiqueta": "To Lower Case",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de string se pone en el diagrama con sus terminales",
+      "captura": "string/string-subpaleta.png",
+      "bloque": "to-lower-case"
+    },
+    {
+      "id": "palette.functions.programming.string.flatten-unflatten-string",
+      "etiqueta": "Flatten/Unflatten String",
+      "estado": "todo",
+      "labview": "Aplana datos de LabVIEW a cadenas y los reconstruye. Capturada: 9 funciones en 2 columnas, todas en gris.",
+      "necesita": "aplanar-datos",
+      "captura": "string/string-flatten-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.string-constant",
+      "etiqueta": "String Constant",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de string se pone en el diagrama con sus terminales",
+      "captura": "string/string-subpaleta.png",
+      "bloque": "str-const"
+    },
+    {
+      "id": "palette.functions.programming.string.empty-string-constant",
+      "etiqueta": "Empty String Constant",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de string se pone en el diagrama con sus terminales",
+      "captura": "string/string-subpaleta.png",
+      "bloque": "empty-string-constant"
+    },
+    {
+      "id": "palette.functions.programming.string.space-constant",
+      "etiqueta": "Space Constant",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de string se pone en el diagrama con sus terminales",
+      "captura": "string/string-subpaleta.png",
+      "bloque": "space-constant"
+    },
+    {
+      "id": "palette.functions.programming.string.tab-constant",
+      "etiqueta": "Tab Constant",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de string se pone en el diagrama con sus terminales",
+      "captura": "string/string-subpaleta.png",
+      "bloque": "tab-constant"
+    },
+    {
+      "id": "palette.functions.programming.string.additional-string-functions",
+      "etiqueta": "Additional String Functions",
+      "estado": "built",
+      "prueba": "editor/test/estado.test.mjs::la carpeta additional string functions abre su subpaleta",
+      "captura": "string/string-additional-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.carriage-return-constant",
+      "etiqueta": "Carriage Return Constant",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de string se pone en el diagrama con sus terminales",
+      "captura": "string/string-subpaleta.png",
+      "bloque": "carriage-return-constant"
+    },
+    {
+      "id": "palette.functions.programming.string.line-feed-constant",
+      "etiqueta": "Line Feed Constant",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de string se pone en el diagrama con sus terminales",
+      "captura": "string/string-subpaleta.png",
+      "bloque": "line-feed-constant"
+    },
+    {
+      "id": "palette.functions.programming.string.end-of-line-constant",
+      "etiqueta": "End Of Line Constant",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de string se pone en el diagrama con sus terminales",
+      "captura": "string/string-subpaleta.png",
+      "bloque": "end-of-line-constant"
+    },
+    {
+      "id": "palette.functions.programming.string.number-string-conversion.thumbtack",
+      "etiqueta": "Thumbtack",
+      "estado": "todo",
+      "labview": "Fija la subpaleta: deja de ser temporal y pasa a ser una ventana que recuerda su posición y su tamaño.",
+      "necesita": "paletas-fijas",
+      "captura": "string/string-numstr-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.number-string-conversion.number-to-decimal-string",
+      "etiqueta": "Number To Decimal String",
+      "estado": "built",
+      "prueba": "editor/test/estado.test.mjs::la carpeta number-string conversion abre su subpaleta",
+      "captura": "string/string-numstr-abierta.png",
+      "bloque": "number-to-decimal-string"
+    },
+    {
+      "id": "palette.functions.programming.string.number-string-conversion.number-to-hexadecimal-string",
+      "etiqueta": "Number To Hexadecimal String",
+      "estado": "built",
+      "prueba": "editor/test/estado.test.mjs::la carpeta number-string conversion abre su subpaleta",
+      "captura": "string/string-numstr-abierta.png",
+      "bloque": "number-to-hexadecimal-string"
+    },
+    {
+      "id": "palette.functions.programming.string.number-string-conversion.number-to-octal-string",
+      "etiqueta": "Number To Octal String",
+      "estado": "built",
+      "prueba": "editor/test/estado.test.mjs::la carpeta number-string conversion abre su subpaleta",
+      "captura": "string/string-numstr-abierta.png",
+      "bloque": "number-to-octal-string"
+    },
+    {
+      "id": "palette.functions.programming.string.number-string-conversion.number-to-fractional-string",
+      "etiqueta": "Number To Fractional String",
+      "estado": "built",
+      "prueba": "editor/test/estado.test.mjs::la carpeta number-string conversion abre su subpaleta",
+      "captura": "string/string-numstr-abierta.png",
+      "bloque": "number-to-fractional-string"
+    },
+    {
+      "id": "palette.functions.programming.string.number-string-conversion.number-to-exponential-string",
+      "etiqueta": "Number To Exponential String",
+      "estado": "built",
+      "prueba": "editor/test/estado.test.mjs::la carpeta number-string conversion abre su subpaleta",
+      "captura": "string/string-numstr-abierta.png",
+      "bloque": "number-to-exponential-string"
+    },
+    {
+      "id": "palette.functions.programming.string.number-string-conversion.number-to-engineering-string",
+      "etiqueta": "Number To Engineering String",
+      "estado": "built",
+      "prueba": "editor/test/estado.test.mjs::la carpeta number-string conversion abre su subpaleta",
+      "captura": "string/string-numstr-abierta.png",
+      "bloque": "number-to-engineering-string"
+    },
+    {
+      "id": "palette.functions.programming.string.number-string-conversion.format-value",
+      "etiqueta": "Format Value",
+      "estado": "todo",
+      "labview": "Convierte un número en cadena según una cadena de formato y la añade a otra.",
+      "necesita": "formato-con-dialogo",
+      "captura": "string/string-numstr-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.number-string-conversion.decimal-string-to-number",
+      "etiqueta": "Decimal String To Number",
+      "estado": "built",
+      "prueba": "editor/test/estado.test.mjs::la carpeta number-string conversion abre su subpaleta",
+      "captura": "string/string-numstr-abierta.png",
+      "bloque": "decimal-string-to-number"
+    },
+    {
+      "id": "palette.functions.programming.string.number-string-conversion.hexadecimal-string-to-number",
+      "etiqueta": "Hexadecimal String To Number",
+      "estado": "built",
+      "prueba": "editor/test/estado.test.mjs::la carpeta number-string conversion abre su subpaleta",
+      "captura": "string/string-numstr-abierta.png",
+      "bloque": "hexadecimal-string-to-number"
+    },
+    {
+      "id": "palette.functions.programming.string.number-string-conversion.octal-string-to-number",
+      "etiqueta": "Octal String To Number",
+      "estado": "built",
+      "prueba": "editor/test/estado.test.mjs::la carpeta number-string conversion abre su subpaleta",
+      "captura": "string/string-numstr-abierta.png",
+      "bloque": "octal-string-to-number"
+    },
+    {
+      "id": "palette.functions.programming.string.number-string-conversion.fract-exp-string-to-number",
+      "etiqueta": "Fract/Exp String To Number",
+      "estado": "built",
+      "prueba": "editor/test/estado.test.mjs::la carpeta number-string conversion abre su subpaleta",
+      "captura": "string/string-numstr-abierta.png",
+      "bloque": "fract-exp-string-to-number"
+    },
+    {
+      "id": "palette.functions.programming.string.number-string-conversion.scan-value",
+      "etiqueta": "Scan Value",
+      "estado": "todo",
+      "labview": "Convierte el principio de una cadena en un dato del tipo de default, según una cadena de formato.",
+      "necesita": "formato-con-dialogo",
+      "captura": "string/string-numstr-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.additional-string-functions.thumbtack",
+      "etiqueta": "Thumbtack",
+      "estado": "todo",
+      "labview": "Fija la subpaleta: deja de ser temporal y pasa a ser una ventana que recuerda su posición y su tamaño.",
+      "necesita": "paletas-fijas",
+      "captura": "string/string-additional-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.additional-string-functions.search-split-string",
+      "etiqueta": "Search/Split String",
+      "estado": "todo",
+      "labview": "Parte una cadena en dos por la primera aparición de un texto o un carácter.",
+      "necesita": "bloques",
+      "captura": "string/string-additional-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.additional-string-functions.pick-line",
+      "etiqueta": "Pick Line",
+      "estado": "todo",
+      "labview": "Elige una línea de una cadena de varias líneas y la añade a otra.",
+      "necesita": "bloques",
+      "captura": "string/string-additional-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.additional-string-functions.match-first-string",
+      "etiqueta": "Match First String",
+      "estado": "todo",
+      "labview": "Compara el principio de una cadena con un array de prefijos y quita el primero que coincide.",
+      "necesita": "tipo-array",
+      "captura": "string/string-additional-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.additional-string-functions.match-true-false-string",
+      "etiqueta": "Match True/False String",
+      "estado": "todo",
+      "labview": "Mira si el principio de una cadena coincide con una de dos cadenas y da un booleano.",
+      "necesita": "bloques",
+      "captura": "string/string-additional-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.additional-string-functions.scan-string-for-tokens",
+      "etiqueta": "Scan String For Tokens",
+      "estado": "todo",
+      "labview": "Recorre una cadena y da sus elementos, separados por los delimitadores que se elijan.",
+      "necesita": "bloques",
+      "captura": "string/string-additional-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.additional-string-functions.search-and-replace-pattern",
+      "etiqueta": "Search and Replace Pattern.vi",
+      "estado": "todo",
+      "labview": "Busca y cambia con una expresión regular.",
+      "necesita": "expresiones-regulares",
+      "captura": "string/string-additional-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.additional-string-functions.index-string-array",
+      "etiqueta": "Index String Array",
+      "estado": "todo",
+      "labview": "Elige una cadena de un array de cadenas y la añade a otra.",
+      "necesita": "tipo-array",
+      "captura": "string/string-additional-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.additional-string-functions.append-true-false-string",
+      "etiqueta": "Append True/False String",
+      "estado": "todo",
+      "labview": "Añade a una cadena una de dos cadenas según un booleano.",
+      "necesita": "bloques",
+      "captura": "string/string-additional-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.additional-string-functions.rotate-string",
+      "etiqueta": "Rotate String",
+      "estado": "built",
+      "prueba": "editor/test/estado.test.mjs::la carpeta additional string functions abre su subpaleta",
+      "captura": "string/string-additional-abierta.png",
+      "bloque": "rotate-string"
+    },
+    {
+      "id": "palette.functions.programming.string.additional-string-functions.reverse-string",
+      "etiqueta": "Reverse String",
+      "estado": "built",
+      "prueba": "editor/test/estado.test.mjs::la carpeta additional string functions abre su subpaleta",
+      "captura": "string/string-additional-abierta.png",
+      "bloque": "reverse-string"
+    },
+    {
+      "id": "palette.functions.programming.string.additional-string-functions.delimited-string-to-1d-string-array",
+      "etiqueta": "Delimited String to 1D String Array.vi",
+      "estado": "todo",
+      "labview": "Parte una cadena en un array de cadenas por un delimitador.",
+      "necesita": "tipo-array",
+      "captura": "string/string-additional-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.additional-string-functions.1d-string-array-to-delimited-string",
+      "etiqueta": "1D String Array to Delimited String.vi",
+      "estado": "todo",
+      "labview": "Une un array de cadenas con un delimitador.",
+      "necesita": "tipo-array",
+      "captura": "string/string-additional-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.additional-string-functions.create-ni-guid",
+      "etiqueta": "Create NI GUID.vi",
+      "estado": "todo",
+      "labview": "Genera un identificador único global como cadena.",
+      "necesita": "bloques",
+      "captura": "string/string-additional-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.path-array-string-conversion.thumbtack",
+      "etiqueta": "Thumbtack",
+      "estado": "todo",
+      "labview": "Fija la subpaleta: deja de ser temporal y pasa a ser una ventana que recuerda su posición y su tamaño.",
+      "necesita": "paletas-fijas",
+      "captura": "string/string-path-array-string-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.path-array-string-conversion.path-to-array-of-strings",
+      "etiqueta": "Path to Array of Strings",
+      "estado": "todo",
+      "labview": "Parte una ruta en un array con sus componentes.",
+      "necesita": "tipo-ruta",
+      "captura": "string/string-path-array-string-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.path-array-string-conversion.array-of-strings-to-path",
+      "etiqueta": "Array of Strings to Path",
+      "estado": "todo",
+      "labview": "Une un array de cadenas en una ruta.",
+      "necesita": "tipo-ruta",
+      "captura": "string/string-path-array-string-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.path-array-string-conversion.path-to-string",
+      "etiqueta": "Path To String",
+      "estado": "todo",
+      "labview": "Convierte una ruta en su cadena.",
+      "necesita": "tipo-ruta",
+      "captura": "string/string-path-array-string-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.path-array-string-conversion.string-to-path",
+      "etiqueta": "String To Path",
+      "estado": "todo",
+      "labview": "Convierte una cadena en una ruta.",
+      "necesita": "tipo-ruta",
+      "captura": "string/string-path-array-string-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.path-array-string-conversion.string-to-byte-array",
+      "etiqueta": "String To Byte Array",
+      "estado": "todo",
+      "labview": "Convierte una cadena en un array de bytes sin signo.",
+      "necesita": "tipo-array",
+      "captura": "string/string-path-array-string-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.path-array-string-conversion.byte-array-to-string",
+      "etiqueta": "Byte Array To String",
+      "estado": "todo",
+      "labview": "Convierte un array de bytes en una cadena.",
+      "necesita": "tipo-array",
+      "captura": "string/string-path-array-string-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.path-array-string-conversion.system-string-to-utf-8-string",
+      "etiqueta": "System String to UTF-8 String",
+      "estado": "todo",
+      "labview": "Pasa una cadena de la codificación del sistema a UTF-8.",
+      "necesita": "bloques",
+      "captura": "string/string-path-array-string-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.path-array-string-conversion.utf-8-string-to-system-string",
+      "etiqueta": "UTF-8 String to System String",
+      "estado": "todo",
+      "labview": "Pasa una cadena de UTF-8 a la codificación del sistema.",
+      "necesita": "bloques",
+      "captura": "string/string-path-array-string-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.flatten-unflatten-string.thumbtack",
+      "etiqueta": "Thumbtack",
+      "estado": "todo",
+      "labview": "Fija la subpaleta: deja de ser temporal y pasa a ser una ventana que recuerda su posición y su tamaño.",
+      "necesita": "paletas-fijas",
+      "captura": "string/string-flatten-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.flatten-unflatten-string.flatten-to-string",
+      "etiqueta": "Flatten To String",
+      "estado": "todo",
+      "labview": "Convierte cualquier dato en una cadena binaria, con el orden de bytes elegido.",
+      "necesita": "aplanar-datos",
+      "captura": "string/string-flatten-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.flatten-unflatten-string.unflatten-from-string",
+      "etiqueta": "Unflatten From String",
+      "estado": "todo",
+      "labview": "Reconstruye un dato a partir de su cadena binaria y un tipo.",
+      "necesita": "aplanar-datos",
+      "captura": "string/string-flatten-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.flatten-unflatten-string.variant-to-flattened-string",
+      "etiqueta": "Variant To Flattened String",
+      "estado": "todo",
+      "labview": "Un variant como su cadena aplanada y su tipo.",
+      "necesita": "aplanar-datos",
+      "captura": "string/string-flatten-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.flatten-unflatten-string.flattened-string-to-variant",
+      "etiqueta": "Flattened String To Variant",
+      "estado": "todo",
+      "labview": "Una cadena aplanada y su tipo como variant.",
+      "necesita": "aplanar-datos",
+      "captura": "string/string-flatten-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.flatten-unflatten-string.flatten-to-xml",
+      "etiqueta": "Flatten To XML",
+      "estado": "todo",
+      "labview": "Un dato como cadena XML.",
+      "necesita": "aplanar-datos",
+      "captura": "string/string-flatten-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.flatten-unflatten-string.unflatten-from-xml",
+      "etiqueta": "Unflatten From XML",
+      "estado": "todo",
+      "labview": "Un dato a partir de una cadena XML.",
+      "necesita": "aplanar-datos",
+      "captura": "string/string-flatten-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.flatten-unflatten-string.flatten-to-json",
+      "etiqueta": "Flatten To JSON",
+      "estado": "todo",
+      "labview": "Un dato como cadena JSON.",
+      "necesita": "aplanar-datos",
+      "captura": "string/string-flatten-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.flatten-unflatten-string.unflatten-from-json",
+      "etiqueta": "Unflatten From JSON",
+      "estado": "todo",
+      "labview": "Un dato a partir de una cadena JSON.",
+      "necesita": "aplanar-datos",
+      "captura": "string/string-flatten-abierta.png"
+    },
+    {
+      "id": "palette.functions.programming.string.flatten-unflatten-string.install-jsontext-add-on",
+      "etiqueta": "Install JSONtext Add-on",
+      "estado": "todo",
+      "labview": "Abre el gestor de paquetes (VIPM) para instalar el toolkit JSONtext, que no es de LabVIEW.",
+      "necesita": "aplanar-datos",
+      "captura": "string/string-flatten-abierta.png"
     },
     {
       "id": "palette.functions.programming.comparison",
@@ -2700,57 +3308,57 @@
     {
       "id": "palette.functions.programming.comparison.empty-string-path",
       "etiqueta": "Empty String/Path?",
-      "estado": "todo",
-      "labview": "TRUE si la cadena o la ruta está vacía.",
-      "necesita": "tipo-cadena",
-      "captura": "paletas/functions-comparison.png"
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de comparison se pone en el diagrama con sus terminales",
+      "captura": "paletas/functions-comparison.png",
+      "bloque": "empty-string-path"
     },
     {
       "id": "palette.functions.programming.comparison.decimal-digit",
       "etiqueta": "Decimal Digit?",
-      "estado": "todo",
-      "labview": "TRUE si el carácter es una cifra decimal, del 0 al 9. Admite una cadena (su primer carácter) o un número (su código ASCII).",
-      "necesita": "tipo-cadena",
-      "captura": "paletas/functions-comparison.png"
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de comparison se pone en el diagrama con sus terminales",
+      "captura": "paletas/functions-comparison.png",
+      "bloque": "decimal-digit"
     },
     {
       "id": "palette.functions.programming.comparison.hex-digit",
       "etiqueta": "Hex Digit?",
-      "estado": "todo",
-      "labview": "TRUE si el carácter es una cifra hexadecimal: 0 a 9, A a F o a a f.",
-      "necesita": "tipo-cadena",
-      "captura": "paletas/functions-comparison.png"
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de comparison se pone en el diagrama con sus terminales",
+      "captura": "paletas/functions-comparison.png",
+      "bloque": "hex-digit"
     },
     {
       "id": "palette.functions.programming.comparison.octal-digit",
       "etiqueta": "Octal Digit?",
-      "estado": "todo",
-      "labview": "TRUE si el carácter es una cifra octal, del 0 al 7.",
-      "necesita": "tipo-cadena",
-      "captura": "paletas/functions-comparison.png"
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de comparison se pone en el diagrama con sus terminales",
+      "captura": "paletas/functions-comparison.png",
+      "bloque": "octal-digit"
     },
     {
       "id": "palette.functions.programming.comparison.printable",
       "etiqueta": "Printable?",
       "estado": "todo",
       "labview": "TRUE si el carácter es un ASCII o UTF-8 imprimible.",
-      "necesita": "tipo-cadena",
+      "necesita": "clase-de-caracteres",
       "captura": "paletas/functions-comparison.png"
     },
     {
       "id": "palette.functions.programming.comparison.white-space",
       "etiqueta": "White Space?",
-      "estado": "todo",
-      "labview": "TRUE si el carácter es un blanco: espacio, tabulador, salto de línea, retorno de carro, salto de página o tabulador vertical.",
-      "necesita": "tipo-cadena",
-      "captura": "paletas/functions-comparison.png"
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de comparison se pone en el diagrama con sus terminales",
+      "captura": "paletas/functions-comparison.png",
+      "bloque": "white-space"
     },
     {
       "id": "palette.functions.programming.comparison.lexical-class",
       "etiqueta": "Lexical Class",
       "estado": "todo",
       "labview": "Da el número de clase léxica del carácter.",
-      "necesita": "tipo-cadena",
+      "necesita": "clase-de-caracteres",
       "captura": "paletas/functions-comparison.png"
     },
     {
@@ -2877,7 +3485,7 @@
       "etiqueta": "Get Date/Time String",
       "estado": "todo",
       "labview": "La fecha y la hora de un time stamp como cadenas.",
-      "necesita": "tipo-cadena",
+      "necesita": "tipo-timestamp",
       "captura": "run/timing-paleta.png"
     },
     {
@@ -2941,7 +3549,7 @@
       "etiqueta": "Format Date/Time String",
       "estado": "todo",
       "labview": "Un time stamp como cadena, con un formato.",
-      "necesita": "tipo-cadena",
+      "necesita": "tipo-timestamp",
       "captura": "run/timing-paleta.png"
     },
     {
@@ -3482,10 +4090,57 @@
     {
       "id": "palette.controls.modern.string-and-path",
       "etiqueta": "String & Path",
+      "estado": "built",
+      "prueba": "editor/test/estado.test.mjs::la carpeta string and path de controls abre su subpaleta",
+      "captura": "string/controls-string-path.png"
+    },
+    {
+      "id": "palette.controls.modern.string-and-path.thumbtack",
+      "etiqueta": "Thumbtack",
       "estado": "todo",
-      "labview": "Controles e indicadores de texto y de rutas de fichero.",
+      "labview": "Fija la subpaleta: deja de ser temporal y pasa a ser una ventana que recuerda su posición y su tamaño.",
+      "necesita": "paletas-fijas",
+      "captura": "string/controls-string-path.png"
+    },
+    {
+      "id": "palette.controls.modern.string-and-path.string-control",
+      "etiqueta": "String Control",
+      "estado": "built",
+      "prueba": "editor/test/panel.test.mjs::un control y un indicador de cadena se ponen en el panel con su terminal en el diagrama",
+      "captura": "string/controls-string-path.png",
+      "bloque": "str-control"
+    },
+    {
+      "id": "palette.controls.modern.string-and-path.string-indicator",
+      "etiqueta": "String Indicator",
+      "estado": "built",
+      "prueba": "editor/test/panel.test.mjs::un control y un indicador de cadena se ponen en el panel con su terminal en el diagrama",
+      "captura": "string/controls-string-path.png",
+      "bloque": "str-indicator"
+    },
+    {
+      "id": "palette.controls.modern.string-and-path.combo-box",
+      "etiqueta": "Combo Box",
+      "estado": "todo",
+      "labview": "Un desplegable de textos que se puede escribir.",
       "necesita": "panel-frontal",
-      "captura": "paletas/controls.png"
+      "captura": "string/controls-string-path.png"
+    },
+    {
+      "id": "palette.controls.modern.string-and-path.file-path-control",
+      "etiqueta": "File Path Control",
+      "estado": "todo",
+      "labview": "Un control con una ruta de fichero y un botón para elegirla.",
+      "necesita": "tipo-ruta",
+      "captura": "string/controls-string-path.png"
+    },
+    {
+      "id": "palette.controls.modern.string-and-path.file-path-indicator",
+      "etiqueta": "File Path Indicator",
+      "estado": "todo",
+      "labview": "Un indicador de una ruta de fichero.",
+      "necesita": "tipo-ruta",
+      "captura": "string/controls-string-path.png"
     },
     {
       "id": "palette.controls.modern.data-containers",

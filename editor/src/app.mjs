@@ -163,8 +163,8 @@ function mostrarValores(valores) {
   pintar();
 }
 
-const esControl = (n) => n.tipo === "control" || n.tipo === "bool-control";
-const valoresDeControles = (g) => Object.fromEntries(g.nodos.filter(esControl).map((n) => [n.id, n.config?.value ?? 0]));
+const esControl = (n) => n.tipo === "control" || n.tipo === "bool-control" || n.tipo === "str-control";
+const valoresDeControles = (g) => Object.fromEntries(g.nodos.filter(esControl).map((n) => [n.id, n.config?.value ?? (n.tipo === "str-control" ? "" : 0)]));
 
 /** Las dos ventanas entran en modo Run o salen de él. */
 function modoRun(si) {
@@ -233,7 +233,7 @@ async function ejecutarVI() {
   lanzado = true;
   canal.postMessage({ ejecutando: true });
   modoRun(true);
-  trabajador.postMessage({ orden: "run", compilado: { bytes: c.bytes, controles: c.controles, indicadores: c.indicadores, clumps: c.clumps, planes: c.planes }, valores: valoresDeControles(g) });
+  trabajador.postMessage({ orden: "run", compilado: { bytes: c.bytes, controles: c.controles, indicadores: c.indicadores, clumps: c.clumps, planes: c.planes }, valores: valoresDeControles(g), separador });
 }
 
 /**
@@ -488,7 +488,7 @@ function pulsarEnRun(ev) {
   }
   ev.preventDefault();
   const n = pan.g.nodos.find((k) => k.id === sobre.id);
-  if ((sobre.tipo === "casilla" || sobre.tipo === "paso") && n?.tipo === "control") return cambiarPanel(P.pulsar(pan, ctx, sobre, punto(ev), false));
+  if ((sobre.tipo === "casilla" || sobre.tipo === "paso") && (n?.tipo === "control" || n?.tipo === "str-control")) return cambiarPanel(P.pulsar(pan, ctx, sobre, punto(ev), false));
   if (sobre.tipo !== "objeto" || n?.tipo !== "bool-control") return;
   pulsado = { id: n.id, antes: !!n.config?.value };
   accionar(n, "pulsar");
@@ -660,9 +660,9 @@ addEventListener("keydown", (ev) => {
   }
   if (conDiagrama && dia.edicion && !ctrl) {
     ev.preventDefault();
-    // En una constante Intro confirma; en una etiqueta empieza otra línea, y
+    // En una constante numérica Intro confirma; en una etiqueta o una cadena empieza otra línea, y
     // se confirma con Enter Text o con un clic fuera, como en LabVIEW.
-    if (ev.key === "Enter" && !dia.edicion.etiqueta) return cambiarDiagrama(ED.confirmar(dia, ctx));
+    if (ev.key === "Enter" && !dia.edicion.etiqueta && !dia.edicion.cadena) return cambiarDiagrama(ED.confirmar(dia, ctx));
     if (ev.key === "Escape") return cambiarDiagrama(ED.escape(dia));
     return cambiarDiagrama(ED.teclear(dia, ev.key));
   }

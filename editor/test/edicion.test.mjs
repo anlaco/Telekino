@@ -1342,3 +1342,96 @@ test("una secuencia hecha con el ratón se compila y se ejecuta", async () => {
   const escritos = await ejecutar(compilado, {});
   assert.deepEqual(Object.values(escritos), [7]);
 });
+
+// ——— String (M3): capturas-labview/string/bd-string-constant*.png ———
+
+const nodoPorTipo = (d, tipo) => d.g.nodos.find((n) => n.tipo === tipo);
+
+// Una constante de cadena mide, a 1:1, 15 × 19 px vacía y 22 × 34 con «ab» y «cd» en dos
+// líneas; recién soltada queda lista para escribir, Intro baja de línea (no confirma) y se
+// confirma con Enter Text o con un clic fuera.
+test("una constante de cadena se escribe con varias líneas y mide lo que en LabVIEW", () => {
+  let d = poner(ED.inicial(), "str-const", { x: 100, y: 100 });
+  const c = nodoPorTipo(d, "str-const");
+  assert.deepEqual(d.edicion, { nodo: c.id, texto: "", todo: false, cadena: true }, "recién soltada queda lista para escribir");
+  const medida = () => {
+    const k = caja(nodoPorTipo(d, "str-const"), CTX, d.edicion);
+    return [k.ancho, k.alto];
+  };
+  assert.deepEqual(medida(), [15, 19], "vacía: 15 × 19");
+  for (const t of ["a", "b", "Enter", "c", "d"]) d = ED.teclear(d, t);
+  assert.equal(d.edicion.texto, "ab\ncd", "Intro es un salto de línea");
+  assert.deepEqual(medida().map(Math.round), [22, 34], "con dos líneas: 15 de alto por línea más 4");
+  const html = contenido(d, CTX, tipos(d.g, CAT));
+  assert.match(html, /class="constante cadena editando"/);
+  assert.match(html, /border-color:#ff33cc/, "el borde es rosa");
+  d = ED.confirmar(d, CTX);
+  assert.equal(nodoPorTipo(d, "str-const").config.value, "ab\ncd");
+  assert.equal(d.edicion, null);
+  // Un doble clic vuelve a escribir, con todo seleccionado, y Esc la deja como estaba.
+  d = ED.editar(d, CTX, c.id);
+  assert.deepEqual([d.edicion.todo, d.edicion.cadena], [true, true]);
+  d = ED.escape(ED.teclear(d, "x"));
+  assert.equal(nodoPorTipo(d, "str-const").config.value, "ab\ncd");
+  // Las constantes fijas (Empty String, Space…) no se editan y llevan su signo.
+  const f = poner(ED.inicial(), "tab-constant", { x: 0, y: 0 });
+  assert.equal(ED.editar(f, CTX, nodoPorTipo(f, "tab-constant").id), f, "una constante fija no se edita");
+  assert.match(contenido(f, CTX, tipos(f.g, CAT)), /<span>⇥<\/span>/);
+});
+
+test("concatenate strings se estira por sus asas como compound arithmetic y mide 31 × 17 con dos entradas", () => {
+  let d = poner(ED.inicial(), "concatenate-strings", { x: 80, y: 0 });
+  const [cs] = ids(d);
+  const k = caja(d.g.nodos[0], CTX);
+  assert.deepEqual([k.ancho, k.alto], [31, 17]);
+  const celda = D.medidasCompuesto(d.g.nodos[0], CTX).celda;
+  assert.equal(celda, 8.5);
+  d = ED.pulsar(d, CTX, { tipo: "asa", nodo: cs, lado: "abajo" }, { x: 90, y: 17 });
+  d = ED.moverA(d, CTX, { x: 90, y: 17 + 2 * celda });
+  d = ED.soltar(d, CTX, FONDO, { x: 90, y: 17 + 2 * celda });
+  assert.equal(CAT.puertos(d.g.nodos[0]).in.length, 4, "dos celdas más");
+  assert.equal(caja(d.g.nodos[0], CTX).alto, 34);
+  assert.match(contenido(d, CTX, tipos(d.g, CAT)), /<text[^>]*>abc<\/text>/, "el símbolo del nodo es «abc»");
+});
+
+// Un VI de cadenas hecho con el ratón es el mismo grafo que compila y ejecuta el núcleo:
+// «Hola, » y «mundo» concatenados, en mayúsculas y con su longitud.
+test("un vi de cadenas hecho con el ratón se compila y se ejecuta", async () => {
+  let d = ED.inicial();
+  const nuevo = (bloque, p) => {
+    d = poner(d, bloque, p);
+    return d.seleccion[0];
+  };
+  const escribir = (id, texto) => {
+    d = { ...d, g: Gr.fijarValor(d.g, id, texto), edicion: null };
+  };
+  const a = nuevo("str-const", { x: 40, y: 100 });
+  escribir(a, "Hola, ");
+  const b = nuevo("str-const", { x: 40, y: 200 });
+  escribir(b, "mundo");
+  const cat = nuevo("concatenate-strings", { x: 200, y: 140 });
+  const mayus = nuevo("to-upper-case", { x: 300, y: 140 });
+  const largo = nuevo("string-length", { x: 300, y: 220 });
+  const ind = nuevo("str-indicator", { x: 450, y: 140 });
+  const n = nuevo("indicator", { x: 450, y: 220 });
+  d = cablear(d, terminal(d, a, "result"), terminal(d, cat, "string-0"));
+  d = cablear(d, terminal(d, b, "result"), terminal(d, cat, "string-1"));
+  d = cablear(d, terminal(d, cat, "concatenated-string"), terminal(d, mayus, "string"));
+  d = cablear(d, terminal(d, cat, "concatenated-string"), terminal(d, largo, "string"));
+  d = cablear(d, terminal(d, mayus, "all-upper-case-string"), terminal(d, ind, "value"));
+  d = cablear(d, terminal(d, largo, "length"), terminal(d, n, "value"));
+  assert.equal(d.aviso, null);
+  const t = tipos(d.g, CAT);
+  assert.equal(t.cables.size, 6);
+  assert.ok([...t.cables.values()].every((k) => !k.roto));
+  assert.ok([...t.cables.values()].filter((k) => k.tipo === "string").every((k) => !k.coercion), "las cadenas no necesitan coerción; la longitud (I32) a un indicador DBL, sí");
+  const c = compilar(d.g, CAT);
+  assert.ok(!c.errores, JSON.stringify(c.errores));
+  const escritos = await ejecutar(c, {});
+  assert.equal(escritos[ind], "HOLA, MUNDO");
+  assert.equal(escritos[n], 11);
+  // Un número no se puede cablear a una cadena.
+  const num = nuevo("const", { x: 40, y: 300 });
+  const roto = cablear(d, terminal(d, num, "result"), terminal(d, mayus, "string"));
+  assert.ok([...tipos(roto.g, CAT).cables.values()].some((k) => k.roto), "un número en una entrada de cadena rompe el cable");
+});

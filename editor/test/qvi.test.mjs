@@ -146,3 +146,51 @@ test("los controles e indicadores booleanos se guardan con su clase y su acción
   assert.deepEqual(abierto.nodos.map((n) => n.config), g.nodos.map((n) => n.config), "con la misma configuración");
   assert.ok(Gr.ejecutable(abierto, CAT, Gr.tipos(abierto, CAT)));
 });
+
+// M3: las cadenas se guardan y se abren. Una constante de varias líneas, un control y un
+// indicador de cadena con su valor, Concatenate Strings con tres entradas y funciones de
+// String con sus entradas sin cablear (que valen su valor por defecto).
+test("un vi de cadenas se guarda, se abre igual y se ejecuta", async () => {
+  let g = Gr.nuevo();
+  const poner = (tipo, x, y, config) => {
+    const r = Gr.crearNodo(g, CAT, tipo, x, y);
+    g = config ? Gr.fijarConfig(r.g, r.id, config) : r.g;
+    return r.id;
+  };
+  let r = Gr.crearEnPanel(g, CAT, "str-control", 60, 60, "String");
+  g = Gr.fijarValor(r.g, r.id, "uno\ndos");
+  const control = r.id;
+  r = Gr.crearEnPanel(g, CAT, "str-indicator", 400, 60, "String");
+  g = r.g;
+  const indicador = r.id;
+  const k = poner("str-const", 40, 200, { value: "línea 1\nlínea 2" });
+  const fija = poner("tab-constant", 40, 260);
+  let cs = poner("concatenate-strings", 200, 100, { inputs: 3 });
+  const sub = poner("string-subset", 200, 300, { });
+  const cablear = (de, pde, a, pa) => (g = Gr.conectar(g, CAT, { nodo: de, puerto: pde, dir: "out" }, { nodo: a, puerto: pa, dir: "in" }).g);
+  cablear(control, "result", cs, "string-0");
+  cablear(k, "result", cs, "string-1");
+  cablear(fija, "result", cs, "string-2");
+  cablear(cs, "concatenated-string", indicador, "value");
+  cablear(k, "result", sub, "string");
+  const vi = escribir(g, CAT);
+  assert.ok(validar(vi), errores());
+  assert.deepEqual(vi["front-panel"].map((i) => [i.name, i.role, i.type]), [["str-control_1", "control", "string"], ["str-indicator_1", "indicator", "string"]]);
+  assert.equal(vi["block-diagram"].nodes.find((n) => n.name === "str-const_1").config.default, "línea 1\nlínea 2", "la constante, con su salto de línea");
+  assert.equal(vi["block-diagram"].nodes.find((n) => n.name === "concatenate-strings_1").config.inputs, 3);
+  const texto = aTexto(g, CAT);
+  const abierto = leer(texto, CAT);
+  assert.equal(aTexto(abierto, CAT), texto, "guardar lo abierto da el mismo fichero");
+  assert.equal(dibujo(abierto), dibujo(g), "y se dibuja igual en el panel y en el diagrama");
+  assert.equal(abierto.nodos.find((n) => n.tipo === "str-control").config.value, "uno\ndos", "el valor del control vuelve");
+  assert.equal(abierto.nodos.find((n) => n.tipo === "str-const").config.value, "línea 1\nlínea 2");
+  // Lo abierto compila y corre: el control da lo escrito en el panel.
+  const { compilar } = await import("../../nucleo/compilador.mjs");
+  const { ejecutar } = await import("../../nucleo/ejecutar.mjs");
+  const c = compilar(abierto, CAT);
+  assert.ok(!c.errores, JSON.stringify(c.errores));
+  const idControl = abierto.nodos.find((n) => n.tipo === "str-control").id;
+  const idIndicador = abierto.nodos.find((n) => n.tipo === "str-indicator").id;
+  const escritos = await ejecutar(c, { [idControl]: "uno\ndos" });
+  assert.equal(escritos[idIndicador], "uno\ndoslínea 1\nlínea 2\t");
+});

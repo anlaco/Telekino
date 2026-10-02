@@ -1622,3 +1622,120 @@ Object.assign(SUBPALETAS, {
   ),
   decorations: svg(caja(1.5, 3.5, 14.5, 14.5, "#fff", 1, "#555") + lleno(3, 5, 7, 9, "#9a9a9a") + linea(9, 5, 13, 9, 0.9) + lleno(3, 10, 7, 14, "#fff") + caja(3, 10, 7, 14, "none", 0.8) + `<circle cx="11" cy="12" r="2" fill="#bbb"/>`),
 });
+
+// ——— Functions ▸ Programming ▸ String (M3) ———
+//
+// Medidas de capturas-labview/string/bd-funciones-1.png, tomadas en LabVIEW 2026
+// Q3 a escala 1:1: cada función es una caja amarilla de la altura que lleva (String
+// Length, 32 × 17; String Subset y Replace Substring, 44 × 32; To Upper Case, 37 ×
+// 11…), más ancha que la rejilla de 32 × 32 de la paleta, así que su glifo trae su
+// propio tamaño (TAMANOS, en píxeles) y la paleta lo encoge para que quepa. Los
+// dibujos de dentro son propios: un rótulo corto, no el icono de NI. Lo que no
+// está medido (las que están en gris, y las de Number/String Conversion que no
+// se cogieron) mide 32 × 32, 44 × 32 o 44 × 38 según sus terminales.
+
+const ROSA = "#ff33cc";
+
+/** El tamaño en píxeles de los glifos que no caben en la rejilla de 32 × 32 (los de cadena). */
+export const TAMANOS = {};
+
+/** Una función de cadena: caja amarilla de `w` × `h` px con un rótulo. */
+function nodoCadena(id, w, h, rotulo, tam = 10) {
+  const [W, H] = [w * 1.5, h * 1.5];
+  FUNCIONES[id] = svg(caja(0.75, 0.75, W - 0.75, H - 0.75, PRIM, 1.5, BORDE) + texto48(W / 2, H / 2 + 0.3, rotulo, tam, TINTA, 700), `0 0 ${f(W)} ${f(H)}`);
+  CAJAS[id] = [0, 0, W, H];
+  TAMANOS[id] = [w, h];
+}
+
+// [id, ancho, alto, rótulo, tamaño]: lo medido en LabVIEW...
+for (const [id, w, h, r, t] of [
+  ["string-length", 32, 17, "|abc|", 10],
+  ["string-subset", 44, 32, "[ab]c", 12],
+  ["trim-whitespace", 44, 20, "␣abc␣", 11],
+  ["replace-substring", 44, 32, "a→X", 12],
+  ["search-and-replace-string", 32, 37, "a⇒X", 10],
+  ["to-upper-case", 37, 11, "a→A", 9],
+  ["to-lower-case", 37, 11, "A→a", 9],
+  ["rotate-string", 44, 17, "abc↺", 11],
+  ["reverse-string", 44, 17, "cba", 11],
+  ["number-to-decimal-string", 44, 32, "#→dec", 10],
+  ["number-to-fractional-string", 44, 38, "#→f", 11],
+  ["decimal-string-to-number", 44, 32, "dec→#", 10],
+  // ...lo que sigue el mismo patrón que lo medido...
+  ["number-to-hexadecimal-string", 44, 32, "#→hex", 10],
+  ["number-to-octal-string", 44, 32, "#→oct", 10],
+  ["number-to-exponential-string", 44, 38, "#→e", 11],
+  ["number-to-engineering-string", 44, 38, "#→eng", 9],
+  ["hexadecimal-string-to-number", 44, 32, "hex→#", 10],
+  ["octal-string-to-number", 44, 32, "oct→#", 10],
+  ["fract-exp-string-to-number", 44, 38, "f/e→#", 10],
+  // ...y los huecos, en gris.
+  ["normalize-end-of-line", 32, 32, "EOL", 9], ["match-pattern", 32, 32, "pat", 9], ["match-regular-expression", 32, 32, "re", 11],
+  ["scan-from-string", 32, 32, "%→", 11], ["format-into-string", 32, 32, "→%", 11], ["build-text", 32, 32, "txt", 9],
+  ["format-value", 32, 32, "%#", 11], ["scan-value", 32, 32, "%←", 11], ["spreadsheet-string-to-array", 32, 32, "s→[ ]", 8], ["array-to-spreadsheet-string", 32, 32, "[ ]→s", 8],
+  ["search-split-string", 32, 32, "a|b", 10], ["pick-line", 32, 32, "ln", 11], ["match-first-string", 32, 32, "1st", 9], ["match-true-false-string", 32, 32, "T/F", 9],
+  ["scan-string-for-tokens", 32, 32, "tok", 9], ["search-and-replace-pattern", 32, 32, "re→", 9], ["index-string-array", 32, 32, "[i]", 11], ["append-true-false-string", 32, 32, "?a:b", 8],
+  ["delimited-string-to-1d-string-array", 32, 32, "s→[ ]", 8], ["1d-string-array-to-delimited-string", 32, 32, "[ ]→s", 8], ["create-ni-guid", 32, 32, "GUID", 8],
+  ["path-to-array-of-strings", 32, 32, "p→[ ]", 8], ["array-of-strings-to-path", 32, 32, "[ ]→p", 8], ["path-to-string", 32, 32, "p→s", 10], ["string-to-path", 32, 32, "s→p", 10],
+  ["system-string-to-utf-8-string", 32, 32, "→UTF8", 8], ["utf-8-string-to-system-string", 32, 32, "UTF8→", 8],
+  ["variant-to-flattened-string", 32, 32, "V→s", 10], ["flattened-string-to-variant", 32, 32, "s→V", 10], ["flatten-to-xml", 32, 32, "→XML", 8], ["unflatten-from-xml", 32, 32, "XML→", 8],
+  ["flatten-to-json", 32, 32, "→JSON", 8], ["unflatten-from-json", 32, 32, "JSON→", 8], ["install-jsontext-add-on", 32, 32, "JSON", 8],
+]) nodoCadena(id, w, h, r, t);
+
+// Concatenate Strings se pinta como columna de celdas (diagrama.mjs: `compuesto`); su glifo es para la paleta.
+FUNCIONES["concatenate-strings"] = svg(
+  caja(1.5, 7.5, 46.5, 40.5, PRIM, 1.5, BORDE) + linea(24, 7.5, 24, 40.5, 1.2, BORDE) + linea(1.5, 24, 24, 24, 1.2, BORDE) + texto48(36, 24.3, "abc", 10, TINTA, 700),
+  "0 0 48 48",
+);
+CAJAS["concatenate-strings"] = [1.5, 7.5, 46.5, 40.5];
+
+// Las constantes de cadena: una caja con el borde rosa y su texto; las fijas, con un signo.
+const cadenaConstante = (t, tam = 11) => svg48(caja(10, 14, 38, 34, "#fff", 3, ROSA) + texto48(24, 24.3, t, tam, TINTA, 500));
+Object.assign(FUNCIONES, {
+  "string-constant": cadenaConstante("abc"),
+  "empty-string-constant": cadenaConstante("“”", 14),
+  "space-constant": cadenaConstante("␣", 15),
+  "tab-constant": cadenaConstante("⇥", 15),
+  "carriage-return-constant": cadenaConstante("↵", 15),
+  "line-feed-constant": cadenaConstante("↓", 15),
+  "end-of-line-constant": cadenaConstante("↲", 15),
+});
+for (const id of ["string-constant", "empty-string-constant", "space-constant", "tab-constant", "carriage-return-constant", "line-feed-constant", "end-of-line-constant"]) CAJAS[id] = [9, 13, 39, 35];
+
+// Los signos de las constantes fijas, en el diagrama.
+export const SIGNOS_CADENA = { "empty-string-constant": "", "space-constant": "␣", "tab-constant": "⇥", "carriage-return-constant": "↵", "line-feed-constant": "↓", "end-of-line-constant": "↲" };
+
+// Las carpetas de String.
+Object.assign(SUBPALETAS, {
+  "number-string-conversion": svg(
+    caja(2, 1.5, 9, 6, "#fff", 0.9, "#2850be") + texto(5.5, 3.8, "0.0", 3.6, "#2850be") +
+      linea(5.5, 6, 5.5, 10, 0.9) + poligono([[5.5, 11.2], [4, 9], [7, 9]], TINTA) +
+      caja(7, 11, 14.5, 15, "#fff", 0.9, ROSA) + texto(10.75, 13.1, "0.0", 3.4, ROSA),
+  ),
+  "additional-string-functions": svg(
+    caja(2.5, 1.5, 12.5, 6, PRIM, 0.9, BORDE) + texto(7.5, 3.8, "abc", 3.6) +
+      caja(4, 6.5, 14, 11, PRIM, 0.9, BORDE) + texto(9, 8.8, "a→b", 3.4) +
+      caja(5.5, 11.5, 15.5, 15.5, PRIM, 0.9, BORDE) + texto(10.5, 13.6, "[ ]", 3.4),
+  ),
+  "path-array-string-conversion": svg(
+    caja(1.5, 1.5, 8.5, 6, PRIM, 0.9, BORDE) + texto(5, 3.8, "abc", 3.4) +
+      caja(7, 9, 15, 14.5, PRIM, 0.9, BORDE) + texto(11, 11.8, "[ ]", 3.6) + poligono([[4, 7], [6, 9.5], [2.5, 9.5]], TINTA),
+  ),
+  "flatten-unflatten-string": svg(
+    poligono([[3, 3.5], [8, 1.5], [12.5, 3.5], [12.5, 8], [8, 10], [3, 8]], "#e6c84a", TINTA, 0.8) + linea(8, 5.5, 8, 10, 0.8) +
+      poligono([[4, 12], [13, 12], [11.5, 14.5], [2.5, 14.5]], PRIM, BORDE, 0.8),
+  ),
+});
+
+// Controls ▸ Modern ▸ String & Path.
+const cajaTexto = (x0, y0, x1, y1, t, fondo) => caja(x0, y0, x1, y1, fondo, 1.2, "#7a7a7a") + texto48(x0 + 3 + (t.length * 9) / 4.2, (y0 + y1) / 2 + 0.3, t, 9, TINTA, 400);
+Object.assign(CONTROLES, {
+  "string-control": svg48(ampliar(1.3, cajaTexto(5, 18, 43, 30, "abc", "#fff"))),
+  "string-indicator": svg48(ampliar(1.3, cajaTexto(5, 18, 43, 30, "abc", "#d6d6d6"))),
+  "combo-box": svg48(ampliar(1.3, cajaTexto(5, 18, 43, 30, "abc", "#fff") + caja(34, 18.5, 43, 29.5, "#e4e4e4", 1, "#7a7a7a") + poligono([[36, 22], [41, 22], [38.5, 26.5]], "#6e6e6e"))),
+  "file-path-control": svg48(ampliar(1.3, caja(5, 18, 43, 30, "#fff", 1.2, "#7a7a7a") + lleno(5.6, 18.6, 15, 29.4, "#4cd2ff") + texto48(29, 24.3, "Path", 8, TINTA, 400))),
+  "file-path-indicator": svg48(ampliar(1.3, caja(5, 18, 43, 30, "#d6d6d6", 1.2, "#7a7a7a") + lleno(5.6, 18.6, 15, 29.4, "#4cd2ff") + texto48(29, 24.3, "Path", 8, TINTA, 400))),
+});
+
+/** El dibujo del control de cadena dentro de su terminal en el diagrama (vista de icono). */
+export const dibujoCadena = (control) => (control ? cajaTexto(3.5, 11, 27.5, 21, "abc", "#fff") : cajaTexto(3.5, 11, 27.5, 21, "abc", "#d6d6d6"));

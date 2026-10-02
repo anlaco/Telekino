@@ -357,3 +357,49 @@ test("los controles booleanos miden lo que en LabVIEW y su etiqueta queda a 4 px
   const e = P.cajaEtiqueta(n, CTX.medir, null);
   assert.equal(e.y + e.alto + 4, 100, "el pie de la etiqueta, a 4 px del control");
 });
+
+// Controls ▸ Modern ▸ String & Path, de capturas-labview/string/controls-string-path.png y
+// panel-string-editando.png: un control y un indicador de cadena, de 100 × 24 px, con su
+// terminal rosa en el diagrama; se escribe en el control con Intro como salto de línea y se
+// confirma con Enter Text o con un clic fuera.
+test("un control y un indicador de cadena se ponen en el panel con su terminal en el diagrama", () => {
+  let p = ponerYConfirmar(P.inicial(), "str-control", { x: 100, y: 100 });
+  p = ponerYConfirmar(p, "str-indicator", { x: 400, y: 100 });
+  const [control, indicador] = p.g.nodos;
+  assert.deepEqual([control.tipo, indicador.tipo], ["str-control", "str-indicator"]);
+  assert.deepEqual([control.label.text, indicador.label.text], ["String", "String 2"], "LabVIEW numera las etiquetas repetidas");
+  const k = P.caja(control);
+  assert.deepEqual([k.ancho, k.alto], [100, 24], "la casilla de una cadena mide 100 × 24 px");
+  const html = P.contenido(p, CTX);
+  assert.equal((html.match(/class="casilla cadena"/g) ?? []).length, 1, "el control, la casilla blanca");
+  assert.equal((html.match(/class="casilla indicador cadena"/g) ?? []).length, 1, "el indicador, la gris");
+  assert.doesNotMatch(html, /incrementador/);
+  // Los terminales del diagrama, de color rosa y con «abc».
+  const bd = D.contenido({ ...ED.inicial(), g: p.g }, CTX, Gr.tipos(p.g, CAT));
+  assert.equal((bd.match(/class="glifo-terminal-panel"/g) ?? []).length, 2);
+  assert.match(bd, new RegExp(COLORES.cadena), "el color de una cadena");
+  assert.match(bd, />abc</);
+  assert.ok(Gr.ejecutable(p.g, CAT, Gr.tipos(p.g, CAT)));
+
+  // Escribir en el control: un clic pone el cursor al final; Intro baja de línea y no confirma.
+  p = P.pulsar(p, CTX, { tipo: "casilla", id: control.id }, { x: 120, y: 112 });
+  assert.equal(p.edicion.cadena, true);
+  for (const t of ["h", "o", "l", "a", "Enter", "x"]) p = P.teclear(p, t);
+  assert.equal(p.edicion.texto, "hola\nx", "Intro es un salto de línea");
+  assert.ok(P.contenido(p, CTX).includes(`class="caret"`), "mientras se escribe, el cursor");
+  p = P.confirmar(p);
+  assert.equal(p.g.nodos[0].config.value, "hola\nx", "se guarda tal cual, con su salto de línea");
+  assert.equal(p.edicion, null);
+  // Un doble clic selecciona todo y lo escrito lo sustituye.
+  p = P.editarValor(p, CTX, control.id, true);
+  p = P.confirmar(P.teclear(p, "z"));
+  assert.equal(p.g.nodos[0].config.value, "z");
+  // El indicador enseña lo que le llega del VI en ejecución, no su valor.
+  const conValor = { ...p, valores: { [indicador.id]: "resultado" } };
+  assert.match(P.contenido(conValor, CTX), />resultado</);
+  // En un indicador un clic no escribe.
+  assert.equal(P.pulsar(p, CTX, { tipo: "casilla", id: indicador.id }, { x: 420, y: 112 }).edicion, null);
+  // Borrar el control en el panel borra su terminal.
+  const q = P.borrarSeleccion({ ...p, seleccion: [control.id] });
+  assert.deepEqual(q.g.nodos.map((n) => n.tipo), ["str-indicator"]);
+});

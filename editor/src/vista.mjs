@@ -102,6 +102,14 @@ const REJILLAS = {
   "palette.functions.programming.comparison": { columnas: 3, celdas: {} },
   "palette.functions.programming.timing": { columnas: 4, celdas: {} },
   "palette.functions.programming.structures": { columnas: 4, celdas: {} },
+  // String, de capturas-labview/string/string-subpaleta.png: 5 columnas y 28 elementos.
+  "palette.functions.programming.string": { columnas: 5, celdas: {} },
+  // Number/String Conversion: 7 columnas; la segunda fila, cuatro funciones y Scan Value al final.
+  "palette.functions.programming.string.number-string-conversion": { columnas: 7, celdas: { "scan-value": [1, 6] } },
+  "palette.functions.programming.string.additional-string-functions": { columnas: 4, celdas: {} },
+  "palette.functions.programming.string.path-array-string-conversion": { columnas: 4, celdas: {} },
+  "palette.functions.programming.string.flatten-unflatten-string": { columnas: 2, celdas: {} },
+  "palette.controls.modern.string-and-path": { columnas: 3, celdas: {} },
 };
 const REJILLA_POR_DEFECTO = { columnas: 6, celdas: {} };
 

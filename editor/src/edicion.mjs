@@ -26,7 +26,7 @@
 //              nodo o de uno de sus terminales; `en`, el punto del lienzo donde se hizo
 //   aviso      por qué no se pudo hacer lo último (spec/05 regla 31)
 
-import { CONSTANTES, MEDIDAS_COMPUESTO, MEDIDAS_ESTRUCTURA, MEDIDAS_SECUENCIA, TAM_BORDE, activoDe, anchoSecuencia, anchosMarcos, caja, cajaEtiqueta, codosPorDefecto, dentroDe, esApilada, esBooleano, esBorde, esCase, esEstructura, esFlat, esSecuencia, etiquetaMarco, extremos, izquierdasMarcos, marcoEnX, marcosDe, moverTramo, rama, terminales } from "./diagrama.mjs";
+import { CONSTANTES, MEDIDAS_ESTRUCTURA, MEDIDAS_SECUENCIA, TAM_BORDE, activoDe, anchoSecuencia, anchosMarcos, caja, cajaEtiqueta, codosPorDefecto, dentroDe, esApilada, esBooleano, esBorde, esCase, esEstructura, esFlat, esSecuencia, etiquetaMarco, extremos, izquierdasMarcos, marcoEnX, marcosDe, medidasCompuesto, moverTramo, rama, terminales } from "./diagrama.mjs";
 import * as Et from "./etiquetas.mjs";
 import * as Gr from "../../nucleo/grafo.mjs";
 import { DBL, NUMERICOS, POR_ABREVIATURA, esEntero, esNumerico, leerNumero } from "../../nucleo/tipos.mjs";
@@ -53,7 +53,9 @@ function colocar(d, ctx, p) {
   let { g, id } = Gr.crearNodo(d.g, ctx.cat, d.accion.bloque, Math.round(p.x - AGARRE.x), Math.round(p.y - AGARRE.y));
   if (d.accion.config) g = Gr.fijarConfig(g, id, d.accion.config);
   // Soltarlo dentro de un bucle lo mete en él (DT-041).
-  return { ...d, g: alojar(g, ctx, [id]), seleccion: [id], accion: null, aviso: null };
+  // Una constante de cadena recién soltada queda lista para escribir en ella (bd-string-constant-editando.png).
+  const escribir = CONSTANTES[d.accion.bloque]?.editable && CONSTANTES[d.accion.bloque].cadena ? { nodo: id, texto: "", todo: false, cadena: true } : d.edicion;
+  return { ...d, g: alojar(g, ctx, [id]), seleccion: [id], accion: null, aviso: null, edicion: escribir };
 }
 
 // ——— Estructuras: While Loop y For Loop (DT-041, M4) ———
@@ -620,13 +622,14 @@ export function moverA(d, ctx, p) {
       if (esEstructura(accion.g0.nodos.find((k) => k.id === accion.nodo), ctx)) return { ...d, g: estirarEstructura(accion, p, ctx) };
       // Cada celda que se estira es una entrada más; por arriba, las nuevas
       // entran encima y las que había conservan sus cables.
-      const pasos = Math.round((p.y - accion.y) / MEDIDAS_COMPUESTO.celda) * (accion.lado === "abajo" ? 1 : -1);
       const n0 = accion.g0.nodos.find((k) => k.id === accion.nodo);
+      const celda = medidasCompuesto(n0, ctx).celda;
+      const pasos = Math.round((p.y - accion.y) / celda) * (accion.lado === "abajo" ? 1 : -1);
       const entradas0 = ctx.cat.puertos(n0).in.length;
       const minimo = ctx.cat.bloque(n0.tipo).entradas.minimo;
       const extra = Math.max(minimo, entradas0 + pasos) - entradas0;
       let g = accion.lado === "abajo" ? Gr.fijarEntradas(accion.g0, ctx.cat, accion.nodo, entradas0 + extra) : Gr.desplazarEntradas(accion.g0, ctx.cat, accion.nodo, extra);
-      if (accion.lado === "arriba") g = Gr.mover(g, [accion.nodo], 0, -extra * MEDIDAS_COMPUESTO.celda);
+      if (accion.lado === "arriba") g = Gr.mover(g, [accion.nodo], 0, -extra * celda);
       return { ...d, g };
     }
     default:
@@ -727,7 +730,8 @@ export function editar(d, ctx, id) {
   const n = d.g.nodos.find((k) => k.id === id);
   if (n?.tipo === "expression-node") return { ...d, edicion: { nodo: id, texto: n.config?.expression ?? "x", todo: true }, seleccion: [id], accion: null, menu: null };
   if (!n || !CONSTANTES[n.tipo]?.editable) return d;
-  return { ...d, edicion: { nodo: id, texto: CONSTANTES[n.tipo].texto(n, ctx), todo: true }, seleccion: [id], accion: null, menu: null };
+  // En una constante de cadena Intro baja de línea (como en una etiqueta), y el texto se guarda tal cual.
+  return { ...d, edicion: { nodo: id, texto: CONSTANTES[n.tipo].texto(n, ctx), todo: true, ...(CONSTANTES[n.tipo].cadena ? { cadena: true } : {}) }, seleccion: [id], accion: null, menu: null };
 }
 
 /** Doble clic en la etiqueta de un nodo: se escribe en ella, con todo su texto seleccionado. */
@@ -740,7 +744,7 @@ export function editarEtiqueta(d, id) {
 export function teclear(d, tecla) {
   const e = d.edicion;
   if (!e) return d;
-  if (e.etiqueta) return { ...d, edicion: Et.teclear(e, tecla) };
+  if (e.etiqueta || e.cadena) return { ...d, edicion: Et.teclear(e, tecla) };
   if (tecla === "Backspace") return { ...d, edicion: { ...e, texto: e.todo ? "" : e.texto.slice(0, -1), todo: false } };
   if (tecla.length !== 1) return d;
   return { ...d, edicion: { ...e, texto: e.todo ? tecla : e.texto + tecla, todo: false } };
@@ -759,6 +763,8 @@ export function confirmar(d, ctx) {
   const n = d.g.nodos.find((k) => k.id === e.nodo);
   // Una expresión se guarda tal cual: si no vale, la dirá el compilador.
   if (n.tipo === "expression-node") return { ...d, g: Gr.fijarConfig(d.g, n.id, { expression: e.texto }), edicion: null };
+  // Una cadena se guarda tal cual, con sus saltos de línea.
+  if (n.tipo === "str-const") return { ...d, g: Gr.fijarValor(d.g, n.id, e.texto), edicion: null };
   const b = ctx.cat.bloque(n.tipo);
   const tipo = n.config?.type ?? b.config?.default?.type ?? "number";
   const leido = leerNumero(e.texto, tipo);
