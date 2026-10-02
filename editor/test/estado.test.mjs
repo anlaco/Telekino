@@ -80,7 +80,7 @@ test("una categoría con contenido se abre y se cierra", () => {
 
 test("una categoría sin contenido explica lo que falta", () => {
   assert.equal(clic(conPaleta(), INV, "palette.functions.measurement-io", AQUI).abierta.id, "palette.functions.measurement-io");
-  assert.equal(clic(conPaleta(), INV, "palette.functions.programming.array", AQUI).abierta.id, "palette.functions.programming.array");
+  assert.equal(clic(conPaleta(), INV, "palette.functions.programming.cluster-class-and-variant", AQUI).abierta.id, "palette.functions.programming.cluster-class-and-variant");
 });
 
 // Regla 53b en una rejilla: la carpeta con contenido abre su subpaleta al lado,
@@ -387,6 +387,25 @@ test("la carpeta data containers de controls abre su subpaleta", () => {
   assert.equal(columnas, 2);
   assert.deepEqual(sitios.map((s) => [s.fila, s.columna, s.e.etiqueta]), [[0, 0, "Array"], [0, 1, "Cluster"], [1, 0, "RealMatrix.ctl"], [1, 1, "ComplexMatrix.ctl"], [2, 0, "Set"], [2, 1, "Map"], [3, 0, "Error In 3D.ctl"], [3, 1, "Error Out 3D.ctl"]]);
   const html = subpaletas(INV, abierta.paleta);
-  for (const hecho of ["error-in", "error-out"]) assert.match(html, new RegExp(`class="icono-funcion" data-id="${id}\\.${hecho}"`), `${hecho} está hecho`);
-  for (const hueco of ["array", "cluster", "real-matrix", "complex-matrix", "set", "map"]) assert.match(html, new RegExp(`class="icono-funcion hueco" data-id="${id}\\.${hueco}"`), `${hueco} es un hueco`);
+  for (const hecho of ["array", "error-in", "error-out"]) assert.match(html, new RegExp(`class="icono-funcion" data-id="${id}\\.${hecho}"`), `${hecho} está hecho`);
+  for (const hueco of ["cluster", "real-matrix", "complex-matrix", "set", "map"]) assert.match(html, new RegExp(`class="icono-funcion hueco" data-id="${id}\\.${hueco}"`), `${hueco} es un hueco`);
+});
+
+// Array, de capturas-labview/array/subpaleta-array-5-columnas.png: 34 elementos en 5 columnas; la última fila
+// deja libre la celda de después de Remove Duplicates.
+test("la carpeta array abre su subpaleta", () => {
+  const id = "palette.functions.programming.array";
+  const abierta = clic(conPaleta(), INV, id, AQUI);
+  assert.deepEqual(abierta.paleta.cascada, [{ id, x: 10, y: 20 }]);
+  assert.equal(abierta.abierta, null);
+  const { columnas, sitios } = celdasSubpaleta(INV, id);
+  assert.equal(columnas, 5);
+  const visibles = sitios.filter((s) => s.e.etiqueta !== "Thumbtack");
+  assert.equal(visibles.length, 34);
+  assert.deepEqual([visibles[0], visibles[4], visibles[5], visibles[25]].map((s) => [s.fila, s.columna, s.e.etiqueta]), [[0, 0, "Array Size"], [0, 4, "Delete From Array"], [1, 0, "Initialize Array"], [5, 0, "Array Constant"]]);
+  assert.deepEqual(visibles.slice(30).map((s) => [s.fila, s.columna, s.e.etiqueta]), [[6, 0, "Remove Duplicates From 1D Array"], [6, 2, "Unsorted"], [6, 3, "Sorted Array"], [6, 4, "Matrix"]]);
+  const html = subpaletas(INV, abierta.paleta);
+  for (const hecho of ["array-size", "sort-1d-array", "array-constant", "build-array"]) assert.match(html, new RegExp(`class="icono-funcion" data-id="${id}\\.${hecho}"`), `${hecho} está hecho`);
+  for (const hueco of ["reshape-array", "sort-2d-array"]) assert.match(html, new RegExp(`class="icono-funcion hueco" data-id="${id}\\.${hueco}"`), `${hueco} es un hueco`);
+  for (const carpeta of ["matrix", "unsorted", "sorted-array"]) assert.match(html, new RegExp(`hueco[^>]*data-id="${id}\\.${carpeta}"`), `${carpeta} es un hueco`);
 });

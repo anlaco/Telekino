@@ -163,8 +163,8 @@ function mostrarValores(valores) {
   pintar();
 }
 
-const esControl = (n) => n.tipo === "control" || n.tipo === "bool-control" || n.tipo === "str-control" || n.tipo === "cluster-control";
-const valoresDeControles = (g) => Object.fromEntries(g.nodos.filter(esControl).map((n) => [n.id, n.config?.value ?? (n.tipo === "str-control" ? "" : n.tipo === "cluster-control" ? P.ERROR_VACIO : 0)]));
+const esControl = (n) => n.tipo === "control" || n.tipo === "bool-control" || n.tipo === "str-control" || n.tipo === "cluster-control" || n.tipo === "arr-control";
+const valoresDeControles = (g) => Object.fromEntries(g.nodos.filter(esControl).map((n) => [n.id, n.config?.value ?? (n.tipo === "str-control" ? "" : n.tipo === "cluster-control" ? P.ERROR_VACIO : n.tipo === "arr-control" ? [] : 0)]));
 /** Dos valores de control iguales: un cluster de error es un objeto y se compara por lo que lleva. */
 const mismoValor = (a, b) => a === b || (typeof a === "object" && typeof b === "object" && JSON.stringify(a) === JSON.stringify(b));
 
@@ -399,7 +399,7 @@ function objetivo(el) {
   if (t) return { tipo: "terminal", nodo: t.dataset.nodo, puerto: t.dataset.puerto, dir: t.dataset.dir };
   const n = el.closest(".nodo");
   // Un nodo con celdas (la constante de error) dice sobre cuál se pulsó.
-  if (n && !n.closest(".fantasma")) return { tipo: "nodo", id: n.dataset.nodo, ...(el.closest(".celda-error") ? { campo: el.closest(".celda-error").dataset.campo } : {}) };
+  if (n && !n.closest(".fantasma")) return { tipo: "nodo", id: n.dataset.nodo, ...(el.closest(".celda-error") ? { campo: el.closest(".celda-error").dataset.campo } : {}), ...(el.closest(".celda-array") ? { campo: Number(el.closest(".celda-array").dataset.campo) } : {}) };
   const c = el.closest(".tramo-zona");
   if (c) return { tipo: "tramo", cable: c.dataset.cable, k: Number(c.dataset.tramo) };
   return { tipo: "fondo" };
@@ -412,6 +412,10 @@ function objetivoPanel(el) {
   if (etiqueta) return { tipo: "etiqueta", id: etiqueta.dataset.etiqueta };
   const campo = el.closest(".ec-campo");
   if (campo) return { tipo: "campo", id: campo.closest(".objeto-panel").dataset.nodo, campo: campo.dataset.campo };
+  const asaArray = el.closest(".asa-array");
+  if (asaArray) return { tipo: "asa-array", id: asaArray.closest(".objeto-panel").dataset.nodo };
+  const elem = el.closest(".elem-array");
+  if (elem) return { tipo: "elem", id: elem.closest(".objeto-panel").dataset.nodo, k: Number(elem.dataset.k) };
   const flecha = el.closest(".flecha-inc");
   if (flecha) return { tipo: "paso", id: flecha.closest(".objeto-panel").dataset.nodo, paso: Number(flecha.dataset.paso) };
   const casilla = el.closest(".casilla");
@@ -513,6 +517,8 @@ function pulsarEnRun(ev) {
   ev.preventDefault();
   const n = pan.g.nodos.find((k) => k.id === sobre.id);
   if ((sobre.tipo === "casilla" || sobre.tipo === "paso") && (n?.tipo === "control" || n?.tipo === "str-control")) return cambiarPanel(P.pulsar(pan, ctx, sobre, punto(ev), false));
+  // Un array se acciona como parado: se escribe en sus elementos y su índice se mueve (también el de un indicador).
+  if ((sobre.tipo === "elem" && n?.tipo === "arr-control") || (sobre.tipo === "paso" && (n?.tipo === "arr-control" || n?.tipo === "arr-indicator"))) return cambiarPanel(P.pulsar(pan, ctx, sobre, punto(ev), false));
   // Un control de error se acciona como parado: el status alterna y code y source se escriben.
   if (sobre.tipo === "campo" && n?.tipo === "cluster-control") return cambiarPanel(P.pulsar(pan, ctx, sobre, punto(ev), false));
   if (sobre.tipo !== "objeto" || n?.tipo !== "bool-control") return;
@@ -551,6 +557,7 @@ function pulsarPanel(ev) {
   if (ev.detail >= 2 && sobre.tipo === "etiqueta") return cambiarPanel(P.editar(pan, sobre.id));
   // Doble clic en la casilla de un control: todo el valor seleccionado.
   if (ev.detail >= 2 && sobre.tipo === "casilla" && pan.edicion?.valor) return cambiarPanel(P.editarValor(pan, ctx, sobre.id, true));
+  if (ev.detail >= 2 && sobre.tipo === "elem" && pan.edicion?.elem === sobre.k) return cambiarPanel(P.editarElemento(pan, ctx, sobre.id, sobre.k, true));
   if (ev.detail >= 2 && sobre.tipo === "campo" && pan.edicion?.campo === sobre.campo) return cambiarPanel(P.editarValor(pan, ctx, sobre.id, true, sobre.campo));
   cambiarPanel(P.pulsar(pan, ctx, sobre, punto(ev), ev.shiftKey));
 }

@@ -1376,11 +1376,16 @@ export const terminalCondicion = (modo) => {
  * y blanco dentro) y, con Use Default If Unwired, lleva un cuadrito blanco de
  * 3 × 3 con un punto del color (structures/case-5.png y case-7.png).
  */
-export const tunel = (color, modo = "lleno") =>
+export const tunel = (color, modo = "lleno", indexado = false) =>
   fijo(
     9,
     9,
-    `<rect x="0.5" y="0.5" width="8" height="8" fill="${color}" stroke="#4c4c3d" stroke-width="1"/>` +
+    indexado
+      ? // Un túnel indexado (capturas-labview/array/tunel-for-indexado.png, a 1:1): fondo #ffffcc y un corchete
+        // del color del tipo, de 5 × 5 px, con serifas de 2 px.
+        `<rect x="0.5" y="0.5" width="8" height="8" fill="#ffffcc" stroke="#4c4c3d" stroke-width="1"/>` +
+          [[3, 2, 1, 5], [3, 2, 2, 1], [3, 6, 2, 1], [7, 2, 1, 5], [6, 2, 2, 1], [6, 6, 2, 1]].map(([x, y, w, h]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${color}"/>`).join("")
+      : `<rect x="0.5" y="0.5" width="8" height="8" fill="${color}" stroke="#4c4c3d" stroke-width="1"/>` +
       (modo === "hueco" ? `<rect x="2" y="2" width="5" height="5" fill="#fff"/>` : modo === "defecto" ? `<rect x="3" y="3" width="3" height="3" fill="#fff"/><rect x="4" y="4" width="1" height="1" fill="${color}"/>` : ""),
     "tunel",
   );
@@ -1827,3 +1832,72 @@ export const ICONO_ERROR = svg(
   `<circle cx="20" cy="20" r="18" fill="#c8281e" stroke="#7a120c" stroke-width="2"/><circle cx="20" cy="15" r="13" fill="#e8564a" opacity="0.45"/><path d="M13 13 L27 27 M27 13 L13 27" stroke="#fff" stroke-width="5" stroke-linecap="round"/>`,
   "0 0 40 40",
 );
+
+
+// ——— Functions ▸ Programming ▸ Array (M6) ———
+//
+// Medidas de capturas-labview/array/60-funciones.png (cada función soltada en el diagrama, a 1:1; la tinta
+// de cada nodo): el ancho es 32 en casi todas. Los dibujos son propios (DT-035 §8): una caja amarilla con
+// un rótulo corto, como las de String; los huecos, en gris por el CSS. Las que se estiran (Build Array,
+// Interleave) miden 32 × 9 y 32 × 17 en su tamaño mínimo.
+// [id, ancho, alto, rótulo, tamaño]
+for (const [id, w, h, r, t] of [
+  ["array-size", 32, 21, "[ ]#", 11],
+  ["index-array", 32, 27, "[i]", 12],
+  ["replace-array-subset", 32, 33, "[i]←", 11],
+  ["insert-into-array", 32, 33, "[+]", 12],
+  ["delete-from-array", 32, 33, "[−]", 12],
+  ["initialize-array", 32, 27, "[n×]", 10],
+  ["array-subset", 32, 35, "[a‥b]", 10],
+  ["array-max-and-min", 32, 32, "↑↓", 13],
+  ["reshape-array", 32, 27, "[m×n]", 8],
+  ["sort-1d-array", 32, 32, "[↗]", 12],
+  ["sort-2d-array", 44, 32, "[↗]²", 11],
+  ["shuffle-1d-array", 32, 32, "[~]", 12],
+  ["shuffle-2d-array", 32, 32, "[~]²", 11],
+  ["reverse-1d-array", 32, 23, "[⇄]", 12],
+  ["search-1d-array", 32, 32, "[?]", 12],
+  ["split-1d-array", 32, 32, "[|]", 12],
+  ["rotate-1d-array", 32, 18, "[↻]", 11],
+  ["increment-array-element", 32, 32, "[+1]", 10],
+  ["decrement-array-element", 32, 32, "[−1]", 10],
+  ["interpolate-1d-array", 32, 32, "y=", 11],
+  ["threshold-1d-array", 32, 32, "y→i", 9],
+  ["interleave-1d-arrays", 32, 17, "[∷]", 11],
+  ["decimate-1d-array", 32, 17, "[⋮]", 11],
+  ["transpose-2d-array", 32, 25, "ᵀ", 12],
+  ["array-to-cluster", 25, 11, "[ ]→", 9],
+  ["cluster-to-array", 25, 11, "→[ ]", 9],
+  ["array-to-matrix", 32, 15, "[ ]→M", 8],
+  ["matrix-to-array", 32, 15, "M→[ ]", 8],
+  ["remove-duplicates-from-1d-array", 32, 32, "[≠]", 12],
+]) nodoCadena(id, w, h, r, t);
+
+// Build Array se estira como Compound Arithmetic: una caja de 32 × 9 con una celda por entrada.
+FUNCIONES["build-array"] = svg48(caja(0.75, 0.75, 47.25, 13.25, PRIM, 1.5, BORDE) + caja(5, 4, 12, 10, "#fff", 1, BORDE) + caja(36, 4, 43, 10, "#fff", 1, BORDE) + texto48(24, 7.3, "…", 8));
+CAJAS["build-array"] = [0, 0, 48, 14];
+TAMANOS["build-array"] = [32, 9];
+
+// La constante de array en la paleta: un índice y la caja de su elemento.
+FUNCIONES["array-constant"] = svg48(
+  caja(6, 12, 18, 22, "#fff", 1, BORDE) + texto48(12, 17.3, "0", 6) + caja(21, 12, 40, 36, "#fff", 2, "#4c4c4c") + caja(24, 15, 37, 33, "#fff", 1, "#4c4c4c"),
+);
+CAJAS["array-constant"] = [5, 11, 41, 37];
+
+// Las carpetas de Array.
+Object.assign(SUBPALETAS, {
+  unsorted: svg(caja(3.5, 4, 12.5, 14.5, "#fff", 0.9) + texto(8, 9.5, "⋮", 6) + linea(3.5, 4, 6, 2, 0.9) + linea(6, 2, 10, 2, 0.9)),
+  "sorted-array": svg(caja(3.5, 4, 12.5, 14.5, "#fff", 0.9) + texto(8, 9.5, "↗", 6) + linea(3.5, 4, 6, 2, 0.9) + linea(6, 2, 10, 2, 0.9)),
+  matrix: svg(caja(2.5, 3.5, 13.5, 14.5, "#fff", 0.9) + texto(8, 9, "[xx]", 3.6) + linea(2.5, 3.5, 5, 1.5, 0.9) + linea(5, 1.5, 9, 1.5, 0.9)),
+});
+
+
+/**
+ * El dibujo del terminal de un array en el diagrama (capturas-labview/array/array-control-terminal-diagrama.png y
+ * array-indicador-terminal.png): tres celdas de índice i, j y k a la izquierda y la caja de los elementos arriba a
+ * la derecha, con «123». El borde y la pestaña son del color del tipo del elemento.
+ */
+export const dibujoArray = (control) =>
+  `<rect x="2.5" y="2.5" width="4.5" height="4.5" fill="#cfcfcf" stroke="#000" stroke-width="0.8"/><rect x="2.5" y="7" width="4.5" height="4.5" fill="#cfcfcf" stroke="#000" stroke-width="0.8"/><rect x="2.5" y="11.5" width="4.5" height="4.5" fill="#cfcfcf" stroke="#000" stroke-width="0.8"/>` +
+  texto(4.75, 5, "i", 3.6, "#000", 700) + texto(4.75, 9.5, "j", 3.6, "#000", 700) + texto(4.75, 14, "k", 3.6, "#000", 700) +
+  `<rect x="8" y="2.5" width="${control ? 18 : 17}" height="7" fill="#a8a8a8" stroke="#4c4c4c" stroke-width="1"/>` + texto(17, 6.2, "123", 4.6, "#000", 700);

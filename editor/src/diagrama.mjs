@@ -11,7 +11,7 @@ import * as Et from "./etiquetas.mjs";
 import * as G from "./glifos.mjs";
 import { esHueco, ultimo } from "./inventario.mjs";
 import { CONSTANTES_MATEMATICAS } from "../../nucleo/constantes.mjs";
-import { COLORES, aspecto, esEntero, esError, esNumerico, formatear, nombre } from "../../nucleo/tipos.mjs";
+import { COLORES, aspecto, esArray, esEntero, esError, esNumerico, formatear, nombre } from "../../nucleo/tipos.mjs";
 
 const esNumericoNoEntero = (t) => typeof t === "string" && esNumerico(t) && !esEntero(t);
 
@@ -60,6 +60,8 @@ export const CONSTANTES = {
   // La constante de error (capturas-labview/errores/202.png): tres celdas, status, code y source;
   // un clic en la del status la alterna, y un doble clic en las otras escribe en ellas.
   "error-cluster-constant": { editable: true, error: true, texto: () => "" },
+  // La constante de array (capturas-labview/array/constante-array.png): el índice y una caja con sus elementos.
+  "arr-const": { editable: true, array: true, texto: () => "" },
   "enum-const": { texto: () => "", selector: true },
   "ring-const": { texto: () => "", selector: true },
 };
@@ -78,6 +80,28 @@ export const MEDIDAS_CONSTANTE = { alto: 18, borde: 2, relleno: 5, minimo: 13 };
  */
 export const MEDIDAS_CONSTANTE_ERROR = { ancho: 22, alto: 57, celdas: [11, 19, 19], borde: 3 };
 export const MEDIDAS_CADENA = { linea: 15, vertical: 4, horizontal: 8, minimo: 15 };
+/**
+ * La constante de array, medida a 1:1 en capturas-labview/array/constante-array.png (vacía, con un elemento I32):
+ * el índice, de 33 × 21 px, y la caja de los elementos pegada a su derecha (solapa 1 px), de 25 px de alto, con
+ * dos bordes del color del tipo; cada elemento mide lo que una constante más 2 px de borde y 3 de alto (15 × 21).
+ */
+export const MEDIDAS_ARRAY = { indice: 33, altoIndice: 21, solape: 1, alto: 25, relleno: 2, bordeElemento: 1, altoElemento: 21 };
+/** El tipo de los elementos de una constante de array, y sus valores. */
+export const tipoElementoArray = (n) => n.config?.type?.array ?? "number";
+export const valoresArray = (n) => n.config?.value ?? [];
+/** Cuántos elementos enseña la constante: los que se le han dejado ver (de uno, de fábrica). */
+export const visiblesArray = (n) => Math.max(1, n.config?.visibles ?? 1);
+const textoElemento = (v, t, sep) => (t === "string" ? String(v ?? "") : t === "boolean" ? (v ? "T" : "F") : formatear(v ?? 0, t, sep));
+/** El ancho de la caja de cada elemento de la constante: el del más ancho de los que se ven. */
+export function anchoElementoArray(n, ctx, edicion) {
+  const [t, valores, k0] = [tipoElementoArray(n), valoresArray(n), n.config?.indice ?? 0];
+  let ancho = 0;
+  for (let k = 0; k < visiblesArray(n); k++) {
+    const txt = edicion?.nodo === n.id && edicion.elem === k0 + k ? edicion.texto : textoElemento(valores[k0 + k], t, ctx.separador);
+    ancho = Math.max(ancho, MEDIDAS_CONSTANTE.minimo, anchoTexto(txt) + MEDIDAS_CONSTANTE.relleno);
+  }
+  return ancho + 2 * MEDIDAS_ARRAY.bordeElemento;
+}
 const ANCHOS = { ",": 3, ".": 3, "-": 4, "+": 7, " ": 3 };
 /** El ancho de un texto en la fuente del diagrama, a falta de medirlo en pantalla. */
 export const anchoTexto = (t) => [...t].reduce((s, c) => s + (ANCHOS[c] ?? (/\d/.test(c) ? 6.4 : 7)), 0);
@@ -330,6 +354,10 @@ export function caja(n, ctx, edicion) {
     return { x: n.x, y: n.y, ancho: M.izquierda + M.derecha, alto: entradas * M.celda };
   }
   const c = CONSTANTES[n.tipo];
+  if (c?.array) {
+    const A = MEDIDAS_ARRAY;
+    return { x: n.x, y: n.y, ancho: A.indice - A.solape + visiblesArray(n) * anchoElementoArray(n, ctx, edicion) + 2 * A.relleno, alto: A.alto };
+  }
   if (c?.error) return { x: n.x, y: n.y, ancho: MEDIDAS_CONSTANTE_ERROR.ancho, alto: MEDIDAS_CONSTANTE_ERROR.alto };
   if (c?.cadena) {
     const M = MEDIDAS_CADENA;
@@ -475,7 +503,8 @@ function trazo(r, tipo, roto) {
   // Un cable de error mide 3 px: borde oliva y, en el centro, trazos de 2 px amarillos y negros (YYKK).
   if (error) return `<polyline points="${puntos(r)}" stroke="${color}" stroke-width="3"/><polyline points="${puntos(r)}" stroke="#ffff00" stroke-width="1" stroke-dasharray="2 2"/><polyline points="${puntos(r)}" stroke="#000" stroke-width="1" stroke-dasharray="2 2" stroke-dashoffset="-2"/>`;
   if (dimension === 0) return `<polyline points="${puntos(r)}" stroke="${color}" stroke-width="1.33"/>`;
-  if (dimension === 1) return `<polyline points="${puntos(r)}" stroke="${color}" stroke-width="3"/>`;
+  // Un array de una dimensión: 2 px, de un color sólido (medido a 1:1 en capturas-labview/array/array-indicador-terminal.png).
+  if (dimension === 1) return `<polyline points="${puntos(r)}" stroke="${color}" stroke-width="2"/>`;
   return `<polyline points="${puntos(r)}" stroke="${color}" stroke-width="5"/><polyline points="${puntos(r)}" stroke="#fff" stroke-width="1"/>`;
 }
 
@@ -677,6 +706,24 @@ function constanteError(n, edicion) {
   return `<div class="constante-error${ed ? " editando" : ""}"><div class="celda-error celda-status" data-campo="status" style="height:${a}px">${v.status ? "T" : "F"}</div><div class="celda-error celda-code" data-campo="code" style="height:${b}px">${texto("code", String(v.code))}</div><div class="celda-error celda-source" data-campo="source" style="height:${c}px"><span>${texto("source", v.source)}</span></div></div>`;
 }
 
+/** La constante de array: el índice a la izquierda y, a su derecha, la caja con los elementos que se ven. */
+function constanteArray(n, k, ctx, edicion) {
+  const A = MEDIDAS_ARRAY;
+  const [t, valores, k0] = [tipoElementoArray(n), valoresArray(n), n.config?.indice ?? 0];
+  const color = aspecto(t).color;
+  const ancho = anchoElementoArray(n, ctx, edicion);
+  const celdas = Array.from({ length: visiblesArray(n) }, (_, j) => {
+    const i = k0 + j;
+    const ed = edicion?.nodo === n.id && edicion.elem === i ? edicion : null;
+    const txt = esc(ed ? ed.texto : textoElemento(valores[i], t, ctx.separador));
+    const valor = ed ? (ed.todo ? `<span class="texto-elegido">${txt}</span>` : `<span>${txt}</span><span class="caret"></span>`) : `<span>${txt}</span>`;
+    return `<div class="celda-array${i >= valores.length ? " vacia" : ""}${ed ? " editando" : ""}" data-campo="${i}" style="width:${px(ancho)};border-color:${color}">${valor}</div>`;
+  }).join("");
+  return `<div class="constante-array" style="width:${px(k.ancho)};height:${px(A.alto)}">` +
+    `<div class="indice-array" style="width:${px(A.indice)};height:${px(A.altoIndice)};border-color:${color}"><span class="paso-indice">▴▾</span><span class="campo-indice">${k0}</span></div>` +
+    `<div class="caja-array" style="left:${px(A.indice - A.solape)};width:${px(k.ancho - A.indice + A.solape)};height:${px(A.alto)};border-color:${color}">${celdas}</div></div>`;
+}
+
 function nodo(n, d, ctx, resueltos, elegido) {
   const k = caja(n, ctx, d.edicion);
   const c = CONSTANTES[n.tipo];
@@ -685,6 +732,8 @@ function nodo(n, d, ctx, resueltos, elegido) {
     cuerpo = `<div class="glifo-borde">${glifoBorde(n, resueltos, d.completo ?? d.g)}</div>`;
   } else if (c?.error) {
     cuerpo = constanteError(n, d.edicion);
+  } else if (c?.array) {
+    cuerpo = constanteArray(n, k, ctx, d.edicion);
   } else if (c) {
     const b = ctx.cat.bloque(n.tipo);
     const tipo = resueltos?.salidas.get(`${n.id}.result`) ?? n.config?.type ?? b.config?.default?.type ?? b.out[0].type;
@@ -695,9 +744,13 @@ function nodo(n, d, ctx, resueltos, elegido) {
     const valor = ed ? (ed.todo ? `<span class="texto-elegido">${texto}</span>` : `<span>${texto}</span><span class="caret"></span>`) : `<span>${texto}</span>`;
     cuerpo = `<div class="constante${c.cadena ? " cadena" : ""}${ed ? " editando" : ""}" style="border-color:${color}">${selector}${valor}</div>`;
   } else if (esDelPanel(n, ctx)) {
-    const tipo = resueltos?.salidas.get(`${n.id}.result`) ?? resueltos?.entradas.get(`${n.id}.value`) ?? "number";
+    const tipo = resueltos?.salidas.get(`${n.id}.result`) ?? resueltos?.entradas.get(`${n.id}.value`) ?? n.config?.type ?? "number";
     const control = ctx.cat.puertos(n).out.length > 0;
-    const glifo = esError(tipo)
+    let hoja = tipo;
+    while (esArray(hoja)) hoja = hoja.array;
+    const glifo = esArray(tipo)
+      ? G.terminalPanelIcono(control, aspecto(tipo).color, nombre(hoja), G.dibujoArray(control))
+      : esError(tipo)
       ? (n.vista?.compacto ? G.terminalPanelCompacto(control, COLORES.error, "") : G.terminalPanelIcono(control, COLORES.error, "", G.dibujoError(control), "cluster"))
       : tipo === "boolean"
       ? G.terminalBooleano(n.config?.style, control, aspecto(tipo).color, !!n.vista?.compacto, !!n.config?.value)
@@ -728,6 +781,7 @@ function nodo(n, d, ctx, resueltos, elegido) {
   const editable = c?.editable ? " editable" : "";
   // Las asas para estirar un nodo de entradas variables, si está seleccionado.
   let asas = "";
+  if (elegido && c?.array) asas = `<div class="asa" data-nodo="${esc(n.id)}" data-asa="derecha" style="left:${px(k.ancho - 3)};top:${px(k.alto / 2 - 3)}"></div>`;
   if (elegido && esCompuesto(n, ctx)) {
     const M = medidasCompuesto(n, ctx);
     const x = M.izquierda - M.asa / 2;
@@ -851,8 +905,11 @@ function glifoBorde(n, resueltos, g) {
       const t = resueltos?.salidas.get(`${n.id}.result`);
       return G.registro("right", t ? color(t) : "#000");
     }
-    default:
-      return G.tunel(color(resueltos?.salidas.get(`${n.id}.y`)));
+    default: {
+      // Un túnel de bucle indexado: un corchete del color del tipo (array/tunel-for-indexado.png).
+      const t = resueltos?.salidas.get(`${n.id}.y`);
+      return G.tunel(color(t), "lleno", !!n.config?.indexado);
+    }
   }
 }
 
@@ -938,6 +995,8 @@ export function menuDe(n, puerto, g) {
   // Los menús de la constante, el control y el indicador de cadena tampoco (M3: sin capturar).
   if (n.tipo === "str-control" || n.tipo === "str-indicator" || CONSTANTES[n.tipo]?.cadena) return null;
   if (n.tipo === "indicator") return "context.numeric-indicator";
+  // El menú de la constante, el control y el indicador de array tampoco está capturado (array/panel-array-menu.png es el del panel).
+  if (n.tipo === "arr-const" || n.tipo === "arr-control" || n.tipo === "arr-indicator") return null;
   if (n.tipo === "compound-arithmetic") return puerto?.startsWith("value-") ? "context.compound-arithmetic-input" : "context.compound-arithmetic";
   if (n.tipo in MENU_COMPARISON) return MENU_COMPARISON[n.tipo];
   return CONSTANTES[n.tipo]?.editable ? "context.numeric-constant" : CONSTANTES[n.tipo] ? null : "context.function";

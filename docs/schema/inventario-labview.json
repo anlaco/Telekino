@@ -266,6 +266,7 @@
       "desc": "Los tipos Set y Map y sus controles",
       "ref": "design/plan-labview.md M6"
     },
+    "arrays-2d": {"desc": "Los arrays de dos dimensiones y las matrices: Build Array de varios arrays, Reshape, Transpose, Sort 2D y las funciones de Matrix"},
     "tipo-array": {
       "desc": "El tipo array en WebAssembly: constantes, controles e indicadores de array y sus funciones",
       "ref": "design/plan-labview.md M6"
@@ -1624,10 +1625,289 @@
     {
       "id": "palette.functions.programming.array",
       "etiqueta": "Array",
-      "estado": "todo",
-      "labview": "Funciones para crear y manipular arrays.",
-      "necesita": "bloques",
+      "estado": "built",
+      "prueba": "editor/test/estado.test.mjs::la carpeta array abre su subpaleta",
       "captura": "paletas/functions-programming.png"
+    },
+    {
+      "id": "palette.functions.programming.array.thumbtack",
+      "etiqueta": "Thumbtack",
+      "estado": "todo",
+      "labview": "Fija la subpaleta: deja de ser temporal y pasa a ser una ventana que recuerda su posición y su tamaño.",
+      "necesita": "paletas-fijas",
+      "captura": "array/subpaleta-array-5-columnas.png"
+    },
+    {
+      "id": "palette.functions.programming.array.array-size",
+      "etiqueta": "Array Size",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de array se pone en el diagrama con sus terminales",
+      "captura": "array/subpaleta-array-5-columnas.png",
+      "bloque": "array-size"
+    },
+    {
+      "id": "palette.functions.programming.array.index-array",
+      "etiqueta": "Index Array",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de array se pone en el diagrama con sus terminales",
+      "captura": "array/subpaleta-array-5-columnas.png",
+      "bloque": "index-array"
+    },
+    {
+      "id": "palette.functions.programming.array.replace-array-subset",
+      "etiqueta": "Replace Array Subset",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de array se pone en el diagrama con sus terminales",
+      "captura": "array/subpaleta-array-5-columnas.png",
+      "bloque": "replace-array-subset"
+    },
+    {
+      "id": "palette.functions.programming.array.insert-into-array",
+      "etiqueta": "Insert Into Array",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de array se pone en el diagrama con sus terminales",
+      "captura": "array/subpaleta-array-5-columnas.png",
+      "bloque": "insert-into-array"
+    },
+    {
+      "id": "palette.functions.programming.array.delete-from-array",
+      "etiqueta": "Delete From Array",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de array se pone en el diagrama con sus terminales",
+      "captura": "array/subpaleta-array-5-columnas.png",
+      "bloque": "delete-from-array"
+    },
+    {
+      "id": "palette.functions.programming.array.initialize-array",
+      "etiqueta": "Initialize Array",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de array se pone en el diagrama con sus terminales",
+      "captura": "array/subpaleta-array-5-columnas.png",
+      "bloque": "initialize-array"
+    },
+    {
+      "id": "palette.functions.programming.array.build-array",
+      "etiqueta": "Build Array",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de array se pone en el diagrama con sus terminales",
+      "captura": "array/subpaleta-array-5-columnas.png",
+      "bloque": "build-array"
+    },
+    {
+      "id": "palette.functions.programming.array.array-subset",
+      "etiqueta": "Array Subset",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de array se pone en el diagrama con sus terminales",
+      "captura": "array/subpaleta-array-5-columnas.png",
+      "bloque": "array-subset"
+    },
+    {
+      "id": "palette.functions.programming.array.array-max-and-min",
+      "etiqueta": "Array Max & Min",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de array se pone en el diagrama con sus terminales",
+      "captura": "array/subpaleta-array-5-columnas.png",
+      "bloque": "array-max-min"
+    },
+    {
+      "id": "palette.functions.programming.array.reshape-array",
+      "etiqueta": "Reshape Array",
+      "estado": "todo",
+      "labview": "Cambia las dimensiones de un array: de uno de n dimensiones a otro de m.",
+      "necesita": "arrays-2d",
+      "captura": "array/subpaleta-array-5-columnas.png"
+    },
+    {
+      "id": "palette.functions.programming.array.sort-1d-array",
+      "etiqueta": "Sort 1D Array",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de array se pone en el diagrama con sus terminales",
+      "captura": "array/subpaleta-array-5-columnas.png",
+      "bloque": "sort-1d-array"
+    },
+    {
+      "id": "palette.functions.programming.array.sort-2d-array",
+      "etiqueta": "Sort 2D Array",
+      "estado": "todo",
+      "labview": "Ordena las filas o las columnas de un array de 2 dimensiones por una columna o fila (un VI maleable).",
+      "necesita": "arrays-2d",
+      "captura": "array/subpaleta-array-5-columnas.png"
+    },
+    {
+      "id": "palette.functions.programming.array.shuffle-1d-array",
+      "etiqueta": "Shuffle 1D Array",
+      "estado": "todo",
+      "labview": "Desordena los elementos de un array de una dimensión, al azar (un VI maleable).",
+      "necesita": "bloques",
+      "captura": "array/subpaleta-array-5-columnas.png"
+    },
+    {
+      "id": "palette.functions.programming.array.shuffle-2d-array",
+      "etiqueta": "Shuffle 2D Array",
+      "estado": "todo",
+      "labview": "Desordena los elementos de un array de 2 dimensiones, al azar (un VI maleable).",
+      "necesita": "arrays-2d",
+      "captura": "array/subpaleta-array-5-columnas.png"
+    },
+    {
+      "id": "palette.functions.programming.array.reverse-1d-array",
+      "etiqueta": "Reverse 1D Array",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de array se pone en el diagrama con sus terminales",
+      "captura": "array/subpaleta-array-5-columnas.png",
+      "bloque": "reverse-1d-array"
+    },
+    {
+      "id": "palette.functions.programming.array.search-1d-array",
+      "etiqueta": "Search 1D Array",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de array se pone en el diagrama con sus terminales",
+      "captura": "array/subpaleta-array-5-columnas.png",
+      "bloque": "search-1d-array"
+    },
+    {
+      "id": "palette.functions.programming.array.split-1d-array",
+      "etiqueta": "Split 1D Array",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de array se pone en el diagrama con sus terminales",
+      "captura": "array/subpaleta-array-5-columnas.png",
+      "bloque": "split-1d-array"
+    },
+    {
+      "id": "palette.functions.programming.array.rotate-1d-array",
+      "etiqueta": "Rotate 1D Array",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de array se pone en el diagrama con sus terminales",
+      "captura": "array/subpaleta-array-5-columnas.png",
+      "bloque": "rotate-1d-array"
+    },
+    {
+      "id": "palette.functions.programming.array.increment-array-element",
+      "etiqueta": "Increment Array Element",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de array se pone en el diagrama con sus terminales",
+      "captura": "array/subpaleta-array-5-columnas.png",
+      "bloque": "increment-array-element"
+    },
+    {
+      "id": "palette.functions.programming.array.decrement-array-element",
+      "etiqueta": "Decrement Array Element",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de array se pone en el diagrama con sus terminales",
+      "captura": "array/subpaleta-array-5-columnas.png",
+      "bloque": "decrement-array-element"
+    },
+    {
+      "id": "palette.functions.programming.array.interpolate-1d-array",
+      "etiqueta": "Interpolate 1D Array",
+      "estado": "todo",
+      "labview": "Calcula por interpolación lineal un valor y a partir de un array de números o de puntos y un índice fraccionario o un valor x.",
+      "necesita": "bloques",
+      "captura": "array/subpaleta-array-5-columnas.png"
+    },
+    {
+      "id": "palette.functions.programming.array.threshold-1d-array",
+      "etiqueta": "Threshold 1D Array",
+      "estado": "todo",
+      "labview": "Busca en un array de puntos el índice fraccionario donde se cruza un umbral y.",
+      "necesita": "bloques",
+      "captura": "array/subpaleta-array-5-columnas.png"
+    },
+    {
+      "id": "palette.functions.programming.array.interleave-1d-arrays",
+      "etiqueta": "Interleave 1D Arrays",
+      "estado": "todo",
+      "labview": "Intercala los elementos de varios arrays en uno solo; se estira como Build Array.",
+      "necesita": "bloques",
+      "captura": "array/subpaleta-array-5-columnas.png"
+    },
+    {
+      "id": "palette.functions.programming.array.decimate-1d-array",
+      "etiqueta": "Decimate 1D Array",
+      "estado": "todo",
+      "labview": "Reparte los elementos de un array entre varias salidas, de una en una; se estira.",
+      "necesita": "bloques",
+      "captura": "array/subpaleta-array-5-columnas.png"
+    },
+    {
+      "id": "palette.functions.programming.array.transpose-2d-array",
+      "etiqueta": "Transpose 2D Array",
+      "estado": "todo",
+      "labview": "Traspone un array de 2 dimensiones.",
+      "necesita": "arrays-2d",
+      "captura": "array/subpaleta-array-5-columnas.png"
+    },
+    {
+      "id": "palette.functions.programming.array.array-constant",
+      "etiqueta": "Array Constant",
+      "estado": "built",
+      "prueba": "editor/test/grafo.test.mjs::cada función de array se pone en el diagrama con sus terminales",
+      "captura": "array/subpaleta-array-5-columnas.png",
+      "bloque": "arr-const"
+    },
+    {
+      "id": "palette.functions.programming.array.array-to-cluster",
+      "etiqueta": "Array To Cluster",
+      "estado": "todo",
+      "labview": "Convierte un array de una dimensión en un cluster de sus elementos; un doble clic abre el diálogo del tamaño del cluster.",
+      "necesita": "bloques",
+      "captura": "array/subpaleta-array-5-columnas.png"
+    },
+    {
+      "id": "palette.functions.programming.array.cluster-to-array",
+      "etiqueta": "Cluster To Array",
+      "estado": "todo",
+      "labview": "Convierte un cluster de elementos del mismo tipo en un array de una dimensión.",
+      "necesita": "bloques",
+      "captura": "array/subpaleta-array-5-columnas.png"
+    },
+    {
+      "id": "palette.functions.programming.array.array-to-matrix",
+      "etiqueta": "Array To Matrix.vi",
+      "estado": "todo",
+      "labview": "Convierte un array en una matriz de elementos del mismo tipo (un VI maleable).",
+      "necesita": "arrays-2d",
+      "captura": "array/subpaleta-array-5-columnas.png"
+    },
+    {
+      "id": "palette.functions.programming.array.matrix-to-array",
+      "etiqueta": "Matrix To Array.vi",
+      "estado": "todo",
+      "labview": "Convierte una matriz en un array de elementos del mismo tipo (un VI maleable).",
+      "necesita": "arrays-2d",
+      "captura": "array/subpaleta-array-5-columnas.png"
+    },
+    {
+      "id": "palette.functions.programming.array.remove-duplicates-from-1d-array",
+      "etiqueta": "Remove Duplicates From 1D Array",
+      "estado": "todo",
+      "labview": "Quita los elementos repetidos de un array de una dimensión conservando el orden (un VI maleable).",
+      "necesita": "bloques",
+      "captura": "array/subpaleta-array-5-columnas.png"
+    },
+    {
+      "id": "palette.functions.programming.array.unsorted",
+      "etiqueta": "Unsorted",
+      "estado": "todo",
+      "labview": "Carpeta de funciones para manipular arrays sin ordenarlos.",
+      "necesita": "bloques",
+      "captura": "array/subpaleta-array-5-columnas.png"
+    },
+    {
+      "id": "palette.functions.programming.array.sorted-array",
+      "etiqueta": "Sorted Array",
+      "estado": "todo",
+      "labview": "Carpeta de funciones para manipular arrays ordenados sin perder el orden.",
+      "necesita": "bloques",
+      "captura": "array/subpaleta-array-5-columnas.png"
+    },
+    {
+      "id": "palette.functions.programming.array.matrix",
+      "etiqueta": "Matrix",
+      "estado": "todo",
+      "labview": "Carpeta de funciones de matrices, sobre arrays numéricos de 2 dimensiones.",
+      "necesita": "arrays-2d",
+      "captura": "array/subpaleta-array-5-columnas.png"
     },
     {
       "id": "palette.functions.programming.cluster-class-and-variant",
@@ -4363,10 +4643,16 @@
     {
       "id": "palette.controls.modern.data-containers.array",
       "etiqueta": "Array",
-      "estado": "todo",
-      "labview": "Un array de controles o indicadores de un mismo tipo, con su índice.",
-      "necesita": "tipo-array",
-      "captura": "errores/300-controls-data-containers.png"
+      "estado": "built",
+      "prueba": "editor/test/panel.test.mjs::un control y un indicador de array se ponen en el panel con su terminal en el diagrama",
+      "captura": "array/controls-data-containers.png",
+      "bloque": "arr-control",
+      "config": {
+        "type": {
+          "array": "number"
+        },
+        "value": []
+      }
     },
     {
       "id": "palette.controls.modern.data-containers.cluster",
@@ -7259,9 +7545,8 @@
     {
       "id": "context.loop-tunnel-input.enable-indexing",
       "etiqueta": "Enable Indexing",
-      "estado": "todo",
-      "labview": "Hace que el túnel reparta un elemento del array por vuelta. Con un escalar sale desactivado.",
-      "necesita": "tipo-array",
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::el menú de un túnel de un bucle cambia el indexado",
       "captura": "structures/menu-tunel-entrada.png"
     },
     {
@@ -7330,10 +7615,9 @@
     {
       "id": "context.loop-tunnel-output.tunnel-mode.indexing",
       "etiqueta": "Indexing",
-      "estado": "todo",
-      "labview": "Reúne un valor por vuelta en un array.",
-      "necesita": "tipo-array",
-      "captura": "structures/menu-tunel-salida.png"
+      "estado": "built",
+      "prueba": "editor/test/edicion.test.mjs::el menú de un túnel de un bucle cambia el indexado",
+      "captura": "array/tunel-salida-menu-modo.png"
     },
     {
       "id": "context.loop-tunnel-output.tunnel-mode.concatenating",

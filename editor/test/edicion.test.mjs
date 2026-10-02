@@ -801,7 +801,7 @@ test("el menú de un túnel de salida marca last value", () => {
   assert.ok(ED.marcados(d).has("context.loop-tunnel-output.tunnel-mode.last-value"));
   const html = D.menuContextual(INV, ED.sobreMenu(d, "context.loop-tunnel-output.tunnel-mode", true).menu, ED.marcados(d));
   assert.match(html, /class="item-menu marcado" data-id="context\.loop-tunnel-output\.tunnel-mode\.last-value"/);
-  assert.match(html, /class="item-menu hueco" data-id="context\.loop-tunnel-output\.tunnel-mode\.indexing"/);
+  assert.match(html, /class="item-menu" data-id="context\.loop-tunnel-output\.tunnel-mode\.indexing"/);
   assert.match(html, /class="item-menu hueco" data-id="context\.loop-tunnel-output\.tunnel-mode\.concatenating"/);
   assert.match(html, /class="item-menu hueco" data-id="context\.loop-tunnel-output\.tunnel-mode\.conditional"/);
   // Last Value es lo único que hace el compilador; elegirlo no cambia nada.
@@ -1434,4 +1434,92 @@ test("un vi de cadenas hecho con el ratón se compila y se ejecuta", async () =>
   const num = nuevo("const", { x: 40, y: 300 });
   const roto = cablear(d, terminal(d, num, "result"), terminal(d, mayus, "string"));
   assert.ok([...tipos(roto.g, CAT).cables.values()].some((k) => k.roto), "un número en una entrada de cadena rompe el cable");
+});
+
+// array/tunel-for-indexado.png, tunel-salida-menu-modo.png: el túnel de un bucle indexado se pinta con un
+// corchete del color del tipo, y su menú lo enciende y lo apaga (Tunnel Mode ▸ Indexing o Last Value en la
+// salida; Enable o Disable Indexing en la entrada, que sólo vale si lo que llega es un array).
+test("el menú de un túnel de un bucle cambia el indexado", () => {
+  let g = Gr.nuevo();
+  let r = Gr.crearEstructura(g, CAT, "for-loop", 0, 0, 200, 150);
+  g = r.g;
+  const f = r.id;
+  r = Gr.crearNodo(g, CAT, "arr-const", 0, 0);
+  g = Gr.fijarConfig(r.g, r.id, { type: { array: "number" }, value: [1, 2] });
+  const a = r.id;
+  r = Gr.crearNodo(g, CAT, "square", 0, 0);
+  g = Gr.meter(r.g, CAT, [r.id], f);
+  const q = r.id;
+  g = Gr.conectarCruzando(g, CAT, { nodo: a, puerto: "result", dir: "out" }, { nodo: q, puerto: "x", dir: "in" }).g;
+  r = Gr.crearNodo(g, CAT, "indicator", 0, 0);
+  g = Gr.conectarCruzando(r.g, CAT, { nodo: q, puerto: "result", dir: "out" }, { nodo: r.id, puerto: "value", dir: "in" }).g;
+  const ti = g.nodos.find((n) => n.tipo === "tunnel-in");
+  const to = g.nodos.find((n) => n.tipo === "tunnel-out");
+  assert.ok(ti.config.indexado && to.config.indexado, "en un For nacen indexados");
+  const html = (n) => contenido({ ...ED.inicial(), g }, CTX, tipos(g, CAT));
+  assert.match(html(), /class="glifo-borde"[^>]*>.*?#ffffcc/s, "el túnel indexado, con su fondo amarillo y su corchete");
+  let d = { ...ED.inicial(), g };
+  // Entrada: Disable Indexing, y vuelve Enable Indexing.
+  d = ED.abrirMenu(d, D.menuDe(ti), ti.id, 0, 0);
+  assert.equal(ED.variantes(d).rotulos.get("context.loop-tunnel-input.enable-indexing"), "Disable Indexing");
+  d = ED.orden(d, "context.loop-tunnel-input.enable-indexing", CTX);
+  assert.ok(!d.g.nodos.find((n) => n.id === ti.id).config.indexado);
+  d = ED.orden(ED.abrirMenu(d, D.menuDe(ti), ti.id, 0, 0), "context.loop-tunnel-input.enable-indexing", CTX);
+  assert.ok(d.g.nodos.find((n) => n.id === ti.id).config.indexado, "con un array cableado se puede volver a encender");
+  // Salida: Indexing está marcado y Last Value lo apaga.
+  d = ED.abrirMenu(d, D.menuDe(to), to.id, 0, 0);
+  assert.ok(ED.marcados(d).has("context.loop-tunnel-output.tunnel-mode.indexing"));
+  d = ED.orden(d, "context.loop-tunnel-output.tunnel-mode.last-value", CTX);
+  assert.ok(!d.g.nodos.find((n) => n.id === to.id).config.indexado);
+  assert.ok(ED.marcados(ED.abrirMenu(d, D.menuDe(to), to.id, 0, 0)).has("context.loop-tunnel-output.tunnel-mode.last-value"));
+  // Un escalar no se indexa a la entrada.
+  let h = Gr.nuevo();
+  r = Gr.crearEstructura(h, CAT, "while-loop", 0, 0, 200, 150);
+  h = r.g;
+  const w = r.id;
+  r = Gr.crearNodo(h, CAT, "const", 0, 0);
+  const c = r.id;
+  r = Gr.crearNodo(r.g, CAT, "square", 0, 0);
+  h = Gr.meter(r.g, CAT, [r.id], w);
+  h = Gr.conectarCruzando(h, CAT, { nodo: c, puerto: "result", dir: "out" }, { nodo: r.id, puerto: "x", dir: "in" }).g;
+  const ts = h.nodos.find((n) => n.tipo === "tunnel-in");
+  const e = ED.orden(ED.abrirMenu({ ...ED.inicial(), g: h }, D.menuDe(ts), ts.id, 0, 0), "context.loop-tunnel-input.enable-indexing", CTX);
+  assert.ok(!e.g.nodos.find((n) => n.id === ts.id).config?.indexado, "con un escalar no se enciende");
+});
+
+// array/constante-array.png: la constante de array, de 25 px de alto, con su índice y la caja de sus
+// elementos; se escribe en cada elemento y se estira para enseñar más.
+test("la constante de array se escribe y se estira", () => {
+  let d = ED.inicial();
+  d = poner(d, "arr-const", { x: 100, y: 100 });
+  const id = d.seleccion[0];
+  let n = nodoDe(d, id);
+  const k = caja(n, CTX);
+  assert.equal(k.alto, 25);
+  assert.equal(k.ancho, 32 + 15 + 4, "el índice, 33 menos el solape, y una caja de 15 + 4");
+  // Doble clic en el primer elemento: se escribe, y un elemento nuevo rellena con ceros lo que falta.
+  d = ED.editar(d, CTX, id, 0);
+  for (const t of ["Backspace", "4", ",", "5"]) d = ED.teclear(d, t);
+  d = ED.confirmar(d, CTX);
+  assert.deepEqual(nodoDe(d, id).config.value, [4.5]);
+  d = ED.editar(d, CTX, id, 3);
+  d = ED.confirmar(ED.teclear(d, "7"), CTX);
+  assert.deepEqual(nodoDe(d, id).config.value, [4.5, 0, 0, 7]);
+  // Estirar por su asa de la derecha: un elemento más por cada ancho de caja.
+  n = nodoDe(d, id);
+  const w = D.anchoElementoArray(n, CTX);
+  d = ED.pulsar({ ...d, seleccion: [id] }, CTX, { tipo: "asa", nodo: id, lado: "derecha" }, { x: 200, y: 110 });
+  d = ED.moverA(d, CTX, { x: 200 + 2 * w, y: 110 });
+  d = ED.soltar(d, CTX, FONDO, { x: 200 + 2 * w, y: 110 });
+  assert.equal(nodoDe(d, id).config.visibles, 3);
+  const html = contenido(d, CTX, tipos(d.g, CAT));
+  assert.equal((html.match(/class="celda-array/g) ?? []).length, 3);
+  assert.match(html, />4,5</);
+  // Un booleano se alterna con el doble clic.
+  let b = ED.inicial();
+  b = poner(b, "arr-const", { x: 10, y: 10 });
+  const bid = b.seleccion[0];
+  b = { ...b, g: Gr.fijarConfig(b.g, bid, { type: { array: "boolean" }, value: [] }) };
+  b = ED.editar(b, CTX, bid, 0);
+  assert.deepEqual(nodoDe(b, bid).config.value, [true]);
 });

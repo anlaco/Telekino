@@ -111,6 +111,9 @@ const REJILLAS = {
   "palette.functions.programming.string.path-array-string-conversion": { columnas: 4, celdas: {} },
   "palette.functions.programming.string.flatten-unflatten-string": { columnas: 2, celdas: {} },
   "palette.controls.modern.string-and-path": { columnas: 3, celdas: {} },
+  // Array, de capturas-labview/array/subpaleta-array-5-columnas.png: 5 columnas y 34 elementos; en la
+  // última fila, Remove Duplicates y, dejando una celda libre, las tres carpetas.
+  "palette.functions.programming.array": { columnas: 5, celdas: { unsorted: [6, 2] } },
   // Dialog & User Interface, de capturas-labview/errores/59-paleta-dialog-ui.png: 4 columnas y 23 elementos.
   "palette.functions.programming.dialog-and-user-interface": { columnas: 4, celdas: {} },
   // Data Containers (Array, Matrix & Cluster), de errores/300-controls-data-containers.png: 2 columnas y 8 elementos.

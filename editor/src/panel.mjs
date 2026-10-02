@@ -25,7 +25,7 @@
 import * as Et from "./etiquetas.mjs";
 import { BOOLEANOS, dibujoBooleano, estadoError } from "./glifos.mjs";
 import * as Gr from "../../nucleo/grafo.mjs";
-import { convertirValor, formatear, leerNumero } from "../../nucleo/tipos.mjs";
+import { convertirValor, elementoPorDefecto, formatear, leerElemento, leerNumero, ponerElemento } from "../../nucleo/tipos.mjs";
 
 export const inicial = (g = Gr.nuevo()) => ({ g, seleccion: [], accion: null, edicion: null, menu: null });
 
@@ -44,7 +44,24 @@ export const CONTROLES = {
   // Un cluster: de momento sólo los de error (Error In y Error Out), que se distinguen por `config.style`.
   "cluster-control": { etiqueta: "Cluster", incrementador: false, cluster: true },
   "cluster-indicator": { etiqueta: "Cluster", incrementador: false, cluster: true },
+  // Un array de una dimensión: el índice y la caja de sus elementos (capturas-labview/array/panel-array-1a1.png).
+  "arr-control": { etiqueta: "Array", incrementador: false, array: true, control: true },
+  "arr-indicator": { etiqueta: "Array", incrementador: false, array: true, control: false },
 };
+
+/**
+ * Un array del panel, medido a 1:1 en capturas-labview/array/panel-array-1a1.png (con un elemento numérico DBL): el
+ * índice, de 41 × 26 px, y la caja de los elementos a su derecha y 3 px más abajo, de 72 × 33 (el elemento, de
+ * 67 × 25, con 3 px de bisel a los lados y 4 arriba y abajo). Los otros elementos tienen las medidas de su control.
+ */
+export const MEDIDAS_ARRAY_PANEL = { indice: 41, altoIndice: 26, bajaCaja: 3, biselX: 3, biselY: 4, numerico: [67, 25], cadena: [100, 24], booleano: [30, 25] };
+export const tipoElemento = (n) => n.config?.type?.array ?? "number";
+export const visiblesPanel = (config) => Math.max(1, config?.visibles ?? 1);
+/** Lo que mide cada elemento, según su tipo. */
+export const medidaElemento = (t) => (t === "string" ? MEDIDAS_ARRAY_PANEL.cadena : t === "boolean" ? MEDIDAS_ARRAY_PANEL.booleano : MEDIDAS_ARRAY_PANEL.numerico);
+const esArrayPanel = (n) => !!CONTROLES[n?.tipo]?.array;
+/** Los valores de un array del panel: los que le dejó el último Run, si es un indicador, o los suyos. */
+export const valoresDeArray = (n, valores) => valores?.[n.id] ?? n.config?.value ?? [];
 
 /**
  * Los controles de error de Controls ▸ Modern ▸ Data Containers (DT-043): un cluster
@@ -106,6 +123,11 @@ const inicioCasilla = (tipo) => (CONTROLES[tipo]?.incrementador ? MEDIDAS_PANEL.
 export function cajaObjeto(tipo, x, y, config) {
   const M = MEDIDAS_PANEL;
   if (claseError(tipo, config)) return { x, y, ancho: MEDIDAS_ERROR.ancho, alto: MEDIDAS_ERROR.alto, casilla: 0 };
+  if (CONTROLES[tipo]?.array) {
+    const A = MEDIDAS_ARRAY_PANEL;
+    const [ew, eh] = medidaElemento(config?.type?.array ?? "number");
+    return { x, y, ancho: A.indice + visiblesPanel(config) * ew + 2 * A.biselX, alto: Math.max(A.altoIndice, A.bajaCaja + eh + 2 * A.biselY), casilla: A.indice };
+  }
   const b = estiloDe(tipo, config);
   if (b) return { x, y, ancho: b.ancho, alto: b.alto, casilla: 0, separacion: SEPARACION_BOOLEANO };
   if (CONTROLES[tipo]?.cadena) return { x, y, ancho: MEDIDAS_CADENA_PANEL.ancho, alto: MEDIDAS_CADENA_PANEL.alto, casilla: 0 };
@@ -167,7 +189,40 @@ function objetoError(n, elegido, edicion, valores) {
     `</div>`;
 }
 
+/** El incrementador de un elemento numérico: sólo el dibujo (no se pulsa: los pasos son los del índice). */
+const INCREMENTADOR_DECORADO = INCREMENTADOR.replace(/<div class="flecha-inc"[^>]*><\/div>/g, "");
+
+/**
+ * Un array del panel: el índice con su incrementador a la izquierda y, a su derecha, la caja con los elementos que se
+ * ven a partir del índice. Los que pasan del final se enseñan en gris, con su valor por defecto. Cada elemento lleva
+ * `data-k` (su posición en el array) para que un clic escriba en él (sólo en un control).
+ */
+function objetoArray(n, ctx, elegido, edicion, valores) {
+  const k = caja(n);
+  const A = MEDIDAS_ARRAY_PANEL;
+  const t = tipoElemento(n);
+  const control = CONTROLES[n.tipo].control;
+  const lista = valoresDeArray(n, valores);
+  const [ew, eh] = medidaElemento(t);
+  const i0 = n.config?.indice ?? 0;
+  const e = edicion?.valor && edicion.nodo === n.id && edicion.elem !== undefined ? edicion : null;
+  const celdas = Array.from({ length: visiblesPanel(n.config) }, (_, j) => {
+    const i = i0 + j;
+    const hay = i < lista.length;
+    const editando = e?.elem === i;
+    const texto = editando ? (e.todo ? `<span class="texto-elegido">${esc(e.texto)}</span>` : `<span>${esc(e.texto)}</span><span class="caret"></span>`) : `<span>${esc(t === "string" ? String(lista[i] ?? "") : t === "boolean" ? (lista[i] ? "T" : "F") : formatear(lista[i] ?? elementoPorDefecto(t), t, ctx.separador))}</span>`;
+    const inc = t !== "string" && t !== "boolean" && control ? INCREMENTADOR_DECORADO : "";
+    const ini = inc ? MEDIDAS_PANEL.incrementador - MEDIDAS_PANEL.solape : 0;
+    return `<div class="elem-array${hay ? "" : " vacio"}${control ? "" : " indicador"}${editando ? " editando-valor" : ""}" data-k="${i}" style="width:${px(ew)};height:${px(eh)}">${inc}<div class="casilla-elem${t === "string" ? " cadena" : ""}" style="left:${px(ini)};right:0"><span class="valor">${texto}</span></div></div>`;
+  }).join("");
+  const indice = `<div class="arr-indice" style="width:${px(A.indice)};height:${px(A.altoIndice)}">${INCREMENTADOR}<div class="arr-campo"><span>${i0}</span></div></div>`;
+  const asa = elegido ? `<div class="asa-array" data-asa-array="1" style="left:${px(k.ancho - 4)};top:${px(A.bajaCaja + (eh + 2 * A.biselY) / 2 - 3)}"></div>` : "";
+  return `<div class="objeto-panel array ${control ? "control" : "indicador"}${elegido ? " seleccionado" : ""}${e ? " editando-valor" : ""}" data-nodo="${esc(n.id)}" style="left:${px(k.x)};top:${px(k.y)};width:${px(k.ancho)};height:${px(k.alto)}">` +
+    `${indice}<div class="arr-caja" style="left:${px(A.indice - 0)};top:${px(A.bajaCaja)};width:${px(k.ancho - A.indice)};height:${px(eh + 2 * A.biselY)};padding:${A.biselY}px ${A.biselX}px">${celdas}</div>${asa}</div>`;
+}
+
 function objeto(n, ctx, elegido, edicion, valores) {
+  if (esArrayPanel(n)) return objetoArray(n, ctx, elegido, edicion, valores);
   if (claseError(n.tipo, n.config)) return objetoError(n, elegido, edicion, valores);
   const k = caja(n);
   const c = CONTROLES[n.tipo];
@@ -214,7 +269,7 @@ export function contenido(p, ctx) {
 function esquina(bloque, pt, config) {
   const k = cajaObjeto(bloque, 0, 0, config);
   // Un booleano cuelga por el centro de su dibujo.
-  const mitad = estiloDe(bloque, config) || CONTROLES[bloque]?.cadena || claseError(bloque, config) ? k.ancho / 2 : k.casilla + MEDIDAS_PANEL.casilla / 2;
+  const mitad = estiloDe(bloque, config) || CONTROLES[bloque]?.cadena || CONTROLES[bloque]?.array || claseError(bloque, config) ? k.ancho / 2 : k.casilla + MEDIDAS_PANEL.casilla / 2;
   return { x: Math.round(pt.x - mitad), y: Math.round(pt.y - k.alto / 2) };
 }
 
@@ -240,7 +295,7 @@ function colocar(p, ctx, pt) {
 export function pulsar(p, ctx, sobre, pt, shift = false) {
   // Pulsar fuera de la etiqueta en la que se escribe confirma lo escrito, y
   // nada más.
-  const enLoQueSeEscribe = sobre.id === p.edicion?.nodo && (p.edicion?.valor ? (sobre.tipo === "casilla" && !p.edicion.campo) || (sobre.tipo === "campo" && sobre.campo === p.edicion.campo) : sobre.tipo === "etiqueta");
+  const enLoQueSeEscribe = sobre.id === p.edicion?.nodo && (p.edicion?.valor ? (sobre.tipo === "elem" && sobre.k === p.edicion.elem) || (sobre.tipo === "casilla" && !p.edicion.campo && p.edicion.elem === undefined) || (sobre.tipo === "campo" && sobre.campo === p.edicion.campo) : sobre.tipo === "etiqueta");
   // Pulsar fuera de lo que se escribe lo confirma, y nada más, como en el vídeo.
   if (p.edicion && !enLoQueSeEscribe) return confirmar(p);
   if (p.edicion) return p;
@@ -257,8 +312,17 @@ export function pulsar(p, ctx, sobre, pt, shift = false) {
     if (sobre.campo === "status") return { ...p, g: Gr.fijarValor(p.g, nodo.id, { ...valorError(nodo, p.valores), status: !valorError(nodo, p.valores).status }) };
     return editarValor(p, ctx, sobre.id, false, sobre.campo);
   }
-  // Las flechas del incrementador suman o restan 1 por clic, como en LabVIEW.
-  if (sobre.tipo === "paso") return { ...p, g: pasoValor(p.g, sobre.id, sobre.paso) };
+  // Las flechas del incrementador suman o restan 1 por clic, como en LabVIEW; en un array, mueven el índice.
+  if (sobre.tipo === "paso") return { ...p, g: esArrayPanel(p.g.nodos.find((m) => m.id === sobre.id)) ? pasoIndice(p.g, sobre.id, sobre.paso) : pasoValor(p.g, sobre.id, sobre.paso) };
+  // Un elemento de un array de control se escribe; la asa de la caja la estira.
+  if (sobre.tipo === "elem") {
+    const nodo = p.g.nodos.find((m) => m.id === sobre.id);
+    return CONTROLES[nodo?.tipo]?.control ? editarElemento(p, ctx, sobre.id, sobre.k, false) : pulsar(p, ctx, { tipo: "objeto", id: sobre.id }, pt, shift);
+  }
+  if (sobre.tipo === "asa-array") {
+    const nodo = p.g.nodos.find((m) => m.id === sobre.id);
+    return { ...p, accion: { tipo: "estirar-array", nodo: sobre.id, x0: pt.x, visibles0: visiblesPanel(nodo.config), ancho: medidaElemento(tipoElemento(nodo))[0] } };
+  }
   // Un clic en la casilla de un control escribe en ella, con el cursor al final.
   const n = p.g.nodos.find((m) => m.id === sobre.id);
   if (sobre.tipo === "casilla" && (CONTROLES[n?.tipo]?.incrementador || n?.tipo === "str-control")) return editarValor(p, ctx, sobre.id, false);
@@ -293,6 +357,8 @@ export function moverA(p, ctx, pt) {
     }
     case "rectangulo":
       return { ...p, accion: { ...accion, x1: pt.x, y1: pt.y } };
+    case "estirar-array":
+      return { ...p, g: Gr.fijarConfig(p.g, accion.nodo, { visibles: Math.max(1, accion.visibles0 + Math.round((pt.x - accion.x0) / accion.ancho)) }) };
     default:
       return p;
   }
@@ -376,6 +442,21 @@ export function editarValor(p, ctx, id, todo, campo) {
   return n ? { ...p, edicion: { nodo: id, valor: true, texto: textoValor(n, ctx, p.valores), todo, ...(esCadena(n) ? { cadena: true } : {}) }, seleccion: [], accion: null } : p;
 }
 
+/** Una flecha del índice de un array: baja o sube la primera posición que se ve (nunca por debajo de 0). */
+const pasoIndice = (g, id, paso) => Gr.fijarConfig(g, id, { indice: Math.max(0, (g.nodos.find((m) => m.id === id).config?.indice ?? 0) + paso) });
+
+/** Escribir en un elemento de un array: con un clic, el cursor al final; con doble clic, todo seleccionado. */
+export function editarElemento(p, ctx, id, k, todo) {
+  const n = p.g.nodos.find((m) => m.id === id);
+  if (!n) return p;
+  const t = tipoElemento(n);
+  const v = valoresDeArray(n, p.valores)[k];
+  // Un booleano se alterna con el clic, como un interruptor.
+  if (t === "boolean") return { ...p, g: Gr.fijarValor(p.g, id, ponerElemento(valoresDeArray(n, p.valores), k, !v, t)), seleccion: [], accion: null };
+  const texto = t === "string" ? String(v ?? "") : formatear(v ?? 0, t, ctx.separador);
+  return { ...p, edicion: { nodo: id, valor: true, elem: k, texto, todo, ...(t === "string" ? { cadena: true } : {}) }, seleccion: [], accion: null };
+}
+
 /** Una flecha del incrementador: el valor sube o baja 1. */
 function pasoValor(g, id, paso) {
   const n = g.nodos.find((m) => m.id === id);
@@ -391,6 +472,15 @@ export function confirmar(p) {
   const e = p.edicion;
   if (!e) return p;
   if (!e.valor) return { ...p, g: Gr.fijarEtiqueta(p.g, e.nodo, e.texto), edicion: null };
+  // Un elemento de un array: se lleva a su tipo; lo que no vale lo deja como estaba.
+  if (e.elem !== undefined) {
+    const n = p.g.nodos.find((m) => m.id === e.nodo);
+    const t = tipoElemento(n);
+    const v = leerElemento(e.texto, t);
+    if (v === undefined) return { ...p, edicion: null };
+    const { [e.nodo]: _, ...valores } = p.valores ?? {};
+    return { ...p, g: Gr.fijarValor(p.g, e.nodo, ponerElemento(valoresDeArray(n, p.valores), e.elem, v, t)), valores, edicion: null };
+  }
   // Un campo de un control de error: code se lleva a I32 y source se guarda tal cual.
   if (e.campo) {
     const n = p.g.nodos.find((m) => m.id === e.nodo);

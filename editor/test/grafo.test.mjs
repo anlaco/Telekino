@@ -455,3 +455,43 @@ test("las comparaciones y Select toman cadenas y no las mezclan con números", (
   const c = conectar(d.g, CAT, sal(d.ids[1]), ent(d.ids[0], "char")).g;
   assert.equal(tipos(c, CAT).entradas.get(`${d.ids[0]}.char`), "number");
 });
+
+// Array, capturada en LabVIEW 2026 Q3 (array/subpaleta-array-5-columnas.png y las hojas de ayuda
+// contextual array/ayuda-NN.png): 34 elementos, de los que están hechos los de una dimensión; los
+// terminales son los de la ayuda y las cajas, las medidas del diagrama a 1:1 (array/60-funciones.png).
+test("cada función de array se pone en el diagrama con sus terminales", () => {
+  const ARRAY = "palette.functions.programming.array";
+  const todas = INV.hijos(ARRAY).filter((e) => !e.id.endsWith(".thumbtack") && !INV.tieneContenido(e.id));
+  const hechas = todas.filter((e) => !esHueco(e) && e.bloque);
+  assert.equal(todas.length, 34);
+  assert.equal(hechas.length, 17, "las de una dimensión");
+  for (const e of hechas) {
+    assert.ok(CAT.tiene(e.bloque), `${e.id}: su bloque ${e.bloque} no está en el catálogo`);
+    assert.ok(G.FUNCIONES[ultimo(e.id)] && G.CAJAS[ultimo(e.id)], `${e.id}: sin glifo o sin caja`);
+    if (e.bloque === "arr-const") continue;
+    const { g, ids } = con(e.bloque);
+    const nodo = g.nodos.find((n) => n.id === ids[0]);
+    const { in: ins, out: outs } = CAT.puertos(nodo);
+    assert.deepEqual(terminales(nodo, CTX).map((t) => t.puerto), [...ins, ...outs].map((p) => p.name), e.id);
+    tipos(g, CAT);
+  }
+  for (const e of todas.filter((x) => esHueco(x))) assert.ok(G.SUBPALETAS[ultimo(e.id)] || (G.FUNCIONES[ultimo(e.id)] && G.CAJAS[ultimo(e.id)]), `${e.id}: sin glifo`);
+  const etiquetas = (b) => {
+    const p = CAT.puertos({ tipo: b });
+    return [[...p.in].map((q) => q.label), p.out.map((q) => q.label)];
+  };
+  assert.deepEqual(etiquetas("replace-array-subset"), [["n-dimension array", "index 0", "new element/subarray"], ["output array"]]);
+  assert.deepEqual(etiquetas("delete-from-array"), [["n-dim array", "length (1)", "index 0 (last elem)"], ["array w/ subset deleted", "deleted portion"]]);
+  assert.deepEqual(etiquetas("rotate-1d-array"), [["n", "array"], ["array (last n elements first)"]]);
+  assert.deepEqual(etiquetas("split-1d-array"), [["array", "index"], ["first subarray", "second subarray"]]);
+  assert.deepEqual(etiquetas("increment-array-element"), [["array in", "index"], ["array out"]]);
+  const medida = (b) => {
+    const [x0, y0, x1, y1] = G.CAJAS[b];
+    return [(x1 - x0) / 1.5, (y1 - y0) / 1.5];
+  };
+  assert.deepEqual(medida("array-size"), [32, 21]);
+  assert.deepEqual(medida("array-subset"), [32, 35]);
+  assert.deepEqual(medida("reverse-1d-array"), [32, 23]);
+  assert.deepEqual(medida("rotate-1d-array"), [32, 18]);
+  assert.deepEqual(G.TAMANOS["sort-2d-array"], [44, 32]);
+});

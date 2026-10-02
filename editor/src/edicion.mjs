@@ -26,10 +26,10 @@
 //              nodo o de uno de sus terminales; `en`, el punto del lienzo donde se hizo
 //   aviso      por qué no se pudo hacer lo último (spec/05 regla 31)
 
-import { CONSTANTES, MEDIDAS_ESTRUCTURA, MEDIDAS_SECUENCIA, TAM_BORDE, activoDe, anchoSecuencia, anchosMarcos, caja, cajaEtiqueta, codosPorDefecto, dentroDe, esApilada, esBooleano, esBorde, esCase, esEstructura, esFlat, esSecuencia, etiquetaMarco, extremos, izquierdasMarcos, marcoEnX, marcosDe, medidasCompuesto, moverTramo, rama, terminales } from "./diagrama.mjs";
+import { CONSTANTES, MEDIDAS_ESTRUCTURA, anchoElementoArray, tipoElementoArray, valoresArray, visiblesArray, MEDIDAS_SECUENCIA, TAM_BORDE, activoDe, anchoSecuencia, anchosMarcos, caja, cajaEtiqueta, codosPorDefecto, dentroDe, esApilada, esBooleano, esBorde, esCase, esEstructura, esFlat, esSecuencia, etiquetaMarco, extremos, izquierdasMarcos, marcoEnX, marcosDe, medidasCompuesto, moverTramo, rama, terminales } from "./diagrama.mjs";
 import * as Et from "./etiquetas.mjs";
 import * as Gr from "../../nucleo/grafo.mjs";
-import { DBL, NUMERICOS, POR_ABREVIATURA, convertirValor, esEntero, esNumerico, leerNumero } from "../../nucleo/tipos.mjs";
+import { DBL, NUMERICOS, POR_ABREVIATURA, convertirValor, esArray, esEntero, esNumerico, formatear, leerElemento, leerNumero, ponerElemento } from "../../nucleo/tipos.mjs";
 
 /** El valor de una constante de error: el suyo, con lo que falte a cero. */
 const valorConstanteError = (n) => ({ status: false, code: 0, source: "", ...(n.config?.value ?? {}) });
@@ -624,6 +624,12 @@ export function moverA(d, ctx, p) {
       return { ...d, g: Gr.fijarSitioEtiqueta(d.g, accion.nodo, "diagrama", k.dx + dx, k.dy + dy), accion: { ...accion, x: accion.x + dx, y: accion.y + dy } };
     }
     case "estirar": {
+      // Una constante de array enseña un elemento más por cada ancho de elemento que se estira por la derecha.
+      const arr = accion.g0.nodos.find((k) => k.id === accion.nodo);
+      if (arr?.tipo === "arr-const") {
+        const visibles = Math.max(1, visiblesArray(arr) + Math.round((p.x - accion.x0) / anchoElementoArray(arr, ctx)));
+        return { ...d, g: Gr.fijarConfig(accion.g0, accion.nodo, { visibles }) };
+      }
       if (esEstructura(accion.g0.nodos.find((k) => k.id === accion.nodo), ctx)) return { ...d, g: estirarEstructura(accion, p, ctx) };
       // Cada celda que se estira es una entrada más; por arriba, las nuevas
       // entran encima y las que había conservan sus cables.
@@ -740,6 +746,15 @@ export function editar(d, ctx, id, campo) {
     return { ...d, edicion: { nodo: id, campo, texto: String(valorConstanteError(n)[campo]), todo: true, ...(campo === "source" ? { cadena: true } : {}) }, seleccion: [id], accion: null, menu: null };
   }
   if (n?.tipo === "expression-node") return { ...d, edicion: { nodo: id, texto: n.config?.expression ?? "x", todo: true }, seleccion: [id], accion: null, menu: null };
+  // La constante de array: se escribe en un elemento (`campo` es su índice); un booleano se alterna.
+  if (n?.tipo === "arr-const") {
+    const k = Number(campo ?? n.config?.indice ?? 0);
+    const t = tipoElementoArray(n);
+    const v = valoresArray(n)[k];
+    if (t === "boolean") return { ...d, g: Gr.fijarConfig(d.g, id, { value: ponerElemento(valoresArray(n), k, !v, t) }), seleccion: [id], accion: null, menu: null };
+    const texto = t === "string" ? String(v ?? "") : formatear(v ?? 0, t, ctx.separador);
+    return { ...d, edicion: { nodo: id, elem: k, texto, todo: true, ...(t === "string" ? { cadena: true } : {}) }, seleccion: [id], accion: null, menu: null };
+  }
   if (!n || !CONSTANTES[n.tipo]?.editable) return d;
   // En una constante de cadena Intro baja de línea (como en una etiqueta), y el texto se guarda tal cual.
   return { ...d, edicion: { nodo: id, texto: CONSTANTES[n.tipo].texto(n, ctx), todo: true, ...(CONSTANTES[n.tipo].cadena ? { cadena: true } : {}) }, seleccion: [id], accion: null, menu: null };
@@ -772,6 +787,12 @@ export function confirmar(d, ctx) {
   if (e.etiqueta) return { ...d, g: Gr.fijarEtiqueta(d.g, e.nodo, e.texto), edicion: null };
   if (e.marco) return { ...d, g: escribirMarco(d.g, ctx, e.nodo, e.texto), edicion: null };
   const n = d.g.nodos.find((k) => k.id === e.nodo);
+  // Un elemento de una constante de array: se lleva al tipo de sus elementos; lo que no vale lo deja como estaba.
+  if (e.elem !== undefined) {
+    const t = tipoElementoArray(n);
+    const v = leerElemento(e.texto, t);
+    return v === undefined ? { ...d, edicion: null } : { ...d, g: Gr.fijarConfig(d.g, n.id, { value: ponerElemento(valoresArray(n), e.elem, v, t) }), edicion: null };
+  }
   // Un campo de la constante de error: code se lleva a I32 y source se guarda tal cual.
   if (e.campo) {
     const valor = e.campo === "code" ? (() => { const l = leerNumero(e.texto, "i32"); return l && convertirValor(l.valor, "i32"); })() : e.texto;
@@ -828,6 +849,19 @@ export function orden(d, id, ctx) {
     const clave = `include-${extremo}-limit`;
     const n = d.g.nodos.find((k) => k.id === nodo);
     return cerrar(Gr.fijarConfig(d.g, nodo, { [clave]: !(n.config?.[clave] ?? extremo === "lower") }));
+  }
+  // Indexado de los túneles de un bucle (array/tunel-salida-menu-modo.png): Last Value o Indexing en la salida, y
+  // Enable o Disable Indexing en la entrada, que sólo se enciende si lo que llega es un array.
+  if (id.endsWith(".tunnel-mode.last-value") || id.endsWith(".tunnel-mode.indexing")) {
+    const indexado = id.endsWith("indexing");
+    const t = d.g.nodos.find((k) => k.id === nodo);
+    return cerrar(!!t.config?.indexado === indexado ? d.g : Gr.fijarConfig(d.g, nodo, { indexado }));
+  }
+  if (id.endsWith(".enable-indexing")) {
+    const t = d.g.nodos.find((k) => k.id === nodo);
+    if (t.config?.indexado) return cerrar(Gr.fijarConfig(d.g, nodo, { indexado: false }));
+    const cable = d.g.cables.find((k) => k.a.nodo === nodo);
+    return esArray(cable && Gr.tipos(d.g, ctx.cat).cables.get(cable.id)?.tipo) ? cerrar(Gr.fijarConfig(d.g, nodo, { indexado: true })) : cerrar(d.g);
   }
   if (id.endsWith(".create.constant")) return crearConstante({ ...d, menu: null }, ctx, nodo, puerto);
   // Add Shift Register: el par aparece en los bordes, a la altura del clic (structures/shift-register.png).
@@ -890,6 +924,8 @@ export function variantes(d) {
     const otro = marcosDe(n).length === 2 ? ` ${1 - activoDe(n)}` : "";
     return { ocultos: new Set(), rotulos: new Map([[`${r}.show-frame`, `Show Frame${otro}`], [`${r}.make-this-frame`, `Make This Frame${otro}`]]) };
   }
+  // Un túnel de entrada indexado ofrece apagar el indexado: la misma fila cambia de nombre.
+  if (n?.tipo === "tunnel-in" && n.config?.indexado) return { ocultos: new Set(), rotulos: new Map([[`${r}.enable-indexing`, "Disable Indexing"]]) };
   if (n?.tipo === "case-selector") {
     const caso = d.g.nodos.find((k) => k.id === n.dentro);
     return { ocultos: fila(caso && esBooleano(caso) ? "numeric-palette" : "boolean-palette"), rotulos: new Map() };
@@ -923,7 +959,7 @@ export function marcados(d) {
   }
   if (esCase(n) || esSecuencia(n)) m.add(`${r}.auto-grow`);
   if (n.tipo === "case-tunnel-out" && n.config?.["use-default"]) m.add(`${r}.use-default-if-unwired`);
-  if (n.tipo === "tunnel-out") m.add(`${r}.tunnel-mode.last-value`);
+  if (n.tipo === "tunnel-out") m.add(`${r}.tunnel-mode.${n.config?.indexado ? "indexing" : "last-value"}`);
   return m;
 }
 

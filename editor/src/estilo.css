@@ -510,3 +510,27 @@ svg { display: block; overflow: visible; }
 .boton-dialogo { min-width: 70px; height: 22px; padding: 0 10px; font: inherit; color: #000; background: #fdfdfd; border: 1px solid #adadad; border-radius: 3px; cursor: default; }
 .boton-dialogo.defecto { border: 1px solid #0078d7; outline: 1px dotted #000; outline-offset: -3px; }
 .boton-dialogo.hueco { color: #8a8a8a; font-style: italic; }
+
+/* La constante de array: el índice y la caja de sus elementos (array/constante-array.png). */
+.constante-array { position: absolute; left: 0; top: 0; font-size: var(--fuente); line-height: 1; }
+.indice-array { position: absolute; left: 0; top: 0; box-sizing: border-box; background: #fff; border: 1px solid; padding: 1px; display: flex; align-items: center; }
+.indice-array .paso-indice { font-size: 7px; width: 9px; letter-spacing: -1px; color: #000; }
+.indice-array .campo-indice { flex: 1; border: 1px solid #7a7a7a; height: 100%; box-sizing: border-box; padding-left: 3px; display: flex; align-items: center; }
+.caja-array { position: absolute; top: 0; box-sizing: border-box; background: #fff; border: 1px solid; padding: 1px; display: flex; }
+.celda-array { box-sizing: border-box; height: 21px; margin-top: 1px; display: flex; align-items: center; justify-content: center; background: #fff; border: 1px solid; white-space: pre; }
+.celda-array.vacia { background: #e8e8f8; color: #8a8aa0; }
+.celda-array.editando { cursor: text; }
+
+/* Un array del panel: el índice y la caja de sus elementos (array/panel-array-1a1.png). */
+.objeto-panel.array { background: none; }
+.objeto-panel.array .arr-indice { position: absolute; left: 0; top: 0; box-sizing: border-box; display: flex; align-items: center; background: #fff; border: 1px solid #b4b4b4; }
+.objeto-panel.array .arr-indice .incrementador { position: relative; left: 0; width: 16px; height: 25px; flex: none; }
+.objeto-panel.array .arr-campo { flex: 1; height: 100%; display: flex; align-items: center; padding-left: 3px; box-sizing: border-box; color: #0000ff; background: #fff; }
+.objeto-panel.array .arr-caja { position: absolute; box-sizing: border-box; display: flex; background: #a8a8a8; border: 1px solid; border-color: #7a7a7a #f2f2f2 #f2f2f2 #7a7a7a; }
+.objeto-panel.array .elem-array { position: relative; flex: none; box-sizing: border-box; }
+.objeto-panel.array .elem-array .incrementador { position: absolute; left: 0; top: 0; width: 16px; height: 25px; }
+.objeto-panel.array .casilla-elem { position: absolute; top: 0; bottom: 0; box-sizing: border-box; display: flex; align-items: center; padding: 0 3px; background: #fff; border: 1px solid #7a7a7a; cursor: text; white-space: pre; }
+.objeto-panel.array .elem-array.indicador .casilla-elem { background: #d1d1d1; cursor: default; }
+.objeto-panel.array .elem-array.vacio .casilla-elem { background: #ececec; color: #9a9a9a; }
+.objeto-panel.array .casilla-elem.cadena { line-height: 15px; }
+.asa-array { position: absolute; width: 7px; height: 7px; background: #0078d7; border: 1px solid #fff; box-sizing: border-box; cursor: ew-resize; }

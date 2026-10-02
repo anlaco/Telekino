@@ -194,3 +194,53 @@ test("un vi de cadenas se guarda, se abre igual y se ejecuta", async () => {
   const escritos = await ejecutar(c, { [idControl]: "uno\ndos" });
   assert.equal(escritos[idIndicador], "uno\ndoslínea 1\nlínea 2\t");
 });
+
+// M6: un For con un array de constante, un túnel indexado, un control y un indicador de array con su índice y
+// sus elementos visibles: se guarda, se abre igual (también `indexado`, `visibles` e `indice`) y se ejecuta.
+test("un vi de arrays se guarda, se abre igual y se ejecuta", async () => {
+  let g = Gr.nuevo();
+  let r = Gr.crearEnPanel(g, CAT, "arr-control", 60, 60, "Array", { type: { array: "number" }, value: [] });
+  g = Gr.fijarConfig(Gr.fijarValor(r.g, r.id, [1, 2, 3]), r.id, { visibles: 3, indice: 1 });
+  const control = r.id;
+  r = Gr.crearEnPanel(g, CAT, "arr-indicator", 400, 60, "Array", { type: { array: "number" }, value: [] });
+  g = r.g;
+  const indicador = r.id;
+  r = Gr.crearNodo(g, CAT, "sort-1d-array", 200, 100);
+  g = r.g;
+  const orden = r.id;
+  r = Gr.crearNodo(g, CAT, "arr-const", 40, 200);
+  g = Gr.fijarConfig(r.g, r.id, { type: { array: "i32" }, value: [5, 4], visibles: 2 });
+  g = Gr.conectar(g, CAT, { nodo: control, puerto: "result", dir: "out" }, { nodo: orden, puerto: "array", dir: "in" }).g;
+  g = Gr.conectar(g, CAT, { nodo: orden, puerto: "result", dir: "out" }, { nodo: indicador, puerto: "value", dir: "in" }).g;
+  const texto = aTexto(g, CAT);
+  const abierto = leer(texto, CAT);
+  assert.equal(aTexto(abierto, CAT), texto, "guardar lo abierto da el mismo fichero");
+  const c0 = abierto.nodos.find((n) => n.tipo === "arr-control");
+  assert.deepEqual([c0.config.value, c0.config.visibles, c0.config.indice], [[1, 2, 3], 3, 1]);
+  assert.deepEqual(abierto.nodos.find((n) => n.tipo === "arr-const").config.value, [5, 4]);
+  const { compilar } = await import("../../nucleo/compilador.mjs");
+  const { ejecutar } = await import("../../nucleo/ejecutar.mjs");
+  const c = compilar(abierto, CAT);
+  assert.ok(!c.errores, JSON.stringify(c.errores));
+  const escritos = await ejecutar(c, { [c0.id]: [3, 1, 2] });
+  assert.deepEqual(escritos[abierto.nodos.find((n) => n.tipo === "arr-indicator").id], [1, 2, 3]);
+});
+
+test("el indexado de un túnel de bucle se guarda y se abre", () => {
+  let g = Gr.nuevo();
+  let r = Gr.crearEstructura(g, CAT, "for-loop", 0, 0, 200, 150);
+  g = r.g;
+  const f = r.id;
+  r = Gr.crearNodo(g, CAT, "arr-const", 0, 0);
+  g = Gr.fijarConfig(r.g, r.id, { type: { array: "number" }, value: [1] });
+  const a = r.id;
+  r = Gr.crearNodo(g, CAT, "square", 0, 0);
+  g = Gr.meter(r.g, CAT, [r.id], f);
+  g = Gr.conectarCruzando(g, CAT, { nodo: a, puerto: "result", dir: "out" }, { nodo: r.id, puerto: "x", dir: "in" }).g;
+  const antes = g.nodos.find((n) => n.tipo === "tunnel-in");
+  assert.ok(antes.config.indexado);
+  const texto = aTexto(g, CAT);
+  const abierto = leer(texto, CAT);
+  assert.ok(abierto.nodos.find((n) => n.tipo === "tunnel-in").config.indexado, "el túnel vuelve indexado");
+  assert.equal(aTexto(abierto, CAT), texto);
+});

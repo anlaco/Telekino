@@ -462,3 +462,58 @@ test("los controles Error In y Error Out se ponen en el panel con su terminal en
   // Borrar el control en el panel borra su terminal.
   assert.deepEqual(P.borrarSeleccion({ ...p, seleccion: [control.id] }).g.nodos.map((n) => n.tipo), ["cluster-indicator"]);
 });
+
+// array/panel-array-1a1.png y array-indicador-terminal.png: un array con un elemento numérico mide 114 × 36 px (el
+// índice, de 41 × 26, y la caja de 72 × 33 a su derecha); su terminal en el diagrama es de color del tipo del
+// elemento. Se escribe en los elementos, el índice los recorre y se estira para ver más.
+test("un control y un indicador de array se ponen en el panel con su terminal en el diagrama", () => {
+  const cfg = { type: { array: "number" }, value: [] };
+  let p = ponerYConfirmar(P.inicial(), "arr-control", { x: 150, y: 100 }, cfg);
+  p = ponerYConfirmar(p, "arr-indicator", { x: 450, y: 100 }, cfg);
+  const [control, indicador] = p.g.nodos;
+  assert.deepEqual([control.tipo, indicador.tipo], ["arr-control", "arr-indicator"]);
+  assert.deepEqual([control.label.text, indicador.label.text], ["Array", "Array 2"]);
+  const k = P.caja(control);
+  assert.deepEqual([k.ancho, k.alto], [41 + 67 + 6, 36]);
+  let html = P.contenido(p, CTX);
+  assert.equal((html.match(/class="elem-array/g) ?? []).length, 2);
+  assert.equal((html.match(/class="arr-indice"/g) ?? []).length, 2);
+  // El terminal del diagrama es el de un array de DBL: borde naranja y el dibujo de los índices.
+  const bd = D.contenido({ ...ED.inicial(), g: p.g }, CTX, Gr.tipos(p.g, CAT));
+  assert.equal((bd.match(/class="glifo-terminal-panel"/g) ?? []).length, 2);
+  assert.match(bd, new RegExp(COLORES.flotante));
+  assert.match(bd, />123</);
+  assert.ok(Gr.ejecutable(p.g, CAT, Gr.tipos(p.g, CAT)));
+
+  // Escribir en el elemento 2 (más allá del final): lo que falta se rellena con ceros.
+  p = P.pulsar(p, CTX, { tipo: "elem", id: control.id, k: 2 }, { x: 200, y: 112 });
+  assert.equal(p.edicion.elem, 2);
+  for (const t of ["7", ",", "5"]) p = P.teclear(p, t);
+  p = P.teclear(p, "Enter");
+  assert.deepEqual(p.g.nodos[0].config.value, [0, 0, 7.5]);
+  // El índice se mueve con sus flechas, sin pasar de 0, y los elementos que se ven empiezan en él.
+  p = P.pulsar(p, CTX, { tipo: "paso", id: control.id, paso: 1 }, { x: 160, y: 110 });
+  p = P.pulsar(p, CTX, { tipo: "paso", id: control.id, paso: 1 }, { x: 160, y: 110 });
+  assert.equal(p.g.nodos[0].config.indice, 2);
+  assert.match(P.contenido(p, CTX), /data-k="2"[^>]*>.*?7,5/s);
+  p = P.pulsar(P.pulsar(P.pulsar(p, CTX, { tipo: "paso", id: control.id, paso: -1 }, { x: 160, y: 120 }), CTX, { tipo: "paso", id: control.id, paso: -1 }, { x: 160, y: 120 }), CTX, { tipo: "paso", id: control.id, paso: -1 }, { x: 160, y: 120 });
+  assert.equal(p.g.nodos[0].config.indice, 0);
+  // Estirar la caja por su asa enseña un elemento más por cada 67 px.
+  p = { ...p, seleccion: [control.id] };
+  assert.match(P.contenido(p, CTX), /class="asa-array"/);
+  p = P.pulsar(p, CTX, { tipo: "asa-array", id: control.id }, { x: 260, y: 112 });
+  p = P.moverA(p, CTX, { x: 260 + 2 * 67, y: 112 });
+  p = P.soltar(p, CTX, FONDO, { x: 394, y: 112 });
+  assert.equal(p.g.nodos[0].config.visibles, 3);
+  assert.equal((P.contenido(p, CTX).match(/class="elem-array/g) ?? []).length, 4, "tres en el control y uno en el indicador");
+  assert.equal(P.caja(p.g.nodos[0]).ancho, 41 + 3 * 67 + 6);
+  // Un array de cadenas y uno de booleanos.
+  let q = ponerYConfirmar(P.inicial(), "arr-control", { x: 150, y: 100 }, { type: { array: "string" }, value: ["a"] });
+  assert.equal(P.caja(q.g.nodos[0]).ancho, 41 + 100 + 6);
+  q = P.pulsar(q, CTX, { tipo: "elem", id: q.g.nodos[0].id, k: 0 }, { x: 200, y: 112 });
+  q = P.confirmar(P.teclear(q, "b"));
+  assert.deepEqual(q.g.nodos[0].config.value, ["ab"]);
+  let b = ponerYConfirmar(P.inicial(), "arr-control", { x: 150, y: 100 }, { type: { array: "boolean" }, value: [] });
+  b = P.pulsar(b, CTX, { tipo: "elem", id: b.g.nodos[0].id, k: 0 }, { x: 200, y: 112 });
+  assert.deepEqual(b.g.nodos[0].config.value, [true], "un booleano se alterna con el clic");
+});
