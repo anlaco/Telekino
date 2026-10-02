@@ -19,10 +19,10 @@
 // con su punto de coerción. Lo que el compilador aún no sabe emitir se devuelve
 // como error, con el nodo; no se emite nada a medias.
 
-import { ejecutable, orden, tipos } from "./grafo.mjs";
+import { ejecutable, orden, requerido, tipos } from "./grafo.mjs";
 import { CONSTANTES_MATEMATICAS } from "./constantes.mjs";
 import { FUNCIONES, analizar } from "./expresion.mjs";
-import { ERROR, NUMERICOS, esCluster, esEntero, esNumerico, limites, representacion } from "./tipos.mjs";
+import { ERROR, NUMERICOS, esArray, esCluster, esEntero, esNumerico, limites, representacion } from "./tipos.mjs";
 import { codificar } from "./wasm.mjs";
 import { CELDAS, CIMA, EXPORTADAS, bloqueCadena, funcionesMemoria, i32 } from "./memoria.mjs";
 
@@ -31,7 +31,7 @@ export function tipoWasm(t) {
   if (t === "boolean") return "i32";
   // Una cadena viaja como su handle: la dirección de su celda en el data space;
   // un cluster, como la dirección de su bloque plano (DT-042).
-  if (t === "string" || esCluster(t)) return "i32";
+  if (t === "string" || esCluster(t) || esArray(t)) return "i32";
   if (!esNumerico(t)) return null;
   const r = representacion(t);
   if (r === "number") return "f64";
@@ -53,6 +53,9 @@ const IMPORTACIONES = [
   { modulo: "panel", nombre: "escribir_cad", params: ["i32", "i32"], results: [] },
   // Un cluster del panel: el anfitrión lo escribe en el bloque del control o lo lee del indicador.
   { modulo: "panel", nombre: "leer_clu", params: ["i32", "i32"], results: [] },
+  // Un array del panel, igual: el anfitrión lo escribe en la celda del control o lo lee del handle.
+  { modulo: "panel", nombre: "leer_arr", params: ["i32", "i32"], results: [] },
+  { modulo: "panel", nombre: "escribir_arr", params: ["i32", "i32"], results: [] },
   { modulo: "panel", nombre: "escribir_clu", params: ["i32", "i32"], results: [] },
   // Las funciones de cadena que dependen del formato de LabVIEW, en JavaScript sobre la
   // misma memoria (DT-042 b): reciben handles y la celda donde dejar su resultado.
@@ -66,6 +69,14 @@ const IMPORTACIONES = [
   ...["dec", "hex", "oct"].map((nombre) => ({ modulo: "cad", nombre, params: ["i32", "f64", "i32", "i32"], results: [] })),
   ...["frac", "exp", "eng"].map((nombre) => ({ modulo: "cad", nombre, params: ["i32", "f64", "i32", "i32", "i32"], results: [] })),
   ...["leer_dec", "leer_hex", "leer_oct", "leer_frac"].map((nombre) => ({ modulo: "cad", nombre, params: ["i32", "i32"], results: ["f64"] })),
+  // Las funciones de array de una dimensión con elementos de tamaño fijo, en JavaScript sobre la memoria.
+  { modulo: "arr", nombre: "a_reemplazar", params: Array(5).fill("i32"), results: [] },
+  { modulo: "arr", nombre: "a_insertar", params: Array(6).fill("i32"), results: [] },
+  { modulo: "arr", nombre: "a_borrar", params: Array(7).fill("i32"), results: [] },
+  { modulo: "arr", nombre: "a_ordenar", params: Array(4).fill("i32"), results: [] },
+  { modulo: "arr", nombre: "a_rotar", params: Array(4).fill("i32"), results: [] },
+  { modulo: "arr", nombre: "a_partir", params: Array(5).fill("i32"), results: [] },
+  { modulo: "arr", nombre: "a_sumar", params: Array(6).fill("i32"), results: [] },
   { modulo: "math", nombre: "random", params: [], results: ["f64"] },
   { modulo: "math", nombre: "pow", params: ["f64", "f64"], results: ["f64"] },
   // Las funciones del Expression Node que WebAssembly no trae, con su número de argumentos.
@@ -130,6 +141,8 @@ export function disposicion(t) {
 
 function constante(t, v) {
   if (esCluster(t)) return [ins("i32.const", zonaCero)];
+  // Un array vacío es el handle 0, como en LabVIEW.
+  if (esArray(t)) return [ins("i32.const", 0)];
   const vt = tipoWasm(t);
   if (vt === "f64" || vt === "f32") return [ins(`${vt}.const`, Number(v))];
   if (vt === "i64") return [ins("i64.const", typeof v === "bigint" ? BigInt.asIntN(64, v) : BigInt(Math.trunc(Number(v))))];
@@ -513,7 +526,7 @@ const BLOQUES = {
     const b = e.bufer(d.tam);
     const r = [];
     d.campos.forEach((c, i) => {
-      if (c.tipo === "string" || esCluster(c.tipo)) r.push(...copiarValor(c.tipo, e.entrada(i), b + c.off, e.temporal));
+      if (porReferencia(c.tipo)) r.push(...copiarValor(c.tipo, e.entrada(i), b + c.off, e.temporal));
       else r.push(ins("i32.const", b + c.off), ...e.entrada(i), ins(`${tipoWasm(c.tipo)}.store`));
     });
     return [...r, ins("i32.const", b)];
@@ -522,7 +535,7 @@ const BLOQUES = {
     const x = e.temporal("i32");
     const r = [...e.entrada(0), ins("local.set", x)];
     for (const c of disposicion(e.tIn(0)).campos) {
-      if (c.tipo === "string" || esCluster(c.tipo)) r.push(ins("local.get", x), ins("i32.const", c.off), ins("i32.add"));
+      if (porReferencia(c.tipo)) r.push(ins("local.get", x), ins("i32.const", c.off), ins("i32.add"));
       else r.push(ins("local.get", x), ins(`${tipoWasm(c.tipo)}.load`, c.off));
     }
     return r;
@@ -584,6 +597,189 @@ const BLOQUES = {
       ins("i32.const", b), ins("i32.const", src), ins("i32.const", msg), ins("call", idImport("dialogo_error")),
       ins("i32.const", b), ins("i32.load", ERR.code), ins("i32.const", src), ins("i32.const", b), ins("i32.const", msg),
     ];
+  },
+  // Arrays de una dimensión (DT-042): un bloque [n][relleno][elementos]; cada nodo, en su celda.
+  "array-size": (e) => [...e.entrada(0), llamarMemoria("longitud")],
+  "index-array": (e) => {
+    // Fuera de rango, el valor por defecto del tipo (spec/04 §6).
+    const t = e.tOut(0);
+    const el = elemento(t);
+    const [h, i, r] = [e.temporal("i32"), e.temporal("i32"), e.temporal(tipoWasm(t))];
+    const g = (l) => ins("local.get", l);
+    return [
+      ...e.entrada(0), ins("local.set", h), ...e.entrada(1), ins("local.set", i),
+      ...constante(t, 0), ins("local.set", r),
+      g(i), ins("i32.const", 0), ins("i32.ge_s"), g(i), g(h), llamarMemoria("longitud"), ins("i32.lt_s"), ins("i32.and"),
+      ins("if"), ...cargarElemento(t, [g(h), llamarMemoria("datos8"), g(i), ins("i32.const", el.tam), ins("i32.mul"), ins("i32.add")]), ins("local.set", r), ins("end"),
+      g(r),
+    ];
+  },
+  "build-array": (e) => {
+    // Un elemento se añade; un array se concatena. Varios arrays sin «Concatenate Inputs» dan un 2D, todavía no.
+    const t = e.tOut(0).array;
+    const el = elemento(t);
+    const n = e.cat.puertos(e.nodo).in.length;
+    const esArr = Array.from({ length: n }, (_, i) => esArray(e.tIn(i)));
+    if (esArr.every(Boolean) && !e.nodo.config?.concatenate) throw new Error("Build Array con arrays sin «Concatenate Inputs» da un array de 2 dimensiones: todavía no (M6).");
+    const celda = e.celda();
+    const ent = esArr.map(() => e.temporal("i32"));
+    const valores = esArr.map((a) => (a ? null : e.temporal(tipoWasm(t))));
+    const [total, d] = [e.temporal("i32"), e.temporal("i32")];
+    const g = (l) => ins("local.get", l);
+    const c = [];
+    esArr.forEach((a, i) => c.push(...e.entrada(i), ins("local.set", a ? ent[i] : valores[i])));
+    c.push(ins("i32.const", 0), ins("local.set", total));
+    esArr.forEach((a, i) => c.push(g(total), ...(a ? [g(ent[i]), llamarMemoria("longitud")] : [ins("i32.const", 1)]), ins("i32.add"), ins("local.set", total)));
+    c.push(ins("i32.const", celda), g(total), ins("i32.const", el.tam), ins("i32.const", el.ref ? 1 : 0), llamarMemoria("nuevo_array"), ins("local.set", d));
+    esArr.forEach((a, i) => {
+      if (!a) {
+        c.push(...guardarElemento(t, [g(d)], [g(valores[i])], e.temporal), g(d), ins("i32.const", el.tam), ins("i32.add"), ins("local.set", d));
+        return;
+      }
+      // Un array entero: sus elementos, detrás de lo que ya hay.
+      const [m, o, j] = [e.temporal("i32"), e.temporal("i32"), e.temporal("i32")];
+      c.push(g(ent[i]), llamarMemoria("longitud"), ins("local.set", m), g(ent[i]), llamarMemoria("datos8"), ins("local.set", o));
+      if (!el.ref) c.push(g(d), g(o), g(m), ins("i32.const", el.tam), ins("i32.mul"), ins("memory.copy"));
+      else {
+        const paso = (l) => [g(l), g(j), ins("i32.const", el.tam), ins("i32.mul"), ins("i32.add")];
+        c.push(ins("i32.const", 0), ins("local.set", j), ins("block"), ins("loop"), g(j), g(m), ins("i32.ge_s"), ins("br_if", 1),
+          ...copiarA(t, paso(o), paso(d), e.temporal), g(j), ins("i32.const", 1), ins("i32.add"), ins("local.set", j), ins("br", 0), ins("end"), ins("end"));
+      }
+      c.push(g(d), g(m), ins("i32.const", el.tam), ins("i32.mul"), ins("i32.add"), ins("local.set", d));
+    });
+    return [...c, ins("i32.const", celda)];
+  },
+  "initialize-array": (e) => {
+    const t = e.tIn(0);
+    const el = elemento(t);
+    const celda = e.celda();
+    const [v, n, d, i] = [e.temporal(tipoWasm(t)), e.temporal("i32"), e.temporal("i32"), e.temporal("i32")];
+    const g = (l) => ins("local.get", l);
+    const sitio = [g(d), g(i), ins("i32.const", el.tam), ins("i32.mul"), ins("i32.add")];
+    return [
+      ...e.entrada(0), ins("local.set", v), ...e.entrada(1), ins("local.tee", n), ins("i32.const", 0), g(n), ins("i32.const", 0), ins("i32.gt_s"), ins("select"), ins("local.set", n),
+      ins("i32.const", celda), g(n), ins("i32.const", el.tam), ins("i32.const", el.ref ? 1 : 0), llamarMemoria("nuevo_array"), ins("local.set", d),
+      ins("i32.const", 0), ins("local.set", i), ins("block"), ins("loop"), g(i), g(n), ins("i32.ge_s"), ins("br_if", 1),
+      ...guardarElemento(t, sitio, [g(v)], e.temporal), g(i), ins("i32.const", 1), ins("i32.add"), ins("local.set", i), ins("br", 0), ins("end"), ins("end"),
+      ins("i32.const", celda),
+    ];
+  },
+  "array-subset": (e) => {
+    // Desde `index` (recortado a [0, n]), `length` elementos (recortado a lo que queda; sin cablear, todo lo que queda).
+    const t = e.tOut(0).array;
+    const el = elemento(t);
+    const celda = e.celda();
+    const [h, n, a, l, o, d, i] = Array.from({ length: 7 }, () => e.temporal("i32"));
+    const g = (x) => ins("local.get", x);
+    const c = [
+      ...e.entrada(0), ins("local.tee", h), llamarMemoria("longitud"), ins("local.set", n),
+      ...e.entrada(1), ins("local.set", a),
+      g(a), ins("i32.const", 0), g(a), ins("i32.const", 0), ins("i32.gt_s"), ins("select"), ins("local.set", a),
+      g(a), g(n), g(a), g(n), ins("i32.lt_s"), ins("select"), ins("local.set", a),
+      ...(e.cableada(2) ? e.entrada(2) : [g(n)]), ins("local.set", l),
+      g(l), ins("i32.const", 0), g(l), ins("i32.const", 0), ins("i32.gt_s"), ins("select"), ins("local.set", l),
+      g(l), g(n), g(a), ins("i32.sub"), g(l), g(n), g(a), ins("i32.sub"), ins("i32.lt_s"), ins("select"), ins("local.set", l),
+      g(h), llamarMemoria("datos8"), g(a), ins("i32.const", el.tam), ins("i32.mul"), ins("i32.add"), ins("local.set", o),
+      ins("i32.const", celda), g(l), ins("i32.const", el.tam), ins("i32.const", el.ref ? 1 : 0), llamarMemoria("nuevo_array"), ins("local.set", d),
+    ];
+    if (!el.ref) c.push(g(d), g(o), g(l), ins("i32.const", el.tam), ins("i32.mul"), ins("memory.copy"));
+    else {
+      const paso = (x) => [g(x), g(i), ins("i32.const", el.tam), ins("i32.mul"), ins("i32.add")];
+      c.push(ins("i32.const", 0), ins("local.set", i), ins("block"), ins("loop"), g(i), g(l), ins("i32.ge_s"), ins("br_if", 1),
+        ...copiarA(t, paso(o), paso(d), e.temporal), g(i), ins("i32.const", 1), ins("i32.add"), ins("local.set", i), ins("br", 0), ins("end"), ins("end"));
+    }
+    return [...c, ins("i32.const", celda)];
+  },
+  "reverse-1d-array": (e) => {
+    const t = e.tOut(0).array;
+    const el = elemento(t);
+    const celda = e.celda();
+    const [h, n, o, d, i] = Array.from({ length: 5 }, () => e.temporal("i32"));
+    const g = (x) => ins("local.get", x);
+    const origen = [g(o), g(n), ins("i32.const", 1), ins("i32.sub"), g(i), ins("i32.sub"), ins("i32.const", el.tam), ins("i32.mul"), ins("i32.add")];
+    const destino = [g(d), g(i), ins("i32.const", el.tam), ins("i32.mul"), ins("i32.add")];
+    return [
+      ...e.entrada(0), ins("local.tee", h), llamarMemoria("longitud"), ins("local.set", n), g(h), llamarMemoria("datos8"), ins("local.set", o),
+      ins("i32.const", celda), g(n), ins("i32.const", el.tam), ins("i32.const", el.ref ? 1 : 0), llamarMemoria("nuevo_array"), ins("local.set", d),
+      ins("i32.const", 0), ins("local.set", i), ins("block"), ins("loop"), g(i), g(n), ins("i32.ge_s"), ins("br_if", 1),
+      ...(el.ref ? copiarA(t, origen, destino, e.temporal) : [...destino, ...origen, ins(el.carga), ins(el.guarda)]),
+      g(i), ins("i32.const", 1), ins("i32.add"), ins("local.set", i), ins("br", 0), ins("end"), ins("end"),
+      ins("i32.const", celda),
+    ];
+  },
+  "array-max-min": (e) => {
+    // Medido en LabVIEW: el primero en caso de empate; un NaN no cuenta; vacío, 0 y −1.
+    const t = e.tOut(0);
+    const el = elemento(t);
+    const vt = tipoWasm(t);
+    const real = vt === "f64" || vt === "f32";
+    const [h, n, o, i, mi, ni] = Array.from({ length: 6 }, () => e.temporal("i32"));
+    const [x, mx, mn] = [e.temporal(vt), e.temporal(vt), e.temporal(vt)];
+    const g = (l) => ins("local.get", l);
+    return [
+      ...e.entrada(0), ins("local.tee", h), llamarMemoria("longitud"), ins("local.set", n), g(h), llamarMemoria("datos8"), ins("local.set", o),
+      ...constante(t, 0), ins("local.set", mx), ...constante(t, 0), ins("local.set", mn), ins("i32.const", -1), ins("local.set", mi), ins("i32.const", -1), ins("local.set", ni),
+      ins("i32.const", 0), ins("local.set", i), ins("block"), ins("loop"), g(i), g(n), ins("i32.ge_s"), ins("br_if", 1),
+      g(o), g(i), ins("i32.const", el.tam), ins("i32.mul"), ins("i32.add"), ins(el.carga), ins("local.set", x),
+      ...(real ? [g(x), g(x), ins(`${vt}.eq`), ins("if")] : []),
+      g(mi), ins("i32.const", 0), ins("i32.lt_s"), g(x), g(mx), instruccionComparar(t, "gt"), ins("i32.or"), ins("if"), g(x), ins("local.set", mx), g(i), ins("local.set", mi), ins("end"),
+      g(ni), ins("i32.const", 0), ins("i32.lt_s"), g(x), g(mn), instruccionComparar(t, "lt"), ins("i32.or"), ins("if"), g(x), ins("local.set", mn), g(i), ins("local.set", ni), ins("end"),
+      ...(real ? [ins("end")] : []),
+      g(i), ins("i32.const", 1), ins("i32.add"), ins("local.set", i), ins("br", 0), ins("end"), ins("end"),
+      g(mx), g(mi), g(mn), g(ni),
+    ];
+  },
+  "search-1d-array": (e) => {
+    const t = e.tIn(1);
+    if (esCluster(t) || esArray(t)) throw new Error("Search 1D Array con clusters, todavía no (M6).");
+    const el = elemento(t);
+    const [h, n, o, i, r] = Array.from({ length: 5 }, () => e.temporal("i32"));
+    const v = e.temporal(tipoWasm(t));
+    const g = (l) => ins("local.get", l);
+    const actual = [g(o), g(i), ins("i32.const", el.tam), ins("i32.mul"), ins("i32.add")];
+    const igual = t === "string" ? [...actual, g(v), ins("call", idImport("cmp")), ins("i32.eqz")] : [...actual, ins(el.carga), g(v), instruccionComparar(t, "eq")];
+    return [
+      ...e.entrada(0), ins("local.tee", h), llamarMemoria("longitud"), ins("local.set", n), g(h), llamarMemoria("datos8"), ins("local.set", o),
+      ...e.entrada(1), ins("local.set", v), ...e.entrada(2), ins("local.set", i),
+      g(i), ins("i32.const", 0), g(i), ins("i32.const", 0), ins("i32.gt_s"), ins("select"), ins("local.set", i),
+      ins("i32.const", -1), ins("local.set", r),
+      ins("block"), ins("loop"), g(i), g(n), ins("i32.ge_s"), ins("br_if", 1),
+      ...igual, ins("if"), g(i), ins("local.set", r), ins("br", 2), ins("end"),
+      g(i), ins("i32.const", 1), ins("i32.add"), ins("local.set", i), ins("br", 0), ins("end"), ins("end"),
+      g(r),
+    ];
+  },
+  // Las que cambian el array en sitio ajeno: JavaScript sobre los bytes de los elementos (nada de cadenas ni clusters).
+  "replace-array-subset": (e) => arrJs(e, "a_reemplazar", "Replace Array Subset", [() => e.entrada(1), () => comoArray(e, 2)]),
+  "insert-into-array": (e) => arrJs(e, "a_insertar", "Insert Into Array", [() => (e.cableada(1) ? e.entrada(1) : [ins("i32.const", 0)]), () => comoArray(e, 2), () => [ins("i32.const", e.cableada(1) ? 1 : 0)]]),
+  "delete-from-array": (e) => {
+    const t = e.tOut(0).array;
+    sinReferencias(t, "Delete From Array");
+    const [c1, c2] = [e.celda(), e.celda()];
+    return [
+      ins("i32.const", c1), ins("i32.const", c2), ...e.entrada(0), ins("i32.const", elemento(t).tam),
+      ...(e.cableada(2) ? e.entrada(2) : [ins("i32.const", 0)]), ...(e.cableada(1) ? e.entrada(1) : [ins("i32.const", 1)]),
+      ins("i32.const", e.cableada(2) ? 1 : 0), ins("call", idImport("a_borrar")), ins("i32.const", c1), ins("i32.const", c2),
+    ];
+  },
+  "sort-1d-array": (e) => arrJs(e, "a_ordenar", "Sort 1D Array", [() => [ins("i32.const", kindDe(e.tOut(0).array))]]),
+  "rotate-1d-array": (e) => arrJs(e, "a_rotar", "Rotate 1D Array", [() => (e.cableada(0) ? e.entrada(0) : [ins("i32.const", 1)])], 1),
+  "split-1d-array": (e) => {
+    const t = e.tOut(0).array;
+    sinReferencias(t, "Split 1D Array");
+    const [c1, c2] = [e.celda(), e.celda()];
+    return [ins("i32.const", c1), ins("i32.const", c2), ...e.entrada(0), ins("i32.const", elemento(t).tam), ...e.entrada(1), ins("call", idImport("a_partir")), ins("i32.const", c1), ins("i32.const", c2)];
+  },
+  "increment-array-element": (e) => arrSumar(e, 1),
+  "decrement-array-element": (e) => arrSumar(e, -1),
+  "add-array-elements": (e) => reducir(e, "add", 0),
+  "multiply-array-elements": (e) => reducir(e, "mul", 1),
+  "and-array-elements": (e) => reducir(e, "and", 1),
+  "or-array-elements": (e) => reducir(e, "or", 0),
+  "arr-const": (e) => [ins("i32.const", e.arrayConstante(e.tOut(0), e.nodo.config?.value ?? []))],
+  "arr-control": (e) => {
+    const celda = e.celda();
+    return [ins("i32.const", e.indice), ins("i32.const", celda), ins("call", idImport("leer_arr")), ins("i32.const", celda)];
   },
   "cluster-control": (e) => {
     const b = e.bufer(disposicion(e.tOut(0)).tam);
@@ -827,6 +1023,61 @@ function enRango(e) {
   ];
 }
 
+/**
+ * Suma, producto, AND u OR de los elementos de un array (Add/Multiply Array
+ * Elements y And/Or Array Elements): empieza en `neutro` y opera elemento a
+ * elemento, en el tipo de los elementos (un entero da la vuelta, como en LabVIEW).
+ */
+function reducir(e, op, neutro) {
+  const t = e.tOut(0);
+  const el = elemento(t);
+  const vt = tipoWasm(t);
+  const [h, n, o, i] = [e.temporal("i32"), e.temporal("i32"), e.temporal("i32"), e.temporal("i32")];
+  const r = e.temporal(vt);
+  const g = (l) => ins("local.get", l);
+  return [
+    ...e.entrada(0), ins("local.tee", h), llamarMemoria("longitud"), ins("local.set", n), g(h), llamarMemoria("datos8"), ins("local.set", o),
+    ...constante(t, neutro), ins("local.set", r),
+    ins("i32.const", 0), ins("local.set", i), ins("block"), ins("loop"), g(i), g(n), ins("i32.ge_s"), ins("br_if", 1),
+    g(r), g(o), g(i), ins("i32.const", el.tam), ins("i32.mul"), ins("i32.add"), ins(el.carga), ins(`${vt}.${op}`), ...estrechar(t), ins("local.set", r),
+    g(i), ins("i32.const", 1), ins("i32.add"), ins("local.set", i), ins("br", 0), ins("end"), ins("end"),
+    g(r),
+  ];
+}
+
+
+const KINDS = ["f32.load", "f64.load", "i64.load", "i32.load", "i32.load16_s", "i32.load16_u", "i32.load8_s", "i32.load8_u"];
+/** Cómo se lee un elemento escalar, para el anfitrión: un número de `KINDS`. */
+const kindDe = (t) => KINDS.indexOf(elemento(t).carga);
+function sinReferencias(t, nombre) {
+  if (elemento(t).ref) throw new Error(`${nombre} con cadenas, clusters o arrays como elementos: todavía no (M6).`);
+}
+/** Deja en la pila el handle de un array con lo que entra por `i`: él mismo, o un array de un solo elemento. */
+function comoArray(e, i) {
+  const t = e.tOut(0).array;
+  if (esArray(e.tIn(i))) return e.entrada(i);
+  const [celda, v] = [e.celda(), e.temporal(tipoWasm(t))];
+  const el = elemento(t);
+  return [
+    ...e.entrada(i), ins("local.set", v),
+    ins("i32.const", celda), ins("i32.const", 1), ins("i32.const", el.tam), ins("i32.const", 0), llamarMemoria("nuevo_array"), ins("drop"),
+    ...guardarElemento(t, [ins("i32.const", celda), ins("i32.load"), ins("i32.const", 8), ins("i32.add")], [ins("local.get", v)], e.temporal),
+    ins("i32.const", celda),
+  ];
+}
+/** Una función de array hecha en JavaScript: celda de salida, array, tamaño del elemento y sus argumentos. `primera`: la entrada del array. */
+function arrJs(e, nombre, titulo, args, primera = 0) {
+  const t = e.tOut(0).array;
+  sinReferencias(t, titulo);
+  const celda = e.celda();
+  return [ins("i32.const", celda), ...e.entrada(primera), ins("i32.const", elemento(t).tam), ...args.flatMap((a) => a()), ins("call", idImport(nombre)), ins("i32.const", celda)];
+}
+function arrSumar(e, delta) {
+  const t = e.tOut(0).array;
+  const celda = e.celda();
+  return [ins("i32.const", celda), ...e.entrada(0), ins("i32.const", elemento(t).tam), ins("i32.const", kindDe(t)), ...e.entrada(1), ins("i32.const", delta), ins("call", idImport("a_sumar")), ins("i32.const", celda)];
+}
+
 /** Negación lógica: de un booleano, su contrario; de un entero, todos sus bits. */
 function negar(t) {
   if (t === "boolean") return [ins("i32.eqz")];
@@ -879,8 +1130,42 @@ function mecanica(cat, n) {
   return n.config?.mechanical ?? def["by-style"]?.[n.config?.style] ?? def.value;
 }
 
-/** Los tipos que el compilador sabe llevar hoy por un cable: numéricos, booleanos, cadenas y clusters de ellos. */
-const escalar = (t) => t === "boolean" || t === "string" || esNumerico(t) || (esCluster(t) && t.cluster.every((f) => escalar(f.type)));
+/**
+ * Los tipos que el compilador sabe llevar hoy por un cable: numéricos,
+ * booleanos, cadenas, clusters de ellos y arrays de una dimensión de ellos.
+ */
+const escalar = (t) =>
+  t === "boolean" || t === "string" || esNumerico(t) || (esCluster(t) && t.cluster.every((f) => escalar(f.type))) || (esArray(t) && !esArray(t.array) && escalar(t.array));
+
+/** ¿Es un valor que vive por referencia (una celda o un bloque): cadena, cluster o array? */
+const porReferencia = (t) => t === "string" || esCluster(t) || esArray(t);
+
+/**
+ * Cómo se guarda un elemento de un array (DT-042): su tamaño y cómo se carga y
+ * se escribe. Un elemento que es una cadena, un cluster o un array va por
+ * referencia: su dirección dentro del array es su handle.
+ */
+function elemento(t) {
+  if (porReferencia(t)) return { tam: esCluster(t) ? disposicion(t).tam : 4, ref: true };
+  if (t === "boolean") return { tam: 1, carga: "i32.load8_u", guarda: "i32.store8" };
+  const r = representacion(t);
+  const n = NUMERICOS[r];
+  if (!n.entero) return n.bits === 32 ? { tam: 4, carga: "f32.load", guarda: "f32.store" } : { tam: 8, carga: "f64.load", guarda: "f64.store" };
+  if (n.bits === 64) return { tam: 8, carga: "i64.load", guarda: "i64.store" };
+  if (n.bits === 32) return { tam: 4, carga: "i32.load", guarda: "i32.store" };
+  if (n.bits === 16) return { tam: 2, carga: n.signo ? "i32.load16_s" : "i32.load16_u", guarda: "i32.store16" };
+  return { tam: 1, carga: n.signo ? "i32.load8_s" : "i32.load8_u", guarda: "i32.store8" };
+}
+
+/** El elemento de tipo `t` que está en la dirección que deja `dir`: su valor o, si va por referencia, esa dirección. */
+const cargarElemento = (t, dir) => (elemento(t).ref ? dir : [...dir, ins(elemento(t).carga)]);
+
+/** Lo que necesita el anfitrión para leer y escribir un valor compuesto del panel: la disposición de un cluster o el elemento de un array. */
+function datosDePanel(t) {
+  if (esCluster(t)) return { disposicion: disposicionCompleta(t) };
+  if (esArray(t)) return { elemento: { ...elemento(t.array), tipo: t.array, ...(esCluster(t.array) ? { disposicion: disposicionCompleta(t.array) } : {}) } };
+  return {};
+}
 
 /** La disposición de un cluster con la de sus clusters de dentro, para que el anfitrión lo lea y lo escriba. */
 function disposicionCompleta(t) {
@@ -895,22 +1180,51 @@ function disposicionCompleta(t) {
  * valor propio, como un shift register o un Bundle (DT-042).
  */
 function copiarValor(t, origen, destino, temporal) {
-  if (t === "string") return [...origen, ins("i32.const", destino), llamarMemoria("copiar")];
-  const de = temporal("i32");
-  const r = [...origen, ins("local.set", de)];
+  return copiarA(t, origen, [ins("i32.const", destino)], temporal);
+}
+
+/** Como copiarValor, con el destino calculado: las instrucciones que dejan su dirección. */
+function copiarA(t, origen, destino, temporal) {
+  if (t === "string") return [...origen, ...destino, llamarMemoria("copiar")];
+  const [de, a] = [temporal("i32"), temporal("i32")];
+  const r = [...origen, ins("local.set", de), ...destino, ins("local.set", a)];
+  const g = (l) => ins("local.get", l);
+  if (esArray(t)) {
+    // n elementos al bloque de la celda destino: de golpe o, si van por referencia, uno a uno.
+    const e = elemento(t.array);
+    const [n, od, dd, i] = [temporal("i32"), temporal("i32"), temporal("i32"), temporal("i32")];
+    r.push(
+      g(de), llamarMemoria("longitud"), ins("local.set", n), g(de), llamarMemoria("datos8"), ins("local.set", od),
+      g(a), g(n), ins("i32.const", e.tam), ins("i32.const", e.ref ? 1 : 0), llamarMemoria("nuevo_array"), ins("local.set", dd),
+    );
+    if (!e.ref) r.push(g(dd), g(od), g(n), ins("i32.const", e.tam), ins("i32.mul"), ins("memory.copy"));
+    else {
+      const paso = (l) => [g(l), g(i), ins("i32.const", e.tam), ins("i32.mul"), ins("i32.add")];
+      r.push(ins("i32.const", 0), ins("local.set", i), ins("block"), ins("loop"), g(i), g(n), ins("i32.ge_s"), ins("br_if", 1),
+        ...copiarA(t.array, paso(od), paso(dd), temporal),
+        g(i), ins("i32.const", 1), ins("i32.add"), ins("local.set", i), ins("br", 0), ins("end"), ins("end"));
+    }
+    return r;
+  }
   for (const c of disposicion(t).campos) {
-    if (c.tipo === "string" || esCluster(c.tipo)) {
-      r.push(...copiarValor(c.tipo, [ins("local.get", de), ins("i32.const", c.off), ins("i32.add")], destino + c.off, temporal));
-    } else {
+    const sitio = (l) => [g(l), ins("i32.const", c.off), ins("i32.add")];
+    if (porReferencia(c.tipo)) r.push(...copiarA(c.tipo, sitio(de), sitio(a), temporal));
+    else {
       const vt = tipoWasm(c.tipo);
-      r.push(ins("i32.const", destino + c.off), ins("local.get", de), ins(`${vt}.load`, c.off), ins(`${vt}.store`));
+      r.push(g(a), g(de), ins(`${vt}.load`, c.off), ins(`${vt}.store`, c.off));
     }
   }
   return r;
 }
 
+/** Guarda en la dirección que deja `dir` el elemento de tipo `t` que deja `valor`. */
+function guardarElemento(t, dir, valor, temporal) {
+  const e = elemento(t);
+  return e.ref ? copiarA(t, valor, dir, temporal) : [...dir, ...valor, ins(e.guarda)];
+}
+
 /** Las funciones de la memoria van las primeras del módulo: su índice, por nombre. */
-const MEMORIA_NOMBRES = ["asignar", "liberar", "redimensionar", "longitud", "datos", "copiar"];
+const MEMORIA_NOMBRES = ["asignar", "liberar", "redimensionar", "longitud", "datos", "copiar", "datos8", "nuevo_array"];
 const MEMORIA = funcionesMemoria((n) => IMPORTACIONES.length + MEMORIA_NOMBRES.indexOf(n));
 const llamarMemoria = (n) => ({ op: "call", arg: IMPORTACIONES.length + MEMORIA_NOMBRES.indexOf(n) });
 
@@ -989,7 +1303,7 @@ export function compilar(g, cat) {
     for (const n of g.nodos) {
       if (cat.bloque(n.tipo).panel) continue;
       for (const p of cat.puertos(n).in) {
-        if (p.default === undefined && !llegan.has(`${n.id}.${p.name}`)) errores.push({ nodo: n.id, motivo: `A «${n.label?.text ?? n.name}» le falta un cable en su entrada «${p.label ?? p.name}».` });
+        if (requerido(g, n, p) && !llegan.has(`${n.id}.${p.name}`)) errores.push({ nodo: n.id, motivo: `A «${n.label?.text ?? n.name}» le falta un cable en su entrada «${p.label ?? p.name}».` });
       }
     }
     return { errores };
@@ -1090,6 +1404,31 @@ export function compilar(g, cat) {
     return celda;
   };
   const datosFijos = []; // { desde, bytes }: escalares de las constantes de cluster
+  /**
+   * Una constante de array: su bloque [n][relleno][elementos] en el data space,
+   * ya escrito al instanciar, y la celda que lo apunta. Sus cadenas, en la zona
+   * estática; sus clusters, con clusterConstante.
+   */
+  const arrayConstante = (t, valores) => {
+    const el = elemento(t.array);
+    const celda = nuevaCelda();
+    if (!valores.length) return celda;
+    const b = bufer(8 + valores.length * el.tam);
+    datosFijos.push({ desde: b, bytes: i32(valores.length) }, { desde: celda, bytes: i32(b) });
+    valores.forEach((v, i) => {
+      const dir = b + 8 + i * el.tam;
+      if (t.array === "string") constantes.push({ celda: dir, bytes: bloqueCadena(String(v ?? "")) });
+      else if (esCluster(t.array)) clusterConstante(t.array, v, dir);
+      else {
+        const bytes = new Uint8Array(el.tam);
+        const dv = new DataView(bytes.buffer);
+        const x = t.array === "boolean" ? (v ? 1 : 0) : Number(v ?? 0);
+        ({ 1: () => dv.setInt8(0, x), 2: () => dv.setInt16(0, x, true), 4: () => (el.carga === "f32.load" ? dv.setFloat32(0, x, true) : dv.setInt32(0, x, true)), 8: () => (el.carga === "f64.load" ? dv.setFloat64(0, x, true) : dv.setBigInt64(0, BigInt(Math.trunc(x)), true)) })[el.tam]();
+        datosFijos.push({ desde: dir, bytes });
+      }
+    });
+    return celda;
+  };
   /** Una constante de cluster: su bloque en el data space, ya escrito al instanciar; sus cadenas, en la zona estática. */
   const clusterConstante = (t, v, dir = null) => {
     const d = disposicion(t);
@@ -1145,7 +1484,29 @@ export function compilar(g, cat) {
         v.clump.cuerpo.push(ins("local.get", v.local), ins("global.set", v.global));
       }
       const leer = v.clump === k ? ins("local.get", v.local) : ins("global.get", v.global);
+      // Un array con otro tipo de elemento se convierte entero en un búfer propio:
+      // el punto de coerción de LabVIEW (DT-042).
+      if (esArray(t) && esArray(tIn(i)) && JSON.stringify(t.array) !== JSON.stringify(tIn(i).array)) return convertirArray(t, tIn(i), [leer]);
       return [leer, ...convertir(t, tIn(i))];
+    };
+    /** Copia el array que deja `origen` a una celda nueva, convirtiendo cada elemento de `desde.array` a `hacia.array`. */
+    const convertirArray = (desde, hacia, origen) => {
+      const [ed, eh] = [desde.array, hacia.array];
+      const conv = convertir(ed, eh);
+      if (porReferencia(ed) || porReferencia(eh) || conv === null) throw new Error(`No se puede convertir un array de ${JSON.stringify(ed)} en uno de ${JSON.stringify(eh)}.`);
+      const [elD, elH] = [elemento(ed), elemento(eh)];
+      const celda = nuevaCelda();
+      const [h, n, o, d, j] = Array.from({ length: 5 }, () => nuevoLocal("i32"));
+      const g = (l) => ins("local.get", l);
+      return [
+        ...origen, ins("local.tee", h), llamarMemoria("longitud"), ins("local.set", n), g(h), llamarMemoria("datos8"), ins("local.set", o),
+        ins("i32.const", celda), g(n), ins("i32.const", elH.tam), ins("i32.const", 0), llamarMemoria("nuevo_array"), ins("local.set", d),
+        ins("i32.const", 0), ins("local.set", j), ins("block"), ins("loop"), g(j), g(n), ins("i32.ge_s"), ins("br_if", 1),
+        g(d), g(j), ins("i32.const", elH.tam), ins("i32.mul"), ins("i32.add"),
+        g(o), g(j), ins("i32.const", elD.tam), ins("i32.mul"), ins("i32.add"), ins(elD.carga), ...conv, ins(elH.guarda),
+        g(j), ins("i32.const", 1), ins("i32.add"), ins("local.set", j), ins("br", 0), ins("end"), ins("end"),
+        ins("i32.const", celda),
+      ];
     };
     const cableada = (i) => llegaA.has(`${id}.${entradas[i].name}`);
     return { n, entradas, salidas, tIn, tOut, nuevoLocal, entrada, cableada, nombre: n.label?.text ?? n.name };
@@ -1166,18 +1527,18 @@ export function compilar(g, cat) {
     const tiposNodo = [...entradas.map((_, i) => tIn(i)), ...salidas.map((_, j) => tOut(j))];
     if (tiposNodo.some((t) => !escalar(t))) return errores.push({ nodo: id, motivo: `«${nombre}» lleva un tipo que el compilador aún no sabe emitir.` });
     // Un indicador sin cable no se escribe: conserva su valor, como en LabVIEW.
-    if (n.tipo === "indicator" || n.tipo === "bool-indicator" || n.tipo === "str-indicator" || n.tipo === "cluster-indicator") {
+    if (["indicator", "bool-indicator", "str-indicator", "cluster-indicator", "arr-indicator"].includes(n.tipo)) {
       if (!llegaA.has(`${id}.value`)) return;
-      indicadores.push({ nodo: id, name: n.name, tipo: tIn(0), ...(esCluster(tIn(0)) ? { disposicion: disposicionCompleta(tIn(0)) } : {}) });
-      const escribe = tIn(0) === "string" ? "escribir_cad" : esCluster(tIn(0)) ? "escribir_clu" : `escribir_${tipoWasm(tIn(0))}`;
+      indicadores.push({ nodo: id, name: n.name, tipo: tIn(0), ...datosDePanel(tIn(0)) });
+      const escribe = tIn(0) === "string" ? "escribir_cad" : esCluster(tIn(0)) ? "escribir_clu" : esArray(tIn(0)) ? "escribir_arr" : `escribir_${tipoWasm(tIn(0))}`;
       k.cuerpo.push(ins("i32.const", indicadores.length - 1), ...entrada(0), ins("call", idImport(escribe)));
       return;
     }
     const emitir = BLOQUES[n.tipo];
     if (!emitir) return errores.push({ nodo: id, motivo: `El compilador aún no sabe emitir «${nombre}» (${n.tipo}).` });
-    const e = { nodo: n, cat, tIn, tOut, entrada, cableada, temporal: nuevoLocal, indice: controles.length, celda: nuevaCelda, cadena, bufer, clusterConstante };
-    if (["control", "bool-control", "str-control", "cluster-control"].includes(n.tipo))
-      controles.push({ nodo: id, name: n.name, tipo: tOut(0), mecanica: mecanica(cat, n), ...(esCluster(tOut(0)) ? { disposicion: disposicionCompleta(tOut(0)) } : {}) });
+    const e = { nodo: n, cat, tIn, tOut, entrada, cableada, temporal: nuevoLocal, indice: controles.length, celda: nuevaCelda, cadena, bufer, clusterConstante, arrayConstante };
+    if (["control", "bool-control", "str-control", "cluster-control", "arr-control"].includes(n.tipo))
+      controles.push({ nodo: id, name: n.name, tipo: tOut(0), mecanica: mecanica(cat, n), ...datosDePanel(tOut(0)) });
     try {
       const b = cat.bloque(n.tipo);
       const ie = entradas.findIndex((p) => p.name === "error-in");
@@ -1232,11 +1593,17 @@ export function compilar(g, cat) {
     const de = (tipo) => hijos.filter((id) => porId.get(id).tipo === tipo);
     const L = (vt) => k.locales.push(vt) - 1;
     const c = k.cuerpo;
-    // Antes de la primera vuelta: lo que entra por el borde.
+    // Antes de la primera vuelta: lo que entra por el borde. Un túnel indexado
+    // guarda su array (handle, longitud, datos) y da su elemento en cada vuelta.
+    const indexados = [];
     for (const id of de("tunnel-in")) {
       const x = contexto(id, k);
       const l = L(tipoWasm(x.tOut(0)));
-      c.push(...x.entrada(0), ins("local.set", l));
+      if (porId.get(id).config?.indexado) {
+        const [h, m, d] = [L("i32"), L("i32"), L("i32")];
+        c.push(...x.entrada(0), ins("local.tee", h), llamarMemoria("longitud"), ins("local.set", m), ins("local.get", h), llamarMemoria("datos8"), ins("local.set", d));
+        indexados.push({ t: x.tOut(0), l, m, d });
+      } else c.push(...x.entrada(0), ins("local.set", l));
       valor.set(`${id}.y`, { local: l, clump: k });
     }
     const registros = de("shift-register-left").map((id) => {
@@ -1246,32 +1613,64 @@ export function compilar(g, cat) {
       // Una cadena: el shift register tiene su propia celda y se guarda una copia,
       // para que quien la produjo pueda reescribir su búfer en la vuelta siguiente.
       const t = x.tOut(0);
-      const celda = t === "string" ? nuevaCelda() : esCluster(t) ? bufer(disposicion(t).tam) : null;
+      const celda = t === "string" || esArray(t) ? nuevaCelda() : esCluster(t) ? bufer(disposicion(t).tam) : null;
       if (celda !== null) c.push(...copiarValor(t, x.entrada(0), celda, x.nuevoLocal), ins("i32.const", celda), ins("local.set", ahora));
       else c.push(...x.entrada(0), ins("local.set", ahora));
       valor.set(`${id}.value`, { local: ahora, clump: k });
       return { izq: id, der: porId.get(id).config.par, ahora, nuevo, vt, celda, t };
     });
+    // La cuenta de un For: la cableada, recortada a la longitud de cada array indexado.
     let n = null;
     for (const id of de("loop-count")) {
       n = L("i32");
-      c.push(...contexto(id, k).entrada(0), ins("local.set", n));
+      const cableada = llegaA.has(`${id}.count`);
+      c.push(...(cableada ? contexto(id, k).entrada(0) : indexados.length ? [ins("local.get", indexados[0].m)] : [ins("i32.const", 0)]), ins("local.set", n));
+      for (const x of indexados) c.push(ins("local.get", x.m), ins("local.get", n), ins("local.get", x.m), ins("local.get", n), ins("i32.lt_s"), ins("select"), ins("local.set", n));
     }
     const i = L("i32");
     for (const id of de("loop-iteration")) valor.set(`${id}.i`, { local: i, clump: k });
     const presupuesto = L("i32");
-    const salidas = de("tunnel-out").map((id) => ({ id, l: L(tipoWasm(contexto(id, k).tOut(0))) }));
+    const salidas = de("tunnel-out").map((id) => {
+      const x = contexto(id, k);
+      // Un túnel de salida indexado va llenando el array de su celda, una vuelta cada vez.
+      if (porId.get(id).config?.indexado) return { id, l: L("i32"), indexado: { celda: nuevaCelda(), n: L("i32"), t: x.tIn(0) } };
+      return { id, l: L(tipoWasm(x.tOut(0))) };
+    });
     const parada = L("i32");
 
     // Cada vez que se entra en la estructura —un bucle dentro de otro entra
     // muchas—, i vuelve a 0 y los túneles de salida al valor por defecto.
     c.push(ins("i32.const", 0), ins("local.set", i));
-    for (const t of salidas) c.push(...constante(contexto(t.id, k).tOut(0), 0), ins("local.set", t.l));
+    for (const t of salidas) {
+      if (t.indexado) {
+        const el = elemento(t.indexado.t);
+        c.push(ins("i32.const", 0), ins("local.set", t.indexado.n), ins("i32.const", t.indexado.celda), ins("i32.const", 0), ins("i32.const", el.tam), ins("i32.const", el.ref ? 1 : 0), llamarMemoria("nuevo_array"), ins("drop"));
+      } else c.push(...constante(contexto(t.id, k).tOut(0), 0), ins("local.set", t.l));
+    }
     c.push(ins("block"));
     if (n !== null) c.push(ins("local.get", n), ins("i32.const", 0), ins("i32.le_s"), ins("br_if", 0));
     c.push(ins("loop"));
+    // El elemento de cada túnel indexado en esta vuelta (fuera del array, el valor por defecto).
+    for (const x of indexados) {
+      const el = elemento(x.t);
+      c.push(...constante(x.t, 0), ins("local.set", x.l), ins("local.get", i), ins("local.get", x.m), ins("i32.lt_s"),
+        ins("if"), ...cargarElemento(x.t, [ins("local.get", x.d), ins("local.get", i), ins("i32.const", el.tam), ins("i32.mul"), ins("i32.add")]), ins("local.set", x.l), ins("end"));
+    }
     emitirCuerpo(deAqui.filter((id) => !BORDE.has(porId.get(id).tipo)), sid, k);
-    for (const t of salidas) c.push(...contexto(t.id, k).entrada(0), ins("local.set", t.l));
+    for (const t of salidas) {
+      if (!t.indexado) {
+        c.push(...contexto(t.id, k).entrada(0), ins("local.set", t.l));
+        continue;
+      }
+      const { celda, n: m, t: te } = t.indexado;
+      const el = elemento(te);
+      const d = L("i32");
+      c.push(
+        ins("i32.const", celda), ins("local.get", m), ins("i32.const", 1), ins("i32.add"), ins("i32.const", el.tam), ins("i32.const", el.ref ? 1 : 0), llamarMemoria("nuevo_array"), ins("local.set", d),
+        ...guardarElemento(te, [ins("local.get", d), ins("local.get", m), ins("i32.const", el.tam), ins("i32.mul"), ins("i32.add")], contexto(t.id, k).entrada(0), L),
+        ins("local.get", m), ins("i32.const", 1), ins("i32.add"), ins("local.set", m),
+      );
+    }
     for (const r of registros) c.push(...contexto(r.der, k).entrada(0), ins("local.set", r.nuevo));
     for (const id of de("loop-condition")) {
       c.push(...contexto(id, k).entrada(0));
@@ -1292,7 +1691,10 @@ export function compilar(g, cat) {
     else c.push(ins("local.get", parada), ins("i32.eqz"), ins("br_if", 0));
     c.push(ins("end"), ins("end"));
     // Al acabar: lo que sale por el borde.
-    for (const t of salidas) dejar(k, t.id, "y", t.l, tipoWasm(contexto(t.id, k).tOut(0)));
+    for (const t of salidas) {
+      if (t.indexado) c.push(ins("i32.const", t.indexado.celda), ins("local.set", t.l));
+      dejar(k, t.id, "y", t.l, tipoWasm(contexto(t.id, k).tOut(0)));
+    }
     for (const r of registros) dejar(k, r.der, "result", r.ahora, r.vt);
     void s;
   }

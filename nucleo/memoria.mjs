@@ -10,7 +10,8 @@
 //   …                las constantes (zona estática, que no se escribe nunca)
 //   …                el montón
 // Un bloque del montón lleva delante 4 bytes con su clase c: caben 2^c bytes.
-// Una cadena es un bloque [longitud I32][bytes]; un array, [tamaño I32][datos].
+// Una cadena es un bloque [longitud I32][bytes]; un array de una dimensión,
+// [tamaño I32][4 de relleno][datos], para que un DBL quede alineado a 8.
 //
 // Las funciones de aquí se emiten en cada módulo, antes que las del VI.
 
@@ -125,11 +126,38 @@ export function funcionesMemoria(llamar) {
       get(3), k(4), ins("i32.add"), get(0), ins("call", llamar("datos")), get(2), ins("memory.copy"),
     ],
   };
-  return [asignar, liberar, redimensionar, longitud, datos, copiar];
+  // datos8(handle) → dónde empiezan los elementos de un array; 0 si está vacío.
+  const datos8 = {
+    nombre: "datos8",
+    params: ["i32"],
+    results: ["i32"],
+    locales: ["i32"],
+    cuerpo: [get(0), ins("i32.load"), tee(1), ins("if"), get(1), k(8), ins("i32.add"), ins("return"), ins("end"), k(0)],
+  };
+  // nuevo_array(celda, n, tam, ref) → dónde empiezan sus elementos: el bloque de
+  // la celda, con sitio para n elementos de `tam` bytes y n escrito. Con `ref`
+  // (elementos que son celdas: cadenas, clusters), lo nuevo se pone a cero, para
+  // que no herede basura de un bloque reutilizado.
+  const nuevoArray = {
+    nombre: "nuevo_array",
+    params: ["i32", "i32", "i32", "i32"],
+    results: ["i32"],
+    locales: ["i32", "i32"], // 4 n de antes, 5 bloque
+    cuerpo: [
+      get(0), ins("call", llamar("longitud")), set(4),
+      get(0), k(8), get(1), get(2), ins("i32.mul"), ins("i32.add"), ins("call", llamar("redimensionar")), tee(5), get(1), ins("i32.store"),
+      get(3), get(1), get(4), ins("i32.gt_s"), ins("i32.and"),
+      ins("if"),
+      get(5), k(8), ins("i32.add"), get(4), get(2), ins("i32.mul"), ins("i32.add"), k(0), get(1), get(4), ins("i32.sub"), get(2), ins("i32.mul"), ins("memory.fill"),
+      ins("end"),
+      get(5), k(8), ins("i32.add"),
+    ],
+  };
+  return [asignar, liberar, redimensionar, longitud, datos, copiar, datos8, nuevoArray];
 }
 
 /** Los nombres de las funciones de la memoria que se exportan, para que el anfitrión escriba en el data space. */
-export const EXPORTADAS = ["redimensionar"];
+export const EXPORTADAS = ["redimensionar", "nuevo_array"];
 
 /**
  * Los bytes de una cadena en un bloque de la zona estática: [longitud][bytes],

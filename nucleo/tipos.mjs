@@ -205,3 +205,24 @@ export function leerNumero(texto, tipo) {
   }
   return { valor, tipo };
 }
+
+// ——— Los elementos de un array escalar (M6) ———
+
+/** El valor de un elemento nuevo de un array de `t`: lo que LabVIEW pone por defecto. */
+export const elementoPorDefecto = (t) => (t === "string" ? "" : t === "boolean" ? false : 0);
+
+/** Lo escrito en la casilla de un elemento de tipo `t`, o `undefined` si no vale. Un booleano acepta T, TRUE o 1. */
+export function leerElemento(texto, t) {
+  if (t === "string") return texto;
+  if (t === "boolean") return /^(t|true|1)$/i.test(texto.trim());
+  const l = leerNumero(texto, t);
+  return l ? convertirValor(l.valor, t) : undefined;
+}
+
+/** Un array con el elemento `k` cambiado; si `k` pasa del final, lo que falta se rellena con el valor por defecto. */
+export function ponerElemento(lista, k, valor, t) {
+  const r = [...(lista ?? [])];
+  while (r.length < k) r.push(elementoPorDefecto(t));
+  r[k] = valor;
+  return r;
+}

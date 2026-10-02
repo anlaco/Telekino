@@ -140,8 +140,8 @@ test("compound arithmetic suma todas sus entradas con las invertidas negadas", a
 test("lo que no se puede compilar se explica", () => {
   const roto = vi([["f", "add"], ["r", "indicator"]], [["f.result", "r.value"]]);
   assert.match(compilar(roto.g, CAT).errores[0].motivo, /le falta un cable en su entrada «x»/);
-  const array = vi([["a", "arr-const"], ["s", "array-size"], ["r", "indicator"]], [["a.result", "s.arr"], ["s.result", "r.value"]]);
-  assert.ok(compilar(array.g, CAT).errores, "los arrays, todavía no (M6)");
+  const dosD = vi([["a", "arr-const", { type: { array: { array: "number" } } }], ["s", "array-size"], ["r", "indicator"]], [["a.result", "s.array"], ["s.size", "r.value"]]);
+  assert.ok(compilar(dosD.g, CAT).errores, "los arrays de 2 dimensiones, todavía no (M6)");
 });
 
 test("un control y un indicador con otra representación pasan su valor tal cual", async () => {

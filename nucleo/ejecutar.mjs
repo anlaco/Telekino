@@ -348,6 +348,37 @@ export async function ejecutar(compilado, valores = {}, opciones = {}) {
     }
     return r;
   };
+  // Los arrays (DT-042): [n][relleno][elementos] en el bloque de la celda; un
+  // valor de array es un array de JavaScript. Lo nuevo de un array de cadenas o
+  // de clusters lo pone a cero `nuevo_array`.
+  const LEER = { "i32.load8_s": "getInt8", "i32.load8_u": "getUint8", "i32.load16_s": "getInt16", "i32.load16_u": "getUint16", "i32.load": "getInt32", "i64.load": "getBigInt64", "f32.load": "getFloat32", "f64.load": "getFloat64" };
+  const ESCRIBIR = { "i32.store8": "setInt8", "i32.store16": "setInt16", "i32.store": "setInt32", "i64.store": "setBigInt64", "f32.store": "setFloat32", "f64.store": "setFloat64" };
+  const ponerArray = (celda, el, lista = []) => {
+    const d = ex.nuevo_array(celda, lista.length, el.tam, el.ref ? 1 : 0);
+    lista.forEach((v, k) => {
+      const a = d + k * el.tam;
+      if (el.tipo === "string") ponerCadena(a, v);
+      else if (el.disposicion) ponerCluster(a, el.disposicion, v);
+      else memoria()[ESCRIBIR[el.guarda]](a, aWasm(v, el.tipo), true);
+    });
+  };
+  const leerArray = (handle, el) => {
+    const m = memoria();
+    const p = m.getInt32(handle, true);
+    const n = p ? m.getInt32(p, true) : 0;
+    return Array.from({ length: n }, (_, k) => {
+      const a = p + 8 + k * el.tam;
+      if (el.tipo === "string") return leerCadena(a);
+      if (el.disposicion) return leerCluster(a, el.disposicion);
+      return deWasm(m[LEER[el.carga]](a, true), el.tipo);
+    });
+  };
+  panel.leer_arr = (i, celda) => ponerArray(celda, controles[i].elemento, valores[controles[i].nodo]);
+  panel.escribir_arr = (i, handle) => {
+    const { nodo, elemento } = indicadores[i];
+    escritos[nodo] = leerArray(handle, elemento);
+    alEscribir?.(nodo, escritos[nodo]);
+  };
   panel.leer_clu = (i, dir) => ponerCluster(dir, controles[i].disposicion, valores[controles[i].nodo]);
   panel.escribir_clu = (i, dir) => {
     const { nodo, disposicion } = indicadores[i];
@@ -373,6 +404,77 @@ export async function ejecutar(compilado, valores = {}, opciones = {}) {
     const p = ex.redimensionar(celda, 4 + texto.length);
     memoria().setInt32(p, texto.length, true);
     new Uint8Array(ex.memoria.buffer, p + 4, texto.length).set(aBytes(texto));
+  };
+  // Las funciones de array de una dimensión con elementos de tamaño fijo: leen los bytes de los
+  // elementos de los handles y dejan el resultado en la celda (DT-042 d).
+  const KINDS = ["getFloat32", "getFloat64", "getBigInt64", "getInt32", "getInt16", "getUint16", "getInt8", "getUint8"];
+  const crudo = (handle, tam) => {
+    const m = memoria();
+    const p = m.getInt32(handle, true);
+    const n = p ? m.getInt32(p, true) : 0;
+    return Array.from({ length: n }, (_, k) => new Uint8Array(ex.memoria.buffer, p + 8 + k * tam, tam).slice());
+  };
+  const ponerCrudo = (celda, tam, lista) => {
+    const d = ex.nuevo_array(celda, lista.length, tam, 0);
+    lista.forEach((b, k) => new Uint8Array(ex.memoria.buffer, d + k * tam, tam).set(b));
+  };
+  const valorCrudo = (b, kind) => new DataView(b.buffer)[KINDS[kind]](0, true);
+  const acotar = (i, n) => Math.min(Math.max(i, 0), n);
+  const arr = {
+    a_reemplazar: (c, a, tam, i, b) => {
+      const l = crudo(a, tam);
+      crudo(b, tam).forEach((x, k) => {
+        if (i + k >= 0 && i + k < l.length) l[i + k] = x;
+      });
+      ponerCrudo(c, tam, l);
+    },
+    // Medido en LabVIEW: con un índice fuera de [0, n] (Insert) o de [0, n) (Delete), el array sale igual.
+    // Sin cablear el índice, Insert añade al final y Delete quita los últimos.
+    a_insertar: (c, a, tam, i, b, cableado) => {
+      const l = crudo(a, tam);
+      const k = cableado ? i : l.length;
+      if (k >= 0 && k <= l.length) l.splice(k, 0, ...crudo(b, tam));
+      ponerCrudo(c, tam, l);
+    },
+    a_borrar: (c1, c2, a, tam, i, len, cableado) => {
+      const l = crudo(a, tam);
+      const n = acotar(len, l.length);
+      const desde = cableado ? i : l.length - n;
+      const quitados = desde >= 0 && desde < l.length ? l.splice(desde, n) : [];
+      ponerCrudo(c1, tam, l);
+      ponerCrudo(c2, tam, quitados);
+    },
+    a_ordenar: (c, a, tam, kind) => {
+      const l = crudo(a, tam);
+      l.sort((x, y) => {
+        const [u, v] = [valorCrudo(x, kind), valorCrudo(y, kind)];
+        return u < v ? -1 : u > v ? 1 : 0;
+      });
+      ponerCrudo(c, tam, l);
+    },
+    a_rotar: (c, a, tam, n) => {
+      const l = crudo(a, tam);
+      const r = new Array(l.length);
+      l.forEach((x, i) => (r[(((i + n) % l.length) + l.length) % l.length] = x));
+      ponerCrudo(c, tam, r);
+    },
+    a_partir: (c1, c2, a, tam, i) => {
+      const l = crudo(a, tam);
+      const k = acotar(i, l.length);
+      ponerCrudo(c1, tam, l.slice(0, k));
+      ponerCrudo(c2, tam, l.slice(k));
+    },
+    a_sumar: (c, a, tam, kind, i, delta) => {
+      const l = crudo(a, tam);
+      if (i >= 0 && i < l.length) {
+        const dv = new DataView(l[i].buffer);
+        const g = KINDS[kind];
+        const s = g.replace("get", "set");
+        if (kind === 2) dv[s](0, dv[g](0, true) + BigInt(delta), true);
+        else dv[s](0, dv[g](0, true) + delta, true);
+      }
+      ponerCrudo(c, tam, l);
+    },
   };
   let extra = 0;
   const cad = {
@@ -504,7 +606,7 @@ export async function ejecutar(compilado, valores = {}, opciones = {}) {
       return reloj();
     }),
   };
-  const { instance } = await WebAssembly.instantiate(bytes, { panel, tiempo, cad, math: { random: Math.random, pow: Math.pow, ...funcionesMath } });
+  const { instance } = await WebAssembly.instantiate(bytes, { panel, tiempo, cad, arr, math: { random: Math.random, pow: Math.pow, ...funcionesMath } });
   ex = instance.exports;
   const prometidas = new Map();
   correrClump = (nombre, largo) => {

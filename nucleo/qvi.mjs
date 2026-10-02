@@ -78,7 +78,7 @@ export function escribir(g, cat) {
       const hijos = g.nodos.filter((k) => k.dentro === n.id);
       const tunnels = hijos
         .filter((k) => ["tunnel-in", "tunnel-out", "case-tunnel-out"].includes(k.tipo))
-        .map((k) => limpio({ name: k.name, dir: k.tipo === "tunnel-in" ? "in" : "out", "use-default": k.config?.["use-default"] || undefined }));
+        .map((k) => limpio({ name: k.name, dir: k.tipo === "tunnel-in" ? "in" : "out", indexed: k.config?.indexado || undefined, "use-default": k.config?.["use-default"] || undefined }));
       const registros = hijos.filter((k) => k.tipo === "shift-register-left").map((k) => ({ name: k.name }));
       const modo = hijos.find((k) => k.tipo === "loop-condition")?.config?.mode;
       const caso = n.tipo === "case-structure";
@@ -113,7 +113,7 @@ export function escribir(g, cat) {
     if (esPanel) {
       const salida = cat.puertos(n).out.length > 0;
       const tipoBase = b.config?.default?.type ?? "number";
-      panel.push(limpio({ name: n.name, role: salida ? "control" : "indicator", type: n.config?.type ?? tipoBase, default: n.config?.value, style: n.config?.style, "mechanical-action": n.config?.mechanical }));
+      panel.push(limpio({ name: n.name, role: salida ? "control" : "indicator", type: n.config?.type ?? tipoBase, default: n.config?.value, style: n.config?.style, "visible-elements": n.config?.visibles, index: n.config?.indice || undefined, "mechanical-action": n.config?.mechanical }));
       if (n.panel) placPanel[n.name] = limpio({ x: n.panel.x, y: n.panel.y, label: etiqueta, "label-offset": n.panel.etiqueta });
     }
   }
@@ -222,7 +222,7 @@ export function leer(datos, cat) {
           const item = fp.get(nodo.name);
           const tipoBase = cat.bloque(nodo.type).config?.default?.type ?? "number";
           // Lo que no es de fábrica del bloque se conserva; lo demás lo pone el bloque al crearse.
-          const config = limpio({ type: item && item.type !== tipoBase ? item.type : undefined, value: item?.default, style: item?.style, mechanical: item?.["mechanical-action"] });
+          const config = limpio({ type: item && item.type !== tipoBase ? item.type : undefined, value: item?.default, style: item?.style, visibles: item?.["visible-elements"], indice: item?.index, mechanical: item?.["mechanical-action"] });
           n.config = { ...n.config, ...config };
           if (!Object.keys(n.config).length) delete n.config;
         } else if (nodo.config) n.config = { ...n.config, ...aGrafo(nodo.config) };
@@ -269,6 +269,7 @@ export function leer(datos, cat) {
       for (const t of e.tunnels ?? []) {
         const tipo = t.dir === "in" ? "tunnel-in" : caso ? "case-tunnel-out" : "tunnel-out";
         const n = enBorde(tipo, t.name);
+        if (t.indexed) cambiar(n.id, (k) => ({ ...k, config: { ...k.config, indexado: true } }));
         if (tipo === "case-tunnel-out") cambiar(n.id, (k) => ({ ...k, config: { ...k.config, marcos: (e.frames ?? []).length, "use-default": !!t["use-default"] } }));
         info.miembros.set(t.name, n.id);
       }

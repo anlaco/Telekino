@@ -245,6 +245,8 @@
           "description": "La clase de control booleano (push-button, horizontal-toggle-switch, round-led, stop-button…): su aspecto y su acción mecánica de fábrica. Sólo en los booleanos.",
           "type": "string"
         },
+        "visible-elements": { "description": "Array: cuántos elementos enseña la caja (presentación; de fábrica, 1).", "type": "integer", "minimum": 1 },
+        "index": { "description": "Array: la primera posición que se ve (presentación; de fábrica, 0).", "type": "integer", "minimum": 0 },
         "mechanical-action": {
           "description": "Cómo cambia el valor de un control booleano al pulsarlo. SEMÁNTICO: define cuándo cambia el valor. Si falta, la de fábrica de su `style`.",
           "enum": ["switch-when-pressed", "switch-when-released", "switch-until-released", "latch-when-pressed", "latch-when-released", "latch-until-released"]
@@ -375,6 +377,7 @@
             "properties": {
               "name": { "$ref": "#/$defs/structureMemberName" },
               "type": { "description": "Opcional: se deduce de los cables.", "$ref": "#/$defs/dataType" },
+              "indexed": { "description": "Túnel de un bucle con autoindexado (Indexing): reparte o reúne un elemento por vuelta.", "type": "boolean" },
               "use-default": { "description": "Túnel de salida de un Case: un marco que no lo cablea da el valor por defecto (Use Default If Unwired).", "type": "boolean" },
               "dir": {
                 "description": "`in`: entra un valor de fuera. `out`: sale un valor del cuerpo.",

@@ -29,8 +29,9 @@ const OPS = {
   "local.get": [0x20], "local.set": [0x21], "local.tee": [0x22], call: [0x10],
   "global.get": [0x23], "global.set": [0x24], return: [0x0f],
   // Memoria: `arg` es el desplazamiento; la alineación, la natural del tipo.
-  "i32.load": [0x28], "i64.load": [0x29], "f32.load": [0x2a], "f64.load": [0x2b], "i32.load8_u": [0x2d],
-  "i32.store": [0x36], "i64.store": [0x37], "f32.store": [0x38], "f64.store": [0x39], "i32.store8": [0x3a],
+  "i32.load": [0x28], "i64.load": [0x29], "f32.load": [0x2a], "f64.load": [0x2b],
+  "i32.load8_s": [0x2c], "i32.load8_u": [0x2d], "i32.load16_s": [0x2e], "i32.load16_u": [0x2f],
+  "i32.store": [0x36], "i64.store": [0x37], "f32.store": [0x38], "f64.store": [0x39], "i32.store8": [0x3a], "i32.store16": [0x3b],
   "memory.size": [0x3f, 0x00], "memory.grow": [0x40, 0x00],
   "memory.copy": [0xfc, 10, 0x00, 0x00], "memory.fill": [0xfc, 11, 0x00],
   "i32.const": [0x41], "i64.const": [0x42], "f32.const": [0x43], "f64.const": [0x44],
@@ -64,8 +65,8 @@ export const esOp = (op) => op in OPS;
 
 /** La alineación natural (log2 de los bytes) de cada carga y escritura. */
 const ALINEACION = {
-  "i32.load": 2, "i64.load": 3, "f32.load": 2, "f64.load": 3, "i32.load8_u": 0,
-  "i32.store": 2, "i64.store": 3, "f32.store": 2, "f64.store": 3, "i32.store8": 0,
+  "i32.load": 2, "i64.load": 3, "f32.load": 2, "f64.load": 3, "i32.load8_s": 0, "i32.load8_u": 0, "i32.load16_s": 1, "i32.load16_u": 1,
+  "i32.store": 2, "i64.store": 3, "f32.store": 2, "f64.store": 3, "i32.store8": 0, "i32.store16": 1,
 };
 
 /** Entero sin signo en LEB128. */

@@ -51,7 +51,11 @@ export function cargarCatalogo(datos) {
     };
     // Un puerto de tipo "error" es el cluster de error (DT-043).
     const conError = (l) => l.map((p) => (p.type === "error" ? { ...p, type: ERROR } : p));
-    return { in: conError(lista("in")), out: conError(lista("out")) };
+    // Un túnel indexado (autoindexado): fuera, un array de lo que hay dentro.
+    const indexado = (l, lado) => (nodo.config?.indexado ? l.map((p) => (p.lado === lado ? { ...p, type: { array: p.type } } : p)) : l);
+    const ins = indexado(conError(lista("in")), nodo.tipo === "tunnel-in" ? "fuera" : null);
+    const outs = indexado(conError(lista("out")), nodo.tipo === "tunnel-out" ? "fuera" : null);
+    return { in: ins, out: outs };
   }
   function puerto(nodo, nombrePuerto, dir) {
     const p = puertos(nodo)[dir].find((q) => q.name === nombrePuerto);
@@ -310,8 +314,13 @@ export function conectarCruzando(g, cat, t1, t2) {
   const ids = [];
   let actual = de;
   // Subir: un túnel de salida en cada estructura que se deja.
+  // Como LabVIEW: en un For, un túnel de salida nace indexado y uno de entrada
+  // también si lo que entra es un array; en un While, no (sin comprobar en la VM).
+  const esFor = (s) => nodoDe(g, s)?.tipo === "for-loop";
+  const tipoDe = (t) => tipos(g, cat).salidas.get(`${t.nodo}.${t.puerto}`);
   for (const s of desde.slice(comun).reverse()) {
-    const t = crearTunel(g, cat, s, "out", yDe);
+    let t = crearTunel(g, cat, s, "out", yDe);
+    if (esFor(s)) t = { g: cambiarNodo(t.g, t.id, (n) => ({ ...n, config: { ...n.config, indexado: true } })), id: t.id };
     // En un Case, el cable entra por la entrada del marco de donde sale.
     const k = marcoDe(t.g, cat, actual.nodo, actual.puerto, "out");
     const puerto = nodoDe(t.g, t.id).tipo === "case-tunnel-out" ? `x-${k ?? 0}` : "x";
@@ -323,7 +332,8 @@ export function conectarCruzando(g, cat, t1, t2) {
   }
   // Bajar: uno de entrada en cada estructura en la que se entra.
   for (const s of hasta.slice(comun)) {
-    const t = crearTunel(g, cat, s, "in", nodoDe(g, a.nodo).y);
+    let t = crearTunel(g, cat, s, "in", nodoDe(g, a.nodo).y);
+    if (esFor(s) && esArray(tipoDe(actual))) t = { g: cambiarNodo(t.g, t.id, (n) => ({ ...n, config: { ...n.config, indexado: true } })), id: t.id };
     const c = conectar(t.g, cat, actual, { nodo: t.id, puerto: "x", dir: "in" });
     if (c.motivo) return c;
     g = c.g;
@@ -519,6 +529,7 @@ function sustituir(t, vars) {
       if (!esNumerico(v)) return undefined;
       return `u${Math.min(64, Math.max(8, NUMERICOS[v].bits * ("mitad" in t ? 0.5 : 2)))}`;
     }
+    if ("elemOArray" in t) return vars[t.elemOArray] ?? DBL;
     if ("logico" in t) {
       // Sin nada cableado, booleano; con coma flotante, el entero de sus mismos bits.
       const v = vars[t.logico] ?? "boolean";
@@ -576,6 +587,12 @@ function ligar(declarado, llega, vars) {
   } else if ("var" in declarado) {
     if (vars[declarado.var] === undefined) vars[declarado.var] = llega;
   } else if ("array" in declarado && esArray(llega)) ligar(declarado.array, llega.array, vars);
+  // Una entrada de Build Array: un elemento o un array de elementos; E es el elemento.
+  else if ("elemOArray" in declarado) {
+    const e = esArray(llega) ? llega.array : llega;
+    if (vars[declarado.elemOArray] === undefined) vars[declarado.elemOArray] = e;
+    else if (esNumerico(e) && esNumerico(vars[declarado.elemOArray])) vars[declarado.elemOArray] = comun(vars[declarado.elemOArray], e);
+  }
 }
 
 /**
@@ -639,7 +656,15 @@ function resolverTipos(g, cat, pistas) {
       for (const p of [...ins, ...outs]) if (p.type?.num && !vars[p.type.num]) vars[p.type.num] = DBL;
       for (const [k, v] of Object.entries(vars)) if (esNumerico(v) && !esEntero(v)) vars[k] = v === "sgl" ? "i32" : "i64";
     }
-    for (const p of ins) entradas.set(`${n.id}.${p.name}`, sustituir(p.type, vars));
+    for (const p of ins) {
+      let t = sustituir(p.type, vars);
+      // Build Array: una entrada cableada con un array es un array de E.
+      if (p.type && typeof p.type === "object" && "elemOArray" in p.type) {
+        const c = llegaA.get(`${n.id}.${p.name}`);
+        if (c && esArray(salidas.get(`${c.de.nodo}.${c.de.puerto}`))) t = { array: t };
+      }
+      entradas.set(`${n.id}.${p.name}`, t);
+    }
     for (const p of outs) salidas.set(`${n.id}.${p.name}`, sustituir(p.type, vars));
   };
   for (const id of ord) resolverNodo(nodoDe(g, id));
@@ -672,5 +697,16 @@ function resolverTipos(g, cat, pistas) {
 export function ejecutable(g, cat, resueltos) {
   if ([...resueltos.cables.values()].some((c) => c.roto)) return false;
   const llegan = new Set(g.cables.map((c) => `${c.a.nodo}.${c.a.puerto}`));
-  return g.nodos.every((n) => cat.bloque(n.tipo).panel || cat.puertos(n).in.every((p) => p.default !== undefined || llegan.has(`${n.id}.${p.name}`)));
+  return g.nodos.every((n) => cat.bloque(n.tipo).panel || cat.puertos(n).in.every((p) => !requerido(g, n, p) || llegan.has(`${n.id}.${p.name}`)));
+}
+
+/**
+ * ¿Hace falta cablear esta entrada? Sí, si no tiene valor por defecto; salvo la
+ * cuenta de un For que tiene un túnel de entrada indexado: da tantas vueltas
+ * como elementos tenga (DT-041, autoindexado).
+ */
+export function requerido(g, n, p) {
+  if (p.default !== undefined) return false;
+  if (n.tipo === "loop-count") return !g.nodos.some((k) => k.dentro === n.dentro && k.tipo === "tunnel-in" && k.config?.indexado);
+  return true;
 }
