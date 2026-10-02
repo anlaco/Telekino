@@ -22,15 +22,16 @@
 import { ejecutable, orden, tipos } from "./grafo.mjs";
 import { CONSTANTES_MATEMATICAS } from "./constantes.mjs";
 import { FUNCIONES, analizar } from "./expresion.mjs";
-import { NUMERICOS, esEntero, esNumerico, limites, representacion } from "./tipos.mjs";
+import { ERROR, NUMERICOS, esCluster, esEntero, esNumerico, limites, representacion } from "./tipos.mjs";
 import { codificar } from "./wasm.mjs";
 import { CELDAS, CIMA, EXPORTADAS, bloqueCadena, funcionesMemoria, i32 } from "./memoria.mjs";
 
 /** El tipo de WebAssembly con que se representa un tipo de Telekino. */
 export function tipoWasm(t) {
   if (t === "boolean") return "i32";
-  // Una cadena viaja como su handle: la dirección de su celda en el data space (DT-042).
-  if (t === "string") return "i32";
+  // Una cadena viaja como su handle: la dirección de su celda en el data space;
+  // un cluster, como la dirección de su bloque plano (DT-042).
+  if (t === "string" || esCluster(t)) return "i32";
   if (!esNumerico(t)) return null;
   const r = representacion(t);
   if (r === "number") return "f64";
@@ -50,6 +51,9 @@ const IMPORTACIONES = [
   // Una cadena del panel: el anfitrión la escribe en la celda del control o la lee del handle.
   { modulo: "panel", nombre: "leer_cad", params: ["i32", "i32"], results: [] },
   { modulo: "panel", nombre: "escribir_cad", params: ["i32", "i32"], results: [] },
+  // Un cluster del panel: el anfitrión lo escribe en el bloque del control o lo lee del indicador.
+  { modulo: "panel", nombre: "leer_clu", params: ["i32", "i32"], results: [] },
+  { modulo: "panel", nombre: "escribir_clu", params: ["i32", "i32"], results: [] },
   // Las funciones de cadena que dependen del formato de LabVIEW, en JavaScript sobre la
   // misma memoria (DT-042 b): reciben handles y la celda donde dejar su resultado.
   ...[["sub", 4], ["reemplazar", 6]].map(([nombre, n]) => ({ modulo: "cad", nombre, params: Array(n).fill("i32"), results: [] })),
@@ -78,16 +82,54 @@ const IMPORTACIONES = [
   // Corre un subplan —los clumps de un cuerpo con varios nodos largos— y
   // espera a que acaben todos (suspende quien lo llama).
   { modulo: "tiempo", nombre: "correr_plan", params: ["i32"], results: ["i32"] },
+  // Manejo automático de errores (DT-043): el error de un nodo con «error out» sin
+  // cablear; el anfitrión saca el diálogo y espera Continue o Stop (suspende).
+  { modulo: "tiempo", nombre: "error_automatico", params: ["i32", "i32"], results: ["i32"] },
+  // Simple Error Handler (DT-043): decide el error (el de «error in» o el del código y el source),
+  // saca su diálogo si lo hay y espera, y deja «error out», «source out» y «message» en sus
+  // sitios. Da «error?». Params: error in, código, handle del source, tipo de diálogo, búfer de
+  // «error out», celda de «source out», celda de «message».
+  { modulo: "tiempo", nombre: "dialogo_error", params: ["i32", "i32", "i32", "i32", "i32", "i32", "i32"], results: ["i32"] },
 ];
 
 /** Los nodos que tardan: cada uno corre en su clump y cede mientras espera. */
-export const LARGOS = new Set(["wait-ms", "wait-until-next-ms-multiple"]);
+export const LARGOS = new Set(["wait-ms", "wait-until-next-ms-multiple", "simple-error-handler"]);
 const idImport = (nombre) => IMPORTACIONES.findIndex((i) => i.nombre === nombre);
 
 const ins = (op, arg) => (arg === undefined ? { op } : { op, arg });
 
 /** Una constante de un tipo de Telekino. */
+/** Dónde van status, code y source en un cluster de error (DT-043). */
+const ERR = (() => {
+  const c = disposicion(ERROR).campos;
+  return { status: c[0].off, code: c[1].off, source: c[2].off, tam: disposicion(ERROR).tam };
+})();
+
+/** Dónde está el cluster «cero» de este módulo: el valor por defecto de cualquier cluster (todo a 0, cadenas vacías). */
+let zonaCero = 0;
+
+/**
+ * La disposición de un cluster en memoria, como en LabVIEW (DT-042 §3): sus
+ * campos en orden, los escalares dentro, alineados a su tamaño; una cadena, como
+ * la celda de su handle; un cluster dentro de otro, en línea. `tam` va alineado a 8.
+ */
+export function disposicion(t) {
+  let off = 0;
+  const campos = [];
+  for (const f of t.cluster) {
+    let tam;
+    if (esCluster(f.type)) tam = disposicion(f.type).tam;
+    else tam = ["f64", "i64"].includes(tipoWasm(f.type)) ? 8 : 4;
+    const al = esCluster(f.type) ? 8 : tam;
+    off = (off + al - 1) & ~(al - 1);
+    campos.push({ off, nombre: f.name, tipo: f.type });
+    off += tam;
+  }
+  return { tam: (off + 7) & ~7, campos };
+}
+
 function constante(t, v) {
+  if (esCluster(t)) return [ins("i32.const", zonaCero)];
   const vt = tipoWasm(t);
   if (vt === "f64" || vt === "f32") return [ins(`${vt}.const`, Number(v))];
   if (vt === "i64") return [ins("i64.const", typeof v === "bigint" ? BigInt.asIntN(64, v) : BigInt(Math.trunc(Number(v))))];
@@ -438,6 +480,7 @@ const BLOQUES = {
       ...e.entrada(1), ...e.entrada(2), ins("i32.const", 1), ins("i32.shl"), ins("i32.or"),
       ins("call", idImport("buscar")), ins("local.set", n),
       ins("i32.const", celda), ins("local.get", n), ins("call", idImport("extra")),
+      ...e.entrada(7), // error out: pasa el que entra (un aviso sigue su camino)
     ];
   },
   // Number/String Conversion. El número llega como f64 y el anfitrión lo formatea (DT-042 b).
@@ -464,6 +507,88 @@ const BLOQUES = {
   ]),
   // Espacio, HT, LF, VT, FF y CR (la ayuda de NI: «space, h/v tab, cr, lf, ff»).
   "white-space": (e) => claseDeCaracter(e, (c) => [get(c), k32(32), ins("i32.eq"), get(c), k32(9), ins("i32.sub"), k32(5), ins("i32.lt_u"), ins("i32.or")]),
+  // Clusters (DT-042): Bundle escribe sus campos en su bloque; Unbundle los lee sin copiar.
+  bundle: (e) => {
+    const d = disposicion(e.tOut(0));
+    const b = e.bufer(d.tam);
+    const r = [];
+    d.campos.forEach((c, i) => {
+      if (c.tipo === "string" || esCluster(c.tipo)) r.push(...copiarValor(c.tipo, e.entrada(i), b + c.off, e.temporal));
+      else r.push(ins("i32.const", b + c.off), ...e.entrada(i), ins(`${tipoWasm(c.tipo)}.store`));
+    });
+    return [...r, ins("i32.const", b)];
+  },
+  unbundle: (e) => {
+    const x = e.temporal("i32");
+    const r = [...e.entrada(0), ins("local.set", x)];
+    for (const c of disposicion(e.tIn(0)).campos) {
+      if (c.tipo === "string" || esCluster(c.tipo)) r.push(ins("local.get", x), ins("i32.const", c.off), ins("i32.add"));
+      else r.push(ins("local.get", x), ins(`${tipoWasm(c.tipo)}.load`, c.off));
+    }
+    return r;
+  },
+  // El cluster de error (DT-043).
+  "error-cluster-constant": (e) => [ins("i32.const", e.clusterConstante(ERROR, e.nodo.config?.value ?? {}))],
+  "clear-errors": (e) => {
+    // Sin código específico, todo a cero; con él, sólo si coincide (sin comprobar en LabVIEW).
+    const [x, k, borra] = [e.temporal("i32"), e.temporal("i32"), e.temporal("i32")];
+    const b = e.bufer(ERR.tam);
+    const g = (l) => ins("local.get", l);
+    return [
+      ...e.entrada(0), ins("local.set", k), ...e.entrada(1), ins("local.set", x),
+      g(k), ins("i32.eqz"), g(x), ins("i32.load", ERR.code), g(k), ins("i32.eq"), ins("i32.or"), ins("local.set", borra),
+      g(borra), ins("if"),
+      ins("i32.const", b), ins("i32.const", 0), ins("i32.store", ERR.status), ins("i32.const", b), ins("i32.const", 0), ins("i32.store", ERR.code),
+      ...copiarValor("string", [ins("i32.const", 0)], b + ERR.source, e.temporal),
+      ins("else"), ...copiarValor(ERROR, [g(x)], b, e.temporal), ins("end"),
+      g(k), ins("i32.const", 0), ins("i32.ne"), g(borra), ins("i32.and"),
+      ins("i32.const", b),
+    ];
+  },
+  "merge-errors": (e) => {
+    // Los errores antes que los avisos; en cada clase, el primero de arriba. Sin ninguno, la primera entrada.
+    const n = e.cat.puertos(e.nodo).in.length;
+    const [r, hay] = [e.temporal("i32"), e.temporal("i32")];
+    const ent = Array.from({ length: n }, () => e.temporal("i32"));
+    const c = [];
+    ent.forEach((l, i) => c.push(...e.entrada(i), ins("local.set", l)));
+    c.push(ins("local.get", ent[0]), ins("local.set", r), ins("i32.const", 0), ins("local.set", hay));
+    for (const campo of [ERR.status, ERR.code]) {
+      for (const l of ent) {
+        c.push(ins("local.get", hay), ins("i32.eqz"), ins("local.get", l), ins("i32.load", campo), ins("i32.const", 0), ins("i32.ne"), ins("i32.and"),
+          ins("if"), ins("local.get", l), ins("local.set", r), ins("i32.const", 1), ins("local.set", hay), ins("end"));
+      }
+    }
+    return [...c, ins("local.get", r)];
+  },
+  "error-cluster-from-error-code": (e) => {
+    // Un código distinto de 0: un error (o un aviso) con el mensaje como source (sin comprobar en LabVIEW qué source pone).
+    // Con 0, pasa el error que entra. El envoltorio de «pasa-error» ya trata un error a la entrada.
+    const b = e.bufer(ERR.tam);
+    const [code, x] = [e.temporal("i32"), e.temporal("i32")];
+    return [
+      ...e.entrada(4), ins("local.set", x), ...e.entrada(2), ins("local.tee", code),
+      ins("if"),
+      ins("i32.const", b), ...e.entrada(0), ins("i32.eqz"), ins("i32.store", ERR.status),
+      ins("i32.const", b), ins("local.get", code), ins("i32.store", ERR.code),
+      ...copiarValor("string", e.entrada(3), b + ERR.source, e.temporal),
+      ins("else"), ...copiarValor(ERROR, [ins("local.get", x)], b, e.temporal), ins("end"),
+      ins("i32.const", b),
+    ];
+  },
+  "simple-error-handler": (e) => {
+    // Todo lo decide el anfitrión (nucleo/ejecutar.mjs): el diálogo espera al usuario.
+    const [b, src, msg] = [e.bufer(ERR.tam), e.celda(), e.celda()];
+    return [
+      ...e.entrada(3), ...e.entrada(0), ...e.entrada(1), ...e.entrada(2),
+      ins("i32.const", b), ins("i32.const", src), ins("i32.const", msg), ins("call", idImport("dialogo_error")),
+      ins("i32.const", b), ins("i32.load", ERR.code), ins("i32.const", src), ins("i32.const", b), ins("i32.const", msg),
+    ];
+  },
+  "cluster-control": (e) => {
+    const b = e.bufer(disposicion(e.tOut(0)).tam);
+    return [ins("i32.const", e.indice), ins("i32.const", b), ins("call", idImport("leer_clu")), ins("i32.const", b)];
+  },
   "str-control": (e) => {
     const celda = e.celda();
     return [ins("i32.const", e.indice), ins("i32.const", celda), ins("call", idImport("leer_cad")), ins("i32.const", celda)];
@@ -630,6 +755,7 @@ function instruccionComparar(t, op) {
 }
 
 function comparar(e, op) {
+  if (esCluster(e.tIn(0)) || esCluster(e.tIn(1))) throw new Error("Comparar clusters todavía no se sabe compilar (M6).");
   // Las cadenas se comparan byte a byte, en el anfitrión: -1, 0 o 1.
   if (e.tIn(0) === "string") return [...e.entrada(0), ...e.entrada(1), ins("call", idImport("cmp")), k32(0), ins(`i32.${op}${op === "eq" || op === "ne" ? "" : "_s"}`)];
   return [...e.entrada(0), ...e.entrada(1), instruccionComparar(e.tIn(0), op)];
@@ -753,8 +879,35 @@ function mecanica(cat, n) {
   return n.config?.mechanical ?? def["by-style"]?.[n.config?.style] ?? def.value;
 }
 
-/** Los tipos que el compilador sabe llevar hoy por un cable: numéricos, booleanos y cadenas. */
-const escalar = (t) => t === "boolean" || t === "string" || esNumerico(t);
+/** Los tipos que el compilador sabe llevar hoy por un cable: numéricos, booleanos, cadenas y clusters de ellos. */
+const escalar = (t) => t === "boolean" || t === "string" || esNumerico(t) || (esCluster(t) && t.cluster.every((f) => escalar(f.type)));
+
+/** La disposición de un cluster con la de sus clusters de dentro, para que el anfitrión lo lea y lo escriba. */
+function disposicionCompleta(t) {
+  const d = disposicion(t);
+  return { ...d, campos: d.campos.map((c) => ({ ...c, wasm: tipoWasm(c.tipo), ...(esCluster(c.tipo) ? { disposicion: disposicionCompleta(c.tipo) } : {}) })) };
+}
+
+/**
+ * Copia el valor de tipo `t` que deja en la pila `origen` (un handle o la
+ * dirección de un cluster) a `destino` (una dirección fija): una cadena, a su
+ * celda; un cluster, campo a campo, con sus cadenas copiadas. Para guardarse un
+ * valor propio, como un shift register o un Bundle (DT-042).
+ */
+function copiarValor(t, origen, destino, temporal) {
+  if (t === "string") return [...origen, ins("i32.const", destino), llamarMemoria("copiar")];
+  const de = temporal("i32");
+  const r = [...origen, ins("local.set", de)];
+  for (const c of disposicion(t).campos) {
+    if (c.tipo === "string" || esCluster(c.tipo)) {
+      r.push(...copiarValor(c.tipo, [ins("local.get", de), ins("i32.const", c.off), ins("i32.add")], destino + c.off, temporal));
+    } else {
+      const vt = tipoWasm(c.tipo);
+      r.push(ins("i32.const", destino + c.off), ins("local.get", de), ins(`${vt}.load`, c.off), ins(`${vt}.store`));
+    }
+  }
+  return r;
+}
 
 /** Las funciones de la memoria van las primeras del módulo: su índice, por nombre. */
 const MEMORIA_NOMBRES = ["asignar", "liberar", "redimensionar", "longitud", "datos", "copiar"];
@@ -858,6 +1011,8 @@ export function compilar(g, cat) {
     if (m) return g.nodos.some((k) => k.dentro === m[0] && k.marco === Number(m[1]) && esLargo(k.id));
     const n = porId.get(id);
     if (LARGOS.has(n.tipo) || n.tipo === "while-loop" || n.tipo === "for-loop") return true;
+    // Un «error out» sin cablear puede sacar el diálogo del manejo automático, que espera al usuario.
+    if (g.vi?.["automatic-error-handling"] !== false && n.tipo !== "simple-error-handler" && cat.puertos(n).out.some((p) => p.name === "error-out") && !g.cables.some((c) => c.de.nodo === id && c.de.puerto === "error-out")) return true;
     return esEstructura(id) && g.nodos.some((k) => k.dentro === id && esLargo(k.id));
   };
   /** El marco de una Flat al que pertenece un hijo suyo: el suyo, el del primero que lee un túnel de entrada o el del que alimenta uno de salida. */
@@ -917,15 +1072,49 @@ export function compilar(g, cat) {
   const clumpDe = (id) => clumpRaiz.get(raiz(id));
   const globales = [];
   // El data space (DT-042): una celda por búfer; las constantes, aparte.
-  let celdas = 0;
-  const nuevaCelda = () => CELDAS + 4 * celdas++;
+  let espacio = 0; // bytes del data space ya reservados
+  const bufer = (tam, al = 8) => {
+    espacio = (espacio + al - 1) & ~(al - 1);
+    const d = CELDAS + espacio;
+    espacio += tam;
+    return d;
+  };
+  const nuevaCelda = () => bufer(4, 4);
+  // El cluster «cero»: tan grande como el mayor cluster del VI; no se escribe nunca.
+  const tamMax = Math.max(0, ...[...resueltos.entradas.values(), ...resueltos.salidas.values()].filter(esCluster).map((t) => disposicion(t).tam));
+  zonaCero = bufer(Math.max(tamMax, 8));
   const constantes = []; // { celda, bytes }
   const cadena = (texto) => {
     const celda = nuevaCelda();
     constantes.push({ celda, bytes: bloqueCadena(texto) });
     return celda;
   };
+  const datosFijos = []; // { desde, bytes }: escalares de las constantes de cluster
+  /** Una constante de cluster: su bloque en el data space, ya escrito al instanciar; sus cadenas, en la zona estática. */
+  const clusterConstante = (t, v, dir = null) => {
+    const d = disposicion(t);
+    const b = dir ?? bufer(d.tam);
+    for (const c of d.campos) {
+      const x = v?.[c.nombre];
+      if (esCluster(c.tipo)) clusterConstante(c.tipo, x, b + c.off);
+      else if (c.tipo === "string") constantes.push({ celda: b + c.off, bytes: bloqueCadena(String(x ?? "")) });
+      else {
+        const vt = tipoWasm(c.tipo);
+        const bytes = new Uint8Array(vt === "f64" || vt === "i64" ? 8 : 4);
+        const dv = new DataView(bytes.buffer);
+        if (vt === "f64") dv.setFloat64(0, Number(x ?? 0), true);
+        else if (vt === "f32") dv.setFloat32(0, Number(x ?? 0), true);
+        else if (vt === "i64") dv.setBigInt64(0, BigInt(Math.trunc(Number(x ?? 0))), true);
+        else dv.setInt32(0, c.tipo === "boolean" ? (x ? 1 : 0) : Number(x ?? 0) | 0, true);
+        datosFijos.push({ desde: b + c.off, bytes });
+      }
+    }
+    return b;
+  };
   const planes = []; // los subplanes: por cada uno, sus clumps
+  // Manejo automático de errores, activo de fábrica (VI Properties ▸ Execution).
+  const autoErrores = g.vi?.["automatic-error-handling"] !== false;
+  const automaticos = []; // los nodos que pueden sacar el diálogo, por índice
   const valor = new Map(); // `${nodo}.${puerto}` → { local, global, clump }
   const controles = [];
   const indicadores = [];
@@ -977,25 +1166,53 @@ export function compilar(g, cat) {
     const tiposNodo = [...entradas.map((_, i) => tIn(i)), ...salidas.map((_, j) => tOut(j))];
     if (tiposNodo.some((t) => !escalar(t))) return errores.push({ nodo: id, motivo: `«${nombre}» lleva un tipo que el compilador aún no sabe emitir.` });
     // Un indicador sin cable no se escribe: conserva su valor, como en LabVIEW.
-    if (n.tipo === "indicator" || n.tipo === "bool-indicator" || n.tipo === "str-indicator") {
+    if (n.tipo === "indicator" || n.tipo === "bool-indicator" || n.tipo === "str-indicator" || n.tipo === "cluster-indicator") {
       if (!llegaA.has(`${id}.value`)) return;
-      indicadores.push({ nodo: id, name: n.name, tipo: tIn(0) });
-      const escribe = tIn(0) === "string" ? "escribir_cad" : `escribir_${tipoWasm(tIn(0))}`;
+      indicadores.push({ nodo: id, name: n.name, tipo: tIn(0), ...(esCluster(tIn(0)) ? { disposicion: disposicionCompleta(tIn(0)) } : {}) });
+      const escribe = tIn(0) === "string" ? "escribir_cad" : esCluster(tIn(0)) ? "escribir_clu" : `escribir_${tipoWasm(tIn(0))}`;
       k.cuerpo.push(ins("i32.const", indicadores.length - 1), ...entrada(0), ins("call", idImport(escribe)));
       return;
     }
     const emitir = BLOQUES[n.tipo];
     if (!emitir) return errores.push({ nodo: id, motivo: `El compilador aún no sabe emitir «${nombre}» (${n.tipo}).` });
-    const e = { nodo: n, cat, tIn, tOut, entrada, cableada, temporal: nuevoLocal, indice: controles.length, celda: nuevaCelda, cadena };
-    if (n.tipo === "control" || n.tipo === "bool-control" || n.tipo === "str-control") controles.push({ nodo: id, name: n.name, tipo: tOut(0), mecanica: mecanica(cat, n) });
+    const e = { nodo: n, cat, tIn, tOut, entrada, cableada, temporal: nuevoLocal, indice: controles.length, celda: nuevaCelda, cadena, bufer, clusterConstante };
+    if (["control", "bool-control", "str-control", "cluster-control"].includes(n.tipo))
+      controles.push({ nodo: id, name: n.name, tipo: tOut(0), mecanica: mecanica(cat, n), ...(esCluster(tOut(0)) ? { disposicion: disposicionCompleta(tOut(0)) } : {}) });
     try {
-      k.cuerpo.push(...emitir(e));
+      const b = cat.bloque(n.tipo);
+      const ie = entradas.findIndex((p) => p.name === "error-in");
+      const oe = salidas.findIndex((p) => p.name === "error-out");
+      if (b["pasa-error"] && ie >= 0 && oe >= 0) k.cuerpo.push(...pasaError(e, salidas, ie, oe, emitir(e)));
+      else k.cuerpo.push(...emitir(e));
     } catch (fallo) {
       return errores.push({ nodo: id, motivo: fallo.message });
     }
     const locs = salidas.map((_, j) => nuevoLocal(tipoWasm(tOut(j))));
     for (let j = locs.length - 1; j >= 0; j--) k.cuerpo.push(ins("local.set", locs[j]));
     salidas.forEach((p, j) => dejar(k, id, p.name, locs[j], tipoWasm(tOut(j))));
+    // Manejo automático de errores (DT-043): un «error out» sin cablear que lleva un error para el VI y lo cuenta.
+    const oe = salidas.findIndex((p) => p.name === "error-out");
+    if (oe >= 0 && autoErrores && n.tipo !== "simple-error-handler" && !g.cables.some((c) => c.de.nodo === id && c.de.puerto === "error-out")) {
+      k.cuerpo.push(ins("local.get", locs[oe]), ins("i32.load", ERR.status), ins("if"),
+        ins("i32.const", automaticos.push(id) - 1), ins("local.get", locs[oe]), ins("call", idImport("error_automatico")), ins("drop"), ins("end"));
+    }
+  }
+
+  /**
+   * El envoltorio de una función con «error in» y «error out» (DT-043, medido en
+   * LabVIEW): con status TRUE a la entrada no trabaja, sus salidas dan el valor
+   * por defecto y «error out» es el mismo cluster; si no, trabaja (`trabajo`
+   * deja sus salidas en la pila, «error out» incluido).
+   */
+  function pasaError(e, salidas, ie, oe, trabajo) {
+    const locs = salidas.map((_, j) => e.temporal(tipoWasm(e.tOut(j))));
+    const x = e.temporal("i32");
+    const c = [...e.entrada(ie), ins("local.tee", x), ins("i32.load", ERR.status), ins("if")];
+    salidas.forEach((_, j) => c.push(...(j === oe ? [ins("local.get", x)] : constante(e.tOut(j), 0)), ins("local.set", locs[j])));
+    c.push(ins("else"), ...trabajo);
+    for (let j = locs.length - 1; j >= 0; j--) c.push(ins("local.set", locs[j]));
+    c.push(ins("end"), ...locs.map((l) => ins("local.get", l)));
+    return c;
   }
 
   /**
@@ -1028,11 +1245,12 @@ export function compilar(g, cat) {
       const [ahora, nuevo] = [L(vt), L(vt)];
       // Una cadena: el shift register tiene su propia celda y se guarda una copia,
       // para que quien la produjo pueda reescribir su búfer en la vuelta siguiente.
-      const celda = x.tOut(0) === "string" ? nuevaCelda() : null;
-      if (celda !== null) c.push(...x.entrada(0), ins("i32.const", celda), llamarMemoria("copiar"), ins("i32.const", celda), ins("local.set", ahora));
+      const t = x.tOut(0);
+      const celda = t === "string" ? nuevaCelda() : esCluster(t) ? bufer(disposicion(t).tam) : null;
+      if (celda !== null) c.push(...copiarValor(t, x.entrada(0), celda, x.nuevoLocal), ins("i32.const", celda), ins("local.set", ahora));
       else c.push(...x.entrada(0), ins("local.set", ahora));
       valor.set(`${id}.value`, { local: ahora, clump: k });
-      return { izq: id, der: porId.get(id).config.par, ahora, nuevo, vt, celda };
+      return { izq: id, der: porId.get(id).config.par, ahora, nuevo, vt, celda, t };
     });
     let n = null;
     for (const id of de("loop-count")) {
@@ -1061,7 +1279,7 @@ export function compilar(g, cat) {
       c.push(ins("local.set", parada));
     }
     for (const r of registros) {
-      if (r.celda !== null) c.push(ins("local.get", r.nuevo), ins("i32.const", r.celda), llamarMemoria("copiar"));
+      if (r.celda !== null) c.push(...copiarValor(r.t, [ins("local.get", r.nuevo)], r.celda, L));
       else c.push(ins("local.get", r.nuevo), ins("local.set", r.ahora));
     }
     // i + 1, sin pasar de 2^31 − 1: LabVIEW lo deja ahí.
@@ -1255,11 +1473,12 @@ export function compilar(g, cat) {
   };
   // La zona estática, detrás del data space; el montón, detrás (alineado a 8).
   const datos = [];
-  let libre = CELDAS + 4 * celdas;
+  let libre = CELDAS + ((espacio + 7) & ~7);
   for (const { celda, bytes } of constantes) {
     datos.push({ desde: libre, bytes }, { desde: celda, bytes: i32(libre) });
     libre = (libre + bytes.length + 3) & ~3;
   }
+  datos.push(...datosFijos);
   datos.push({ desde: CIMA, bytes: i32((libre + 7) & ~7) });
   const primera = IMPORTACIONES.length + MEMORIA.length;
   const modulo = {
@@ -1278,5 +1497,5 @@ export function compilar(g, cat) {
     ],
   };
   const plan = (lista) => lista.map((k) => ({ deps: [...k.deps], largo: k.largo }));
-  return { bytes: codificar(modulo), modulo, controles, indicadores, clumps: plan(clumps), planes: planes.map(plan) };
+  return { bytes: codificar(modulo), modulo, controles, indicadores, clumps: plan(clumps), planes: planes.map(plan), automaticos, disposicionError: disposicionCompleta(ERROR) };
 }

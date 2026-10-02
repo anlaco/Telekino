@@ -26,6 +26,14 @@ export const DBL = "number";
 
 export const esEnum = (t) => !!t && typeof t === "object" && Array.isArray(t.enum);
 export const esArray = (t) => !!t && typeof t === "object" && "array" in t;
+export const esCluster = (t) => !!t && typeof t === "object" && Array.isArray(t.cluster);
+
+/**
+ * El cluster de error de LabVIEW (DT-043): status, code y source, en ese orden.
+ * En el catálogo, un puerto de tipo `"error"` es este cluster.
+ */
+export const ERROR = Object.freeze({ cluster: [{ name: "status", type: "boolean" }, { name: "code", type: "i32" }, { name: "source", type: "string" }] });
+export const esError = (t) => esCluster(t) && JSON.stringify(t) === JSON.stringify(ERROR);
 
 /** Un enum es, para convertir, un entero sin signo de 16 bits, como en LabVIEW. */
 export const representacion = (t) => (esEnum(t) ? "u16" : t);
@@ -91,6 +99,8 @@ export function nombre(t) {
  * booleanos, rosa las cadenas— y el grosor, la dimensión.
  */
 export function aspecto(t) {
+  // El cluster de error: oliva, con trazos amarillos y negros (docs/referencia/errores-labview.md §1).
+  if (esError(t)) return { color: COLORES.error, dimension: 0, error: true };
   const dimension = esArray(t) ? 1 + aspecto(t.array).dimension : 0;
   const base = esArray(t) ? aspecto(t.array).color : colorEscalar(t);
   return { color: base, dimension };
@@ -108,6 +118,8 @@ export const COLORES = {
   booleano: "#008000",
   cadena: "#ff33cc",
   otro: "#7f3f00",
+  /** El borde de un cable de error y de su terminal y su constante: #7f7f00, medido en LabVIEW 2026 Q3. */
+  error: "#7f7f00",
 };
 
 function colorEscalar(t) {

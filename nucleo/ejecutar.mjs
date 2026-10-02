@@ -11,6 +11,7 @@
 import { NUMERICOS, representacion } from "./tipos.mjs";
 import { FUNCIONES } from "./expresion.mjs";
 import { tipoWasm } from "./compilador.mjs";
+import { mensaje as mensajeDeError } from "./errores.mjs";
 
 
 // ——— Funciones de cadena que dependen del formato de LabVIEW (DT-042 b) ———
@@ -305,6 +306,54 @@ export async function ejecutar(compilado, valores = {}, opciones = {}) {
     memoria().setInt32(p, bytes.length, true);
     new Uint8Array(ex.memoria.buffer, p + 4, bytes.length).set(bytes);
   };
+  // Los clusters (DT-042): campo a campo, según la disposición que da el
+  // compilador; sus cadenas, en sus celdas. Un valor de cluster es un objeto con
+  // un valor por nombre de campo.
+  const ponerCadena = (celda, texto) => {
+    const bytes = new TextEncoder().encode(String(texto ?? ""));
+    const p = ex.redimensionar(celda, 4 + bytes.length);
+    memoria().setInt32(p, bytes.length, true);
+    new Uint8Array(ex.memoria.buffer, p + 4, bytes.length).set(bytes);
+  };
+  const leerCadena = (handle) => {
+    const m = memoria();
+    const p = m.getInt32(handle, true);
+    const n = p ? m.getInt32(p, true) : 0;
+    return new TextDecoder().decode(new Uint8Array(ex.memoria.buffer, p + 4, n).slice());
+  };
+  const ponerCluster = (dir, d, v = {}) => {
+    for (const c of d.campos) {
+      const x = v[c.nombre];
+      const a = dir + c.off;
+      if (c.disposicion) ponerCluster(a, c.disposicion, x);
+      else if (c.tipo === "string") ponerCadena(a, x);
+      else {
+        const m = memoria();
+        const w = aWasm(x, c.tipo);
+        ({ i32: () => m.setInt32(a, w, true), i64: () => m.setBigInt64(a, w, true), f32: () => m.setFloat32(a, w, true), f64: () => m.setFloat64(a, w, true) })[c.wasm]();
+      }
+    }
+  };
+  const leerCluster = (dir, d) => {
+    const r = {};
+    for (const c of d.campos) {
+      const a = dir + c.off;
+      if (c.disposicion) r[c.nombre] = leerCluster(a, c.disposicion);
+      else if (c.tipo === "string") r[c.nombre] = leerCadena(a);
+      else {
+        const m = memoria();
+        const w = { i32: () => m.getInt32(a, true), i64: () => m.getBigInt64(a, true), f32: () => m.getFloat32(a, true), f64: () => m.getFloat64(a, true) }[c.wasm]();
+        r[c.nombre] = deWasm(w, c.tipo);
+      }
+    }
+    return r;
+  };
+  panel.leer_clu = (i, dir) => ponerCluster(dir, controles[i].disposicion, valores[controles[i].nodo]);
+  panel.escribir_clu = (i, dir) => {
+    const { nodo, disposicion } = indicadores[i];
+    escritos[nodo] = leerCluster(dir, disposicion);
+    alEscribir?.(nodo, escritos[nodo]);
+  };
   panel.escribir_cad = (i, handle) => {
     const { nodo } = indicadores[i];
     const m = memoria();
@@ -415,9 +464,36 @@ export async function ejecutar(compilado, valores = {}, opciones = {}) {
     await planificar(compilado.planes[p], (i) => correrClump(`p${p}c${i}`, compilado.planes[p][i].largo), senal);
     return 0;
   });
+  // Manejo automático de errores (DT-043): el diálogo lo saca quien llama
+  // (`alErrorAutomatico`, que resuelve «continuar» o «parar»). Sin él —la línea
+  // de órdenes—, el VI se detiene con el error.
+  const error_automatico = suspendible(async (i, dir) => {
+    const err = leerCluster(dir, compilado.disposicionError);
+    const nodo = compilado.automaticos?.[i];
+    if (!opciones.alErrorAutomatico) throw Object.assign(new Error(`Error ${err.code} occurred at ${err.source}`), { error: err, nodo });
+    const r = await opciones.alErrorAutomatico({ ...err, nodo });
+    if (r === "parar") throw abortado();
+    return 0;
+  });
+  // Simple Error Handler (DT-043): su diálogo propio (`alDialogoError`, que resuelve cuando el
+  // usuario pulsa OK) y sus salidas. Sin diálogo —la línea de órdenes—, no espera. Sin
+  // comprobar en LabVIEW: «type of dialog» distinto de 1, y un aviso (status FALSE) a la entrada.
+  const dialogo_error = suspendible(async (errIn, code, src, tipo, buf, celdaSrc, celdaMsg) => {
+    const entrada = leerCluster(errIn, compilado.disposicionError);
+    const err = !entrada.status && code !== 0 ? { status: true, code, source: leerCadena(src) } : entrada;
+    const texto = mensajeDeError(err);
+    if (err.status) await opciones.alDialogoError?.({ ...err, mensaje: texto });
+    if (senal?.aborted) throw abortado();
+    ponerCluster(buf, compilado.disposicionError, err);
+    ponerCadena(celdaSrc, err.source);
+    ponerCadena(celdaMsg, texto);
+    return err.status ? 1 : 0;
+  });
   const tiempo = {
     reloj,
     ceder,
+    error_automatico,
+    dialogo_error,
     correr_plan,
     esperar: suspendible(async (ms) => {
       await dormir(ms);

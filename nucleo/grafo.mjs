@@ -11,7 +11,7 @@
 //
 // Módulo puro y sin mutaciones: cada operación devuelve un diagrama nuevo.
 
-import { DBL, NUMERICOS, comun, convertirValor, conversion, esArray, esEntero, esNumerico, nombre } from "./tipos.mjs";
+import { DBL, ERROR, NUMERICOS, comun, convertirValor, conversion, esArray, esCluster, esEntero, esNumerico, nombre } from "./tipos.mjs";
 
 /** El catálogo de bloques, `docs/schema/blocks.json`. */
 export function cargarCatalogo(datos) {
@@ -28,6 +28,11 @@ export function cargarCatalogo(datos) {
   function puertos(nodo) {
     const b = bloque(nodo.tipo);
     const lista = (dir) => {
+      // Bundle y Unbundle: un puerto por campo del cluster de `config.type`.
+      if (b[dir] === "dynamic:cluster-fields") {
+        const campos = nodo.config?.type?.cluster ?? [];
+        return campos.map((f, i) => ({ name: `campo-${i}`, label: f.name, type: f.type, dir }));
+      }
       // El túnel de salida de un Case: una entrada por marco, de ese marco (DT-041).
       if (b[dir] === "dynamic:case-frames") {
         const n = nodo.config?.marcos ?? b.config.marcos.value;
@@ -37,11 +42,16 @@ export function cargarCatalogo(datos) {
       if (b[dir] === "dynamic:compound-inputs") {
         const { prefijo, label, type } = b.entradas;
         const n = nodo.config?.inputs ?? b.config.inputs.value;
-        return Array.from({ length: n }, (_, i) => ({ name: `${prefijo}${i}`, label, type, dir }));
+        // Las de Merge Errors se rotulan «error in 0», «error in 1»… y se pueden dejar sin cablear.
+        const extra = b.entradas.default !== undefined ? { default: b.entradas.default } : {};
+        const rotulo = (i) => (prefijo === "error-in-" ? `${label} ${i}` : label);
+        return Array.from({ length: n }, (_, i) => ({ name: `${prefijo}${i}`, label: rotulo(i), type, dir, ...extra }));
       }
       return (Array.isArray(b[dir]) ? b[dir] : []).map((p) => ({ ...p, dir }));
     };
-    return { in: lista("in"), out: lista("out") };
+    // Un puerto de tipo "error" es el cluster de error (DT-043).
+    const conError = (l) => l.map((p) => (p.type === "error" ? { ...p, type: ERROR } : p));
+    return { in: conError(lista("in")), out: conError(lista("out")) };
   }
   function puerto(nodo, nombrePuerto, dir) {
     const p = puertos(nodo)[dir].find((q) => q.name === nombrePuerto);
@@ -68,7 +78,7 @@ export function crearNodo(g, cat, tipo, x, y) {
     nodo.config = {};
     for (const [clave, c] of Object.entries(b.config)) {
       if (clave === "default") nodo.config.value = c.value;
-      else if (clave === "type") nodo.config.type = b.config.default?.type;
+      else if (clave === "type") nodo.config.type = b.config.default?.type ?? c.value;
       else nodo.config[clave] = c.value;
     }
   }
@@ -554,8 +564,10 @@ function ligar(declarado, llega, vars) {
     const v = vars[declarado.logico];
     vars[declarado.logico] = v === undefined ? llega : v === "boolean" || llega === "boolean" ? v : comun(v, llega);
   } else if ("escalar" in declarado) {
-    // Booleano, cadena o número: lo que llega primero decide; mezclar clases rompe el cable.
-    if (llega !== "boolean" && llega !== "string" && !esNumerico(llega)) return;
+    // Booleano, cadena, cluster o número: lo que llega primero decide; mezclar clases rompe el cable.
+    // Comprobado en LabVIEW 2026 Q3 (docs/referencia/errores-labview.md §8): un túnel
+    // de Case y Select aceptan clusters y cadenas; I32 con DBL da DBL; cadena con número rompe el cable.
+    if (llega !== "boolean" && llega !== "string" && !esNumerico(llega) && !esCluster(llega)) return;
     const v = vars[declarado.escalar];
     vars[declarado.escalar] = v === undefined ? llega : !esNumerico(v) || !esNumerico(llega) ? v : comun(v, llega);
   } else if ("texto" in declarado) {
