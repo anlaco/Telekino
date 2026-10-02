@@ -5,9 +5,13 @@
 //   { orden: "run", compilado, valores, separador }  el módulo, el valor de los controles y el separador decimal del sistema
 //   { orden: "control", nodo, valor }      un control cambiado mientras corre
 //   { orden: "abort" }                     Abort
+//   { orden: "respuesta", id, valor }      lo que contestó el usuario a un diálogo: «continuar» o «parar»
+//                                          en el del manejo automático de errores, o nada en el de Simple Error Handler
 // Manda:
 //   { escritos: { nodo: valor } }           lo que llega a los indicadores, en vivo
 //   { soltar: nodo }                         un Latch leído, que vuelve a FALSE
+//   { dialogo: { id, pregunta, status, code, source } }   un diálogo de error que espera respuesta (DT-043):
+//                                          «error-automatico» (Continue o Stop) o «dialogo-error» (OK)
 //   { fin: true, error?, abortado? }         el VI ha acabado
 //
 // Las escrituras se juntan y salen cuando el VI cede (una espera) o acaba: un
@@ -20,6 +24,19 @@ let valores = null;
 let parar = null;
 let pendientes = {};
 let programado = false;
+/** Los diálogos que esperan al usuario: su id y cómo seguir. */
+const respuestas = new Map();
+let siguiente = 0;
+
+/** Saca un diálogo en la página y espera lo que conteste; antes, lo escrito hasta ahora, para que el panel lo enseñe. */
+function preguntar(pregunta, error) {
+  vaciar();
+  return new Promise((ok) => {
+    const id = ++siguiente;
+    respuestas.set(id, ok);
+    postMessage({ dialogo: { id, pregunta, status: error.status, code: error.code, source: error.source } });
+  });
+}
 
 function vaciar() {
   programado = false;
@@ -33,13 +50,24 @@ onmessage = async ({ data }) => {
     if (valores) valores[data.nodo] = data.valor;
     return;
   }
-  if (data.orden === "abort") return parar?.abort();
+  if (data.orden === "respuesta") {
+    respuestas.get(data.id)?.(data.valor);
+    return respuestas.delete(data.id);
+  }
+  if (data.orden === "abort") {
+    parar?.abort();
+    // Un diálogo abierto no puede dejar el VI esperando: Abort lo contesta.
+    for (const ok of respuestas.values()) ok("parar");
+    return respuestas.clear();
+  }
   if (data.orden !== "run") return;
   valores = { ...data.valores };
   parar = new AbortController();
   const opciones = {
     senal: parar.signal,
     separador: data.separador,
+    alErrorAutomatico: (e) => preguntar("error-automatico", e),
+    alDialogoError: (e) => preguntar("dialogo-error", e),
     alEscribir: (nodo, v) => {
       pendientes[nodo] = v;
       if (!programado) {

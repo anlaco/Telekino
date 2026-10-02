@@ -163,8 +163,10 @@ function mostrarValores(valores) {
   pintar();
 }
 
-const esControl = (n) => n.tipo === "control" || n.tipo === "bool-control" || n.tipo === "str-control";
-const valoresDeControles = (g) => Object.fromEntries(g.nodos.filter(esControl).map((n) => [n.id, n.config?.value ?? (n.tipo === "str-control" ? "" : 0)]));
+const esControl = (n) => n.tipo === "control" || n.tipo === "bool-control" || n.tipo === "str-control" || n.tipo === "cluster-control";
+const valoresDeControles = (g) => Object.fromEntries(g.nodos.filter(esControl).map((n) => [n.id, n.config?.value ?? (n.tipo === "str-control" ? "" : n.tipo === "cluster-control" ? P.ERROR_VACIO : 0)]));
+/** Dos valores de control iguales: un cluster de error es un objeto y se compara por lo que lleva. */
+const mismoValor = (a, b) => a === b || (typeof a === "object" && typeof b === "object" && JSON.stringify(a) === JSON.stringify(b));
 
 /** Las dos ventanas entran en modo Run o salen de él. */
 function modoRun(si) {
@@ -183,7 +185,7 @@ function modoRun(si) {
 function mandarControles(g) {
   if (!ejecutando) return;
   for (const [nodo, valor] of Object.entries(valoresDeControles(g))) {
-    if (vistos[nodo] === valor) continue;
+    if (mismoValor(vistos[nodo], valor)) continue;
     vistos[nodo] = valor;
     if (lanzado) trabajador.postMessage({ orden: "control", nodo, valor });
     else canal.postMessage({ control: { nodo, valor } });
@@ -207,12 +209,29 @@ function alMensaje(data) {
     soltarLatch(data.soltar);
     canal.postMessage({ soltar: data.soltar });
   }
+  if (data.dialogo) {
+    dialogoError = data.dialogo;
+    pintar();
+  }
   if (data.fin) acabar(data);
+}
+
+/**
+ * El diálogo de error que espera al usuario (DT-043), en la ventana que lanzó el VI: el worker ha
+ * parado el VI en la importación y sigue cuando se contesta. Sin él, el VI espera.
+ */
+let dialogoError = null;
+function responderDialogo(valor) {
+  if (!dialogoError || !trabajador) return;
+  trabajador.postMessage({ orden: "respuesta", id: dialogoError.id, valor });
+  dialogoError = null;
+  pintar();
 }
 
 /** El VI ha acabado, solo, con un error o abortado: las dos ventanas vuelven a editar. */
 function acabar(data) {
   clearTimeout(plazoAbort);
+  dialogoError = null;
   lanzado = false;
   canal.postMessage({ ejecutando: false });
   modoRun(false);
@@ -233,7 +252,7 @@ async function ejecutarVI() {
   lanzado = true;
   canal.postMessage({ ejecutando: true });
   modoRun(true);
-  trabajador.postMessage({ orden: "run", compilado: { bytes: c.bytes, controles: c.controles, indicadores: c.indicadores, clumps: c.clumps, planes: c.planes }, valores: valoresDeControles(g), separador });
+  trabajador.postMessage({ orden: "run", compilado: { bytes: c.bytes, controles: c.controles, indicadores: c.indicadores, clumps: c.clumps, planes: c.planes, automaticos: c.automaticos, disposicionError: c.disposicionError }, valores: valoresDeControles(g), separador });
 }
 
 /**
@@ -296,7 +315,7 @@ function dentro(el, max) {
 
 function pintar() {
   const resueltos = Gr.tipos(grafo(), cat);
-  const extra = { runRoto: !Gr.ejecutable(grafo(), cat, resueltos), ejecutando };
+  const extra = { runRoto: !Gr.ejecutable(grafo(), cat, resueltos), ejecutando, dialogo: dialogoError };
   if (conDiagrama) {
     extra.lienzo = D.contenido(dia, ctx, resueltos);
     extra.encima = dia.menu ? D.menuContextual(inv, dia.menu, ED.marcados(dia), medirMenu, ED.variantes(dia)) : "";
@@ -379,7 +398,8 @@ function objetivo(el) {
   const t = el.closest(".terminal");
   if (t) return { tipo: "terminal", nodo: t.dataset.nodo, puerto: t.dataset.puerto, dir: t.dataset.dir };
   const n = el.closest(".nodo");
-  if (n && !n.closest(".fantasma")) return { tipo: "nodo", id: n.dataset.nodo };
+  // Un nodo con celdas (la constante de error) dice sobre cuál se pulsó.
+  if (n && !n.closest(".fantasma")) return { tipo: "nodo", id: n.dataset.nodo, ...(el.closest(".celda-error") ? { campo: el.closest(".celda-error").dataset.campo } : {}) };
   const c = el.closest(".tramo-zona");
   if (c) return { tipo: "tramo", cable: c.dataset.cable, k: Number(c.dataset.tramo) };
   return { tipo: "fondo" };
@@ -390,6 +410,8 @@ function objetivoPanel(el) {
   if (!el?.closest(".lienzo")) return null;
   const etiqueta = el.closest(".etiqueta");
   if (etiqueta) return { tipo: "etiqueta", id: etiqueta.dataset.etiqueta };
+  const campo = el.closest(".ec-campo");
+  if (campo) return { tipo: "campo", id: campo.closest(".objeto-panel").dataset.nodo, campo: campo.dataset.campo };
   const flecha = el.closest(".flecha-inc");
   if (flecha) return { tipo: "paso", id: flecha.closest(".objeto-panel").dataset.nodo, paso: Number(flecha.dataset.paso) };
   const casilla = el.closest(".casilla");
@@ -415,6 +437,8 @@ const ancla = (el) => {
 
 addEventListener("mousedown", (ev) => {
   if (ev.button !== 0) return;
+  // Un diálogo de error es modal: sólo responden sus botones.
+  if (document.querySelector(".modal-error")) return;
   // Con un menú de la barra abierto, pulsar fuera de él y de los títulos lo cierra.
   if (estado.menuBarra && !ev.target.closest(".menu-contextual, .menu")) return cambiar({ ...estado, menuBarra: null });
   if (estado.menuBarra) return;
@@ -464,7 +488,7 @@ addEventListener("mousedown", (ev) => {
   // Un doble clic en el texto del selector de marcos de un Case escribe en él.
   if (ev.detail >= 2 && sobreDiagrama.tipo === "marco" && sobreDiagrama.zona === "texto") return cambiarDiagrama(ED.editarMarco(dia, sobreDiagrama.nodo));
   const id = ev.detail >= 2 && nodoDe(sobreDiagrama);
-  if (id && (D.CONSTANTES[dia.g.nodos.find((n) => n.id === id)?.tipo]?.editable || dia.g.nodos.find((n) => n.id === id)?.tipo === "expression-node")) return cambiarDiagrama(ED.editar(dia, ctx, id));
+  if (id && (D.CONSTANTES[dia.g.nodos.find((n) => n.id === id)?.tipo]?.editable || dia.g.nodos.find((n) => n.id === id)?.tipo === "expression-node")) return cambiarDiagrama(ED.editar(dia, ctx, id, sobreDiagrama.campo));
   cambiarDiagrama(ED.pulsar(dia, ctx, sobreDiagrama, punto(ev), ev.shiftKey));
 });
 
@@ -489,6 +513,8 @@ function pulsarEnRun(ev) {
   ev.preventDefault();
   const n = pan.g.nodos.find((k) => k.id === sobre.id);
   if ((sobre.tipo === "casilla" || sobre.tipo === "paso") && (n?.tipo === "control" || n?.tipo === "str-control")) return cambiarPanel(P.pulsar(pan, ctx, sobre, punto(ev), false));
+  // Un control de error se acciona como parado: el status alterna y code y source se escriben.
+  if (sobre.tipo === "campo" && n?.tipo === "cluster-control") return cambiarPanel(P.pulsar(pan, ctx, sobre, punto(ev), false));
   if (sobre.tipo !== "objeto" || n?.tipo !== "bool-control") return;
   pulsado = { id: n.id, antes: !!n.config?.value };
   accionar(n, "pulsar");
@@ -525,6 +551,7 @@ function pulsarPanel(ev) {
   if (ev.detail >= 2 && sobre.tipo === "etiqueta") return cambiarPanel(P.editar(pan, sobre.id));
   // Doble clic en la casilla de un control: todo el valor seleccionado.
   if (ev.detail >= 2 && sobre.tipo === "casilla" && pan.edicion?.valor) return cambiarPanel(P.editarValor(pan, ctx, sobre.id, true));
+  if (ev.detail >= 2 && sobre.tipo === "campo" && pan.edicion?.campo === sobre.campo) return cambiarPanel(P.editarValor(pan, ctx, sobre.id, true, sobre.campo));
   cambiarPanel(P.pulsar(pan, ctx, sobre, punto(ev), ev.shiftKey));
 }
 
@@ -566,6 +593,9 @@ addEventListener("mouseup", (ev) => {
 });
 
 addEventListener("click", (ev) => {
+  const boton = ev.target.closest(".modal-error .boton-dialogo:not([disabled])");
+  if (boton) return responderDialogo(boton.dataset.boton);
+  if (ev.target.closest(".modal-error")) return;
   if (ev.target.closest(".explicacion")) return;
   // Una fila del menú de la barra: lo hecho se hace; un hueco, se explica.
   const filaBarra = estado.menuBarra && ev.target.closest(".item-menu");
@@ -641,6 +671,16 @@ addEventListener("contextmenu", (ev) => {
 
 addEventListener("keydown", (ev) => {
   const ctrl = ev.ctrlKey || ev.metaKey;
+  // Con un diálogo de error abierto, Intro pulsa su botón de fábrica.
+  if (dialogoError) {
+    if (ev.key === "Enter") responderDialogo(dialogoError.pregunta === "error-automatico" ? "continuar" : "ok");
+    return ev.preventDefault();
+  }
+  // Ctrl+Intro confirma lo escrito en el source de un control de error (capturas-labview/errores/35.png).
+  if (conPanel && pan.edicion?.campo === "source" && ctrl && ev.key === "Enter") {
+    ev.preventDefault();
+    return cambiarPanel(P.confirmar(pan));
+  }
   // File ▸ Save, Open y Exit, con los atajos de LabVIEW.
   if (ctrl && !ev.shiftKey && !ev.altKey) {
     const orden = { s: "save", o: "open", q: "exit" }[ev.key.toLowerCase()];

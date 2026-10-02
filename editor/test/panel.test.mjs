@@ -10,7 +10,7 @@ import * as ED from "../src/edicion.mjs";
 import * as Et from "../src/etiquetas.mjs";
 import * as G from "../src/glifos.mjs";
 import * as Gr from "../../nucleo/grafo.mjs";
-import { COLORES } from "../../nucleo/tipos.mjs";
+import { COLORES, esError } from "../../nucleo/tipos.mjs";
 import * as P from "../src/panel.mjs";
 import { CAT, INV } from "./comun.mjs";
 
@@ -402,4 +402,63 @@ test("un control y un indicador de cadena se ponen en el panel con su terminal e
   // Borrar el control en el panel borra su terminal.
   const q = P.borrarSeleccion({ ...p, seleccion: [control.id] });
   assert.deepEqual(q.g.nodos.map((n) => n.tipo), ["str-indicator"]);
+});
+
+// Controls ▸ Modern ▸ Data Containers ▸ Error In y Error Out (DT-043), de
+// capturas-labview/errores/301-panel-error-out-1a1.png a 1:1: 155 × 121 px, con status, code y
+// source; en el diagrama, un terminal con el marco oliva del cable de error.
+test("los controles Error In y Error Out se ponen en el panel con su terminal en el diagrama", () => {
+  const pal = (nombre) => INV.entrada(`palette.controls.modern.data-containers.${nombre}`);
+  const [eIn, eOut] = [pal("error-in"), pal("error-out")];
+  assert.deepEqual([eIn.bloque, eOut.bloque], ["cluster-control", "cluster-indicator"]);
+  let p = ponerYConfirmar(P.inicial(), eIn.bloque, { x: 100, y: 100 }, eIn.config);
+  p = ponerYConfirmar(p, eOut.bloque, { x: 400, y: 100 }, eOut.config);
+  const [control, indicador] = p.g.nodos;
+  assert.deepEqual([control.label.text, indicador.label.text], ["error in (no error)", "error out"]);
+  const k = P.caja(control);
+  assert.deepEqual([k.ancho, k.alto], [155, 121]);
+  const html = P.contenido(p, CTX);
+  assert.equal((html.match(/class="objeto-panel error-cluster control"/g) ?? []).length, 1);
+  assert.equal((html.match(/class="objeto-panel error-cluster indicador"/g) ?? []).length, 1);
+  assert.match(html, />status</);
+  assert.match(html, />source</);
+  // Status FALSE es ✔ verde y TRUE, ✘ rojo.
+  assert.match(html, /#12e012/);
+  assert.doesNotMatch(html, /#e8101c/);
+  const rojo = P.pulsar(p, CTX, { tipo: "campo", id: control.id, campo: "status" }, { x: 120, y: 130 });
+  assert.deepEqual(rojo.g.nodos[0].config.value, { status: true, code: 0, source: "" }, "un clic en el status lo alterna");
+  assert.match(P.contenido(rojo, CTX), /#e8101c/);
+  // Los terminales del diagrama: el cable de error pasa por ellos y el tipo es el cluster de error.
+  const resueltos = Gr.tipos(p.g, CAT);
+  assert.ok(esError(resueltos.salidas.get(`${control.id}.result`)));
+  assert.ok(esError(resueltos.entradas.get(`${indicador.id}.value`)));
+  const bd = D.contenido({ ...ED.inicial(), g: p.g }, CTX, resueltos);
+  assert.equal((bd.match(/class="glifo-terminal-panel"/g) ?? []).length, 2);
+  assert.match(bd, new RegExp(COLORES.error));
+
+  // Escribir en code y en source del control.
+  let q = P.pulsar(p, CTX, { tipo: "campo", id: control.id, campo: "code" }, { x: 160, y: 125 });
+  assert.equal(q.edicion.campo, "code");
+  for (const t of ["5", "0", "0", "0", "Enter"]) q = P.teclear(q, t);
+  assert.equal(q.edicion, null, "Intro confirma el code");
+  assert.equal(q.g.nodos[0].config.value.code, 5000);
+  q = P.pulsar(q, CTX, { tipo: "campo", id: control.id, campo: "source" }, { x: 120, y: 175 });
+  assert.equal(q.edicion.cadena, true);
+  for (const t of ["p", "r", "Enter", "x"]) q = P.teclear(q, t);
+  assert.equal(q.edicion.texto, "pr\nx", "en source Intro baja de línea");
+  q = P.confirmar(q);
+  assert.deepEqual(q.g.nodos[0].config.value, { status: false, code: 5000, source: "pr\nx" });
+  // Un code fuera de rango se satura en I32, y lo que no es un número lo deja como estaba.
+  let r = P.pulsar(q, CTX, { tipo: "campo", id: control.id, campo: "code" }, { x: 160, y: 125 });
+  for (const t of ["9", "9", "9", "9", "9", "9", "9", "9", "9", "9", "9", "9"]) r = P.teclear(r, t);
+  assert.equal(P.confirmar({ ...r, edicion: { ...r.edicion, todo: false } }).g.nodos[0].config.value.code, 2147483647);
+  // En el indicador un clic no escribe, y enseña lo que le llega del VI.
+  assert.equal(P.pulsar(p, CTX, { tipo: "campo", id: indicador.id, campo: "code" }, { x: 460, y: 125 }).edicion, null);
+  const conValor = { ...p, valores: { [indicador.id]: { status: true, code: 7, source: "algo" } } };
+  const html2 = P.contenido(conValor, CTX);
+  assert.match(html2, />7</);
+  assert.match(html2, />algo</);
+  assert.ok(Gr.ejecutable(p.g, CAT, resueltos));
+  // Borrar el control en el panel borra su terminal.
+  assert.deepEqual(P.borrarSeleccion({ ...p, seleccion: [control.id] }).g.nodos.map((n) => n.tipo), ["cluster-indicator"]);
 });

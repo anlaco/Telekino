@@ -715,7 +715,9 @@ export function terminalPanelIcono(control, color, tipo, dibujo) {
   const flechita = control
     ? `<path d="M32.5 15.5 V23.5 L36.5 19.5 Z" fill="#fff" stroke="#000" stroke-width="1"/>`
     : `<path d="M2.5 15.5 V23.5 L6.5 19.5 Z" fill="#fff" stroke="#000" stroke-width="1"/>`;
-  const etiqueta = `<rect x="11.5" y="29.5" width="15" height="8" fill="#fff"/><polyline points="11.5,37 11.5,29.5 26.5,29.5 26.5,37" fill="none" stroke="${color}" stroke-width="1"/>` + textoTerminal(19, 33.3, tipo, 9.5, color);
+  // Un cluster no lleva su tipo escrito: lleva su dibujo en la pestaña (tres trazos del color del borde).
+  const rotulo = tipo === "cluster" ? `<rect x="13.5" y="31.5" width="11" height="1" fill="${color}"/><rect x="13.5" y="33.5" width="11" height="1" fill="${color}"/><rect x="13.5" y="35.5" width="11" height="1" fill="${color}"/>` : textoTerminal(19, 33.3, tipo, 9.5, color);
+  const etiqueta = `<rect x="11.5" y="29.5" width="15" height="8" fill="#fff"/><polyline points="11.5,37 11.5,29.5 26.5,29.5 26.5,37" fill="none" stroke="${color}" stroke-width="1"/>` + rotulo;
   return svg(borde + interior + dentro + flechita + etiqueta, "0 0 38 38");
 }
 
@@ -1739,3 +1741,89 @@ Object.assign(CONTROLES, {
 
 /** El dibujo del control de cadena dentro de su terminal en el diagrama (vista de icono). */
 export const dibujoCadena = (control) => (control ? cajaTexto(3.5, 11, 27.5, 21, "abc", "#fff") : cajaTexto(3.5, 11, 27.5, 21, "abc", "#d6d6d6"));
+
+
+// ——— Errores y Dialog & User Interface (M6, DT-043) ———
+//
+// Dibujos propios (DT-035 §8): lo que se calca de capturas-labview/errores/ son las medidas, los
+// colores y el orden, no el dibujo de NI. Medidas del cluster de error en el panel (a 1:1,
+// 301-panel-error-out-1a1.png): 155 × 121 px, gris con relieve, el rótulo «status» y el pulsador de
+// 20 × 19 px con ✔ verde (FALSE) o ✘ rojo (TRUE), el rótulo «code» con su campo con prefijo «d»
+// (en un control, con ▲▼), y el rótulo «source» con una caja de unas 4 líneas con barra a la derecha.
+
+/** El cluster de error en el terminal del diagrama: la caja gris con las barras de colores de sus campos. */
+export const dibujoError = (control) =>
+  `<rect x="2.5" y="2.5" width="26" height="26" fill="#bdbdbd" stroke="#4d4d4d" stroke-width="1.5"/>` +
+  `<rect x="6" y="6" width="9" height="3" fill="#ff77d5" stroke="#000" stroke-width="0.8"/><rect x="19" y="6" width="3.5" height="3.5" fill="${control ? "#e8e8e8" : "#c8c8c8"}" stroke="#000" stroke-width="0.8"/>` +
+  `<rect x="9" y="12" width="12" height="3" fill="#ff6633" stroke="#000" stroke-width="0.8"/>` +
+  `<rect x="5" y="19" width="4" height="4" fill="#00a000" stroke="#000" stroke-width="0.8"/><rect x="13" y="18.5" width="10" height="3" fill="#0000ff" stroke="#000" stroke-width="0.8"/>`;
+
+/** El pulsador del status de un error: ✔ verde con FALSE y ✘ rojo con TRUE (36-error-in-5000.png). */
+export const estadoError = (status) =>
+  svg(
+    `<rect x="0.5" y="0.5" width="19" height="18" fill="#cfcfcf" stroke="#7c7c7c"/><rect x="1.5" y="1.5" width="17" height="16" fill="#d9d9d9" stroke="#f4f4f4"/>` +
+      (status
+        ? `<path d="M5.5 4.5 L14.5 14 M14.5 4.5 L5.5 14" stroke="#000" stroke-width="3.6" stroke-linecap="round"/><path d="M5.5 4.5 L14.5 14 M14.5 4.5 L5.5 14" stroke="#e8101c" stroke-width="2.2" stroke-linecap="round"/>`
+        : `<path d="M4.5 9.5 L8 13.5 L15.5 4.5" fill="none" stroke="#000" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round"/><path d="M4.5 9.5 L8 13.5 L15.5 4.5" fill="none" stroke="#12e012" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`),
+    "0 0 20 19",
+  );
+
+// Los iconos de Dialog & User Interface: lo medido son los terminales (docs/referencia/errores-labview.md §5);
+// el dibujo es una caja amarilla con un rótulo, como las funciones de cadena, y los huecos, en gris por el CSS.
+for (const [id, r, t] of [
+  ["one-button-dialog", "OK", 11], ["two-button-dialog", "OK|✕", 9], ["three-button-dialog", "Y|N|C", 9],
+  ["simple-error-handler", "✕?!", 11], ["general-error-handler", "✕?!+", 9], ["clear-errors", "✕→0", 10],
+  ["error-ring", "?!▾", 11], ["error-cluster-from-error-code", "#→✕", 10], ["find-first-error", "1.º✕", 9],
+  ["prompt-user-for-input", "?…", 11], ["display-message-to-user", "msg", 10], ["write-to-system-log", "log", 10],
+  ["wait-for-front-panel-activity", "⌛FP", 9], ["generate-front-panel-activity", "FP→", 9], ["color-box-constant", "▇", 14], ["listbox-symbol-ring-constant", "▤▾", 11],
+]) nodoCadena(id, 32, 32, r, t);
+
+// Merge Errors es, como Concatenate Strings, una columna de celdas que se estira (diagrama.mjs: `compuesto`).
+FUNCIONES["merge-errors"] = svg(
+  caja(1.5, 7.5, 46.5, 40.5, PRIM, 1.5, BORDE) + linea(24, 7.5, 24, 40.5, 1.2, BORDE) + linea(1.5, 24, 24, 24, 1.2, BORDE) + texto48(36, 24.3, "✕+✕", 10, TINTA, 700),
+  "0 0 48 48",
+);
+CAJAS["merge-errors"] = [1.5, 7.5, 46.5, 40.5];
+
+// La constante de error en la paleta: el marco oliva con sus tres celdas (202.png).
+const celdaError = (y, alto, color, texto_, relleno = "#fff") => caja(14.5, y, 33.5, y + alto, relleno, 2, color) + (texto_ ? texto48(24, y + alto / 2 + 0.3, texto_, 9, color, 700) : "");
+FUNCIONES["error-cluster-constant"] = svg48(
+  caja(11.5, 5.5, 36.5, 42.5, "#fff", 1, "#7f7f00") + celdaError(8, 9, "#007f00", "F") + celdaError(17, 12, "#0000ff", "0") + celdaError(29, 12, "#ff00ff", ""),
+);
+CAJAS["error-cluster-constant"] = [11, 5, 37, 43];
+
+// Las carpetas de la paleta: las cinco que no se abren todavía.
+Object.assign(SUBPALETAS, {
+  "multiple-errors": svg(caja(2, 3.5, 14, 14.5, "#fff", 0.9) + texto(8, 9.3, "?!", 5.4, TINTA, 700) + linea(2, 3.5, 5, 1.5, 0.9) + linea(5, 1.5, 9, 1.5, 0.9)),
+  events: svg(caja(2, 3.5, 14, 14.5, "#fff", 0.9) + texto(8, 9.3, "e", 7, "#2850be", 700) + linea(2, 3.5, 5, 1.5, 0.9) + linea(5, 1.5, 9, 1.5, 0.9)),
+  menu: svg(caja(1.5, 3.5, 14.5, 14.5, "#fff", 0.9) + texto(8, 9, "menu", 4.4) + linea(1.5, 3.5, 4.5, 1.5, 0.9) + linea(4.5, 1.5, 9, 1.5, 0.9)),
+  cursor: svg(caja(1.5, 3.5, 14.5, 14.5, "#fff", 0.9) + poligono([[5, 5.5], [5, 12], [7.4, 10], [9.4, 13.4], [10.7, 12.7], [8.8, 9.4], [11.5, 9.3]], TINTA) + linea(1.5, 3.5, 4.5, 1.5, 0.9) + linea(4.5, 1.5, 9, 1.5, 0.9)),
+  help: svg(caja(1.5, 3.5, 14.5, 14.5, "#fff", 0.9) + texto(8, 9.2, "?", 8, "#2850be", 700) + linea(1.5, 3.5, 4.5, 1.5, 0.9) + linea(4.5, 1.5, 9, 1.5, 0.9)),
+});
+
+// Controls ▸ Modern ▸ Data Containers (capturas-labview/errores/300-controls-data-containers.png).
+const GRIS_ERROR = "#a8a8a8";
+const controlError = (entra) =>
+  caja(7, 9, 41, 39, GRIS_ERROR, 1.4, "#6a6a6a") + lleno(10.5, 12, 17, 19, "#cfcfcf") + texto48(13.7, 15.7, entra ? "✔" : "✔", 7, "#12a012", 700) +
+  caja(20, 12, 38, 19, entra ? "#fff" : "#d6d6d6", 1, "#7a7a7a") + caja(10, 23, 38, 36, entra ? "#fff" : "#d6d6d6", 1, "#7a7a7a");
+const celdaMatriz = (x, y, t) => texto48(x, y, t, 5.5, TINTA, 400);
+const matriz = (t, color) =>
+  caja(9, 7, 39, 41, "#fff", 1.2, "#6a6a6a") + [14, 21, 28].map((y) => [15, 24, 33].map((x) => celdaMatriz(x, y, "x")).join("")).join("") + texto48(24, 36, t, 6, color, 700);
+Object.assign(CONTROLES, {
+  "error-in": svg48(ampliar(1.15, controlError(true))),
+  "error-out": svg48(ampliar(1.15, controlError(false))),
+  array: svg48(ampliar(1.15, caja(8, 14, 40, 34, "#fff", 1.2, "#6a6a6a") + linea(20, 14, 20, 34, 1) + linea(8, 24, 20, 24, 1) + celdaMatriz(14, 19, "0") + celdaMatriz(14, 29, "1") + caja(23, 18, 37, 30, "#fff", 1, "#7a7a7a"))),
+  cluster: svg48(ampliar(1.15, caja(7, 9, 41, 39, GRIS_ERROR, 1.4, "#6a6a6a") + lleno(11, 14, 28, 20, "#ff77d5") + lleno(11, 24, 33, 30, "#ff6633") + lleno(11, 33, 20, 37, "#00a000") + lleno(26, 33, 37, 37, "#2850be"))),
+  "real-matrix": svg48(ampliar(1.15, matriz("DBL", "#ff6633"))),
+  "complex-matrix": svg48(ampliar(1.15, matriz("CDB", "#ff6633"))),
+  set: svg48(ampliar(1.15, `<circle cx="19" cy="24" r="10" fill="none" stroke="#6a6a6a" stroke-width="1.4"/><circle cx="29" cy="24" r="10" fill="none" stroke="#6a6a6a" stroke-width="1.4"/>`)),
+  map: svg48(ampliar(1.15, caja(7, 13, 21, 35, "#fff", 1.2, "#6a6a6a") + caja(27, 13, 41, 35, "#fff", 1.2, "#6a6a6a") + linea(21, 24, 27, 24, 1.4) + poligono([[27, 24], [24, 21.5], [24, 26.5]], TINTA))),
+});
+
+/** El icono de la ventana de un diálogo, en pequeño (como el del programa en la barra de título). */
+export const ICONO_APP = svg(`<rect x="1" y="1" width="14" height="14" rx="2" fill="#3a2c18"/><polygon points="5,4 12,8 5,12" fill="#f2c600"/>`);
+/** El icono de un diálogo de error: un círculo rojo con una ✕ blanca, de 40 px. */
+export const ICONO_ERROR = svg(
+  `<circle cx="20" cy="20" r="18" fill="#c8281e" stroke="#7a120c" stroke-width="2"/><circle cx="20" cy="15" r="13" fill="#e8564a" opacity="0.45"/><path d="M13 13 L27 27 M27 13 L13 27" stroke="#fff" stroke-width="5" stroke-linecap="round"/>`,
+  "0 0 40 40",
+);

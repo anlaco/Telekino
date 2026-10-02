@@ -29,7 +29,10 @@
 import { CONSTANTES, MEDIDAS_ESTRUCTURA, MEDIDAS_SECUENCIA, TAM_BORDE, activoDe, anchoSecuencia, anchosMarcos, caja, cajaEtiqueta, codosPorDefecto, dentroDe, esApilada, esBooleano, esBorde, esCase, esEstructura, esFlat, esSecuencia, etiquetaMarco, extremos, izquierdasMarcos, marcoEnX, marcosDe, medidasCompuesto, moverTramo, rama, terminales } from "./diagrama.mjs";
 import * as Et from "./etiquetas.mjs";
 import * as Gr from "../../nucleo/grafo.mjs";
-import { DBL, NUMERICOS, POR_ABREVIATURA, esEntero, esNumerico, leerNumero } from "../../nucleo/tipos.mjs";
+import { DBL, NUMERICOS, POR_ABREVIATURA, convertirValor, esEntero, esNumerico, leerNumero } from "../../nucleo/tipos.mjs";
+
+/** El valor de una constante de error: el suyo, con lo que falte a cero. */
+const valorConstanteError = (n) => ({ status: false, code: 0, source: "", ...(n.config?.value ?? {}) });
 
 export const inicial = () => ({ g: Gr.nuevo(), seleccion: [], accion: null, aviso: null, sobre: null, edicion: null, menu: null });
 
@@ -567,8 +570,10 @@ export function pulsar(d, ctx, sobre, p, shift = false) {
   };
   if (sobre.tipo === "nodo") {
     // Una constante booleana cambia con un clic, como en LabVIEW; si se arrastra, se mueve.
-    const alternar = d.g.nodos.find((n) => n.id === sobre.id)?.tipo === "bool-const" ? sobre.id : null;
-    return { ...d0, seleccion: elegir(sobre.id), accion: { tipo: "mover", x: p.x, y: p.y, alternar, movido: false } };
+    // La constante de error, igual, con la celda de su status.
+    const tipoNodo = d.g.nodos.find((n) => n.id === sobre.id)?.tipo;
+    const alternar = tipoNodo === "bool-const" || (tipoNodo === "error-cluster-constant" && sobre.campo === "status") ? sobre.id : null;
+    return { ...d0, seleccion: elegir(sobre.id), accion: { tipo: "mover", x: p.x, y: p.y, alternar, campo: sobre.campo, movido: false } };
   }
   // Una etiqueta se agarra sola: moverla no mueve su terminal.
   if (sobre.tipo === "etiqueta") return { ...d0, seleccion: elegir(`${sobre.id}#etiqueta`), accion: { tipo: "etiqueta", nodo: sobre.id, x: p.x, y: p.y } };
@@ -687,6 +692,7 @@ export function soltar(d, ctx, sobre, p) {
     case "mover":
       if (accion.alternar && !accion.movido) {
         const n = d.g.nodos.find((k) => k.id === accion.alternar);
+        if (n.tipo === "error-cluster-constant") return { ...d, g: Gr.fijarValor(d.g, n.id, { ...valorConstanteError(n), status: !valorConstanteError(n).status }), accion: null };
         return { ...d, g: Gr.fijarValor(d.g, n.id, !n.config?.value), accion: null };
       }
       // Lo soltado dentro o fuera de un bucle entra o sale de él.
@@ -726,8 +732,13 @@ export function sobrevolar(d, sobre) {
 // ——— Escribir en una constante ———
 
 /** Doble clic en una constante: se escribe en ella, con todo el texto seleccionado. */
-export function editar(d, ctx, id) {
+export function editar(d, ctx, id, campo) {
   const n = d.g.nodos.find((k) => k.id === id);
+  // La constante de error: se escribe en code (un número) o en source (varias líneas); el status se alterna con un clic.
+  if (n?.tipo === "error-cluster-constant") {
+    if (campo !== "code" && campo !== "source") return d;
+    return { ...d, edicion: { nodo: id, campo, texto: String(valorConstanteError(n)[campo]), todo: true, ...(campo === "source" ? { cadena: true } : {}) }, seleccion: [id], accion: null, menu: null };
+  }
   if (n?.tipo === "expression-node") return { ...d, edicion: { nodo: id, texto: n.config?.expression ?? "x", todo: true }, seleccion: [id], accion: null, menu: null };
   if (!n || !CONSTANTES[n.tipo]?.editable) return d;
   // En una constante de cadena Intro baja de línea (como en una etiqueta), y el texto se guarda tal cual.
@@ -761,6 +772,12 @@ export function confirmar(d, ctx) {
   if (e.etiqueta) return { ...d, g: Gr.fijarEtiqueta(d.g, e.nodo, e.texto), edicion: null };
   if (e.marco) return { ...d, g: escribirMarco(d.g, ctx, e.nodo, e.texto), edicion: null };
   const n = d.g.nodos.find((k) => k.id === e.nodo);
+  // Un campo de la constante de error: code se lleva a I32 y source se guarda tal cual.
+  if (e.campo) {
+    const valor = e.campo === "code" ? (() => { const l = leerNumero(e.texto, "i32"); return l && convertirValor(l.valor, "i32"); })() : e.texto;
+    if (valor === null || valor === undefined) return { ...d, edicion: null };
+    return { ...d, g: Gr.fijarValor(d.g, n.id, { ...valorConstanteError(n), [e.campo]: valor }), edicion: null };
+  }
   // Una expresión se guarda tal cual: si no vale, la dirá el compilador.
   if (n.tipo === "expression-node") return { ...d, g: Gr.fijarConfig(d.g, n.id, { expression: e.texto }), edicion: null };
   // Una cadena se guarda tal cual, con sus saltos de línea.

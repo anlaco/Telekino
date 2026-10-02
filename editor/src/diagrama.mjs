@@ -11,7 +11,7 @@ import * as Et from "./etiquetas.mjs";
 import * as G from "./glifos.mjs";
 import { esHueco, ultimo } from "./inventario.mjs";
 import { CONSTANTES_MATEMATICAS } from "../../nucleo/constantes.mjs";
-import { aspecto, esEntero, esNumerico, formatear, nombre } from "../../nucleo/tipos.mjs";
+import { COLORES, aspecto, esEntero, esError, esNumerico, formatear, nombre } from "../../nucleo/tipos.mjs";
 
 const esNumericoNoEntero = (t) => typeof t === "string" && esNumerico(t) && !esEntero(t);
 
@@ -57,6 +57,9 @@ export const CONSTANTES = {
   // llevan un signo y no se editan.
   "str-const": { editable: true, cadena: true, texto: (n) => n.config?.value ?? "" },
   ...Object.fromEntries(Object.entries(G.SIGNOS_CADENA).map(([id, signo]) => [id, { cadena: true, texto: () => signo }])),
+  // La constante de error (capturas-labview/errores/202.png): tres celdas, status, code y source;
+  // un clic en la del status la alterna, y un doble clic en las otras escribe en ellas.
+  "error-cluster-constant": { editable: true, error: true, texto: () => "" },
   "enum-const": { texto: () => "", selector: true },
   "ring-const": { texto: () => "", selector: true },
 };
@@ -68,6 +71,12 @@ export const MEDIDAS_CONSTANTE = { alto: 18, borde: 2, relleno: 5, minimo: 13 };
  * vacía, y 22 × 34 con «ab» y «cd» en dos líneas; es decir, 15 px de alto por línea más 4, y
  * el texto más 8 de ancho, con 15 de mínimo.
  */
+/**
+ * La constante de error, medida en capturas-labview/errores/202.png ampliada ×6: 22 × 57 px con
+ * un marco oliva de 1 px y, dentro, la celda del status (F, borde verde), la del code (0, borde
+ * azul) y la del source (borde rosa, con su hueco blanco), de 11, 19 y 19 px de alto.
+ */
+export const MEDIDAS_CONSTANTE_ERROR = { ancho: 22, alto: 57, celdas: [11, 19, 19], borde: 3 };
 export const MEDIDAS_CADENA = { linea: 15, vertical: 4, horizontal: 8, minimo: 15 };
 const ANCHOS = { ",": 3, ".": 3, "-": 4, "+": 7, " ": 3 };
 /** El ancho de un texto en la fuente del diagrama, a falta de medirlo en pantalla. */
@@ -102,7 +111,12 @@ const esCompuesto = (n, ctx) => ctx.cat.bloque(n.tipo).in === "dynamic:compound-
  * símbolo y 8,5 por celda.
  */
 const MEDIDAS_CONCATENAR = { izquierda: 15, derecha: 16, celda: 8.5, asa: 4 };
-export const medidasCompuesto = (n, ctx) => (ctx.cat.bloque(n.tipo).simbolo ? MEDIDAS_CONCATENAR : MEDIDAS_COMPUESTO);
+/** Merge Errors mide 32 × 18 px con dos entradas (capturas-labview/errores/71.png, a 1:1). */
+const MEDIDAS_MERGE = { izquierda: 16, derecha: 16, celda: 9, asa: 4 };
+export const medidasCompuesto = (n, ctx) => {
+  const b = ctx.cat.bloque(n.tipo);
+  return b.medidas === "merge" ? MEDIDAS_MERGE : b.simbolo ? MEDIDAS_CONCATENAR : MEDIDAS_COMPUESTO;
+};
 
 /**
  * Expression Node: tres celdas, el terminal de entrada, el texto y el de salida
@@ -316,6 +330,7 @@ export function caja(n, ctx, edicion) {
     return { x: n.x, y: n.y, ancho: M.izquierda + M.derecha, alto: entradas * M.celda };
   }
   const c = CONSTANTES[n.tipo];
+  if (c?.error) return { x: n.x, y: n.y, ancho: MEDIDAS_CONSTANTE_ERROR.ancho, alto: MEDIDAS_CONSTANTE_ERROR.alto };
   if (c?.cadena) {
     const M = MEDIDAS_CADENA;
     const lineas = textoConstante(n, ctx, edicion).split("\n");
@@ -456,7 +471,9 @@ const puntos = (r) => r.map(([x, y]) => `${f2(x)},${f2(y)}`).join(" ");
 /** Pinta un cable: su color es el de su tipo y su grosor, el de su dimensión. */
 function trazo(r, tipo, roto) {
   if (roto) return `<polyline points="${puntos(r)}" class="cable-roto"/>`;
-  const { color, dimension } = aspecto(tipo);
+  const { color, dimension, error } = aspecto(tipo);
+  // Un cable de error mide 3 px: borde oliva y, en el centro, trazos de 2 px amarillos y negros (YYKK).
+  if (error) return `<polyline points="${puntos(r)}" stroke="${color}" stroke-width="3"/><polyline points="${puntos(r)}" stroke="#ffff00" stroke-width="1" stroke-dasharray="2 2"/><polyline points="${puntos(r)}" stroke="#000" stroke-width="1" stroke-dasharray="2 2" stroke-dashoffset="-2"/>`;
   if (dimension === 0) return `<polyline points="${puntos(r)}" stroke="${color}" stroke-width="1.33"/>`;
   if (dimension === 1) return `<polyline points="${puntos(r)}" stroke="${color}" stroke-width="3"/>`;
   return `<polyline points="${puntos(r)}" stroke="${color}" stroke-width="5"/><polyline points="${puntos(r)}" stroke="#fff" stroke-width="1"/>`;
@@ -644,12 +661,30 @@ function pistasTerminales(n, d, ctx, resueltos) {
   return h;
 }
 
+/**
+ * La constante de error: su valor es `{ status, code, source }` en `config.value`. Cada celda lleva
+ * `data-campo` para que un clic en el status lo alterne y un doble clic en code o source escriba en
+ * ella; mientras se escribe, la celda enseña lo escrito.
+ */
+function constanteError(n, edicion) {
+  const v = { status: false, code: 0, source: "", ...(n.config?.value ?? {}) };
+  const ed = edicion?.nodo === n.id ? edicion : null;
+  const texto = (campo, x) => {
+    if (ed?.campo !== campo) return esc(x);
+    return ed.todo ? `<span class="texto-elegido">${esc(ed.texto)}</span>` : `${esc(ed.texto)}<span class="caret"></span>`;
+  };
+  const [a, b, c] = MEDIDAS_CONSTANTE_ERROR.celdas;
+  return `<div class="constante-error${ed ? " editando" : ""}"><div class="celda-error celda-status" data-campo="status" style="height:${a}px">${v.status ? "T" : "F"}</div><div class="celda-error celda-code" data-campo="code" style="height:${b}px">${texto("code", String(v.code))}</div><div class="celda-error celda-source" data-campo="source" style="height:${c}px"><span>${texto("source", v.source)}</span></div></div>`;
+}
+
 function nodo(n, d, ctx, resueltos, elegido) {
   const k = caja(n, ctx, d.edicion);
   const c = CONSTANTES[n.tipo];
   let cuerpo;
   if (esBorde(n)) {
     cuerpo = `<div class="glifo-borde">${glifoBorde(n, resueltos, d.completo ?? d.g)}</div>`;
+  } else if (c?.error) {
+    cuerpo = constanteError(n, d.edicion);
   } else if (c) {
     const b = ctx.cat.bloque(n.tipo);
     const tipo = resueltos?.salidas.get(`${n.id}.result`) ?? n.config?.type ?? b.config?.default?.type ?? b.out[0].type;
@@ -662,7 +697,9 @@ function nodo(n, d, ctx, resueltos, elegido) {
   } else if (esDelPanel(n, ctx)) {
     const tipo = resueltos?.salidas.get(`${n.id}.result`) ?? resueltos?.entradas.get(`${n.id}.value`) ?? "number";
     const control = ctx.cat.puertos(n).out.length > 0;
-    const glifo = tipo === "boolean"
+    const glifo = esError(tipo)
+      ? (n.vista?.compacto ? G.terminalPanelCompacto(control, COLORES.error, "") : G.terminalPanelIcono(control, COLORES.error, "", G.dibujoError(control), "cluster"))
+      : tipo === "boolean"
       ? G.terminalBooleano(n.config?.style, control, aspecto(tipo).color, !!n.vista?.compacto, !!n.config?.value)
       : tipo === "string"
         ? (n.vista?.compacto ? G.terminalPanelCompacto(control, aspecto(tipo).color, "abc") : G.terminalPanelIcono(control, aspecto(tipo).color, "abc", G.dibujoCadena(control)))

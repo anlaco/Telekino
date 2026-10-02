@@ -254,6 +254,18 @@
       "desc": "El tipo cluster: agrupar valores de tipos distintos en uno. Los botones de radio son un cluster de booleanos",
       "ref": "design/plan-labview.md M6"
     },
+    "dialogos-de-usuario": {
+      "desc": "Los cuadros de diálogo modales del usuario: un mensaje con uno, dos o tres botones, o con un campo donde escribir. El de errores ya está (Simple Error Handler y el manejo automático)",
+      "ref": "design/plan-labview.md M6"
+    },
+    "estructura-de-eventos": {
+      "desc": "La estructura de eventos y las funciones de actividad del panel, que esperan lo que hace el usuario",
+      "ref": "design/plan-labview.md M6"
+    },
+    "tipo-set-map": {
+      "desc": "Los tipos Set y Map y sus controles",
+      "ref": "design/plan-labview.md M6"
+    },
     "tipo-array": {
       "desc": "El tipo array en WebAssembly: constantes, controles e indicadores de array y sus funciones",
       "ref": "design/plan-labview.md M6"
@@ -3563,10 +3575,201 @@
     {
       "id": "palette.functions.programming.dialog-and-user-interface",
       "etiqueta": "Dialog & User Interface",
-      "estado": "todo",
-      "labview": "Cuadros de diálogo e interacción con quien usa el VI.",
-      "necesita": "bloques",
+      "estado": "built",
+      "prueba": "editor/test/estado.test.mjs::la carpeta dialog and user interface abre su subpaleta",
       "captura": "paletas/functions-programming.png"
+    },
+    {
+      "id": "palette.functions.programming.dialog-and-user-interface.thumbtack",
+      "etiqueta": "Thumbtack",
+      "estado": "todo",
+      "labview": "Fija la subpaleta: deja de ser temporal y pasa a ser una ventana que recuerda su posición y su tamaño.",
+      "necesita": "paletas-fijas",
+      "captura": "errores/59-paleta-dialog-ui.png"
+    },
+    {
+      "id": "palette.functions.programming.dialog-and-user-interface.one-button-dialog",
+      "etiqueta": "One Button Dialog",
+      "estado": "todo",
+      "labview": "Un cuadro de diálogo con un mensaje y un botón; espera a que se pulse.",
+      "necesita": "dialogos-de-usuario",
+      "captura": "errores/59-paleta-dialog-ui.png"
+    },
+    {
+      "id": "palette.functions.programming.dialog-and-user-interface.two-button-dialog",
+      "etiqueta": "Two Button Dialog",
+      "estado": "todo",
+      "labview": "Un cuadro de diálogo con un mensaje y dos botones; devuelve cuál se pulsó.",
+      "necesita": "dialogos-de-usuario",
+      "captura": "errores/59-paleta-dialog-ui.png"
+    },
+    {
+      "id": "palette.functions.programming.dialog-and-user-interface.three-button-dialog",
+      "etiqueta": "Three Button Dialog.vi",
+      "estado": "todo",
+      "labview": "Un cuadro de diálogo con un mensaje y tres botones; devuelve cuál se pulsó.",
+      "necesita": "dialogos-de-usuario",
+      "captura": "errores/59-paleta-dialog-ui.png"
+    },
+    {
+      "id": "palette.functions.programming.dialog-and-user-interface.simple-error-handler",
+      "etiqueta": "Simple Error Handler.vi",
+      "estado": "built",
+      "prueba": "editor/test/errores.test.mjs::simple error handler: sin error no saca dialogo y con error espera al usuario",
+      "captura": "errores/59-paleta-dialog-ui.png",
+      "bloque": "simple-error-handler"
+    },
+    {
+      "id": "palette.functions.programming.dialog-and-user-interface.general-error-handler",
+      "etiqueta": "General Error Handler.vi",
+      "estado": "todo",
+      "labview": "Como Simple Error Handler, con descripciones y códigos propios, el enlace a ni.com y excepciones. Sólo se comprobaron sus terminales.",
+      "necesita": "bloques",
+      "captura": "errores/59-paleta-dialog-ui.png"
+    },
+    {
+      "id": "palette.functions.programming.dialog-and-user-interface.clear-errors",
+      "etiqueta": "Clear Errors.vi",
+      "estado": "built",
+      "prueba": "editor/test/errores.test.mjs::clear errors deja el error a cero",
+      "captura": "errores/59-paleta-dialog-ui.png",
+      "bloque": "clear-errors"
+    },
+    {
+      "id": "palette.functions.programming.dialog-and-user-interface.error-ring",
+      "etiqueta": "Error Ring",
+      "estado": "todo",
+      "labview": "Un anillo con los códigos de error propios y de NI para elegir uno.",
+      "necesita": "bloques",
+      "captura": "errores/59-paleta-dialog-ui.png"
+    },
+    {
+      "id": "palette.functions.programming.dialog-and-user-interface.merge-errors",
+      "etiqueta": "Merge Errors",
+      "estado": "built",
+      "prueba": "editor/test/errores.test.mjs::merge errors: los errores antes que los avisos y, en cada clase, el primero de arriba",
+      "captura": "errores/59-paleta-dialog-ui.png",
+      "bloque": "merge-errors"
+    },
+    {
+      "id": "palette.functions.programming.dialog-and-user-interface.error-cluster-from-error-code",
+      "etiqueta": "Error Cluster From Error Code.vi",
+      "estado": "built",
+      "prueba": "editor/test/errores.test.mjs::una funcion con error a la entrada no trabaja y pasa el mismo error",
+      "captura": "errores/59-paleta-dialog-ui.png",
+      "bloque": "error-cluster-from-error-code"
+    },
+    {
+      "id": "palette.functions.programming.dialog-and-user-interface.find-first-error",
+      "etiqueta": "Find First Error.vi",
+      "estado": "todo",
+      "labview": "Busca el primer error de un array de códigos y devuelve su cluster. Sólo se comprobaron sus terminales.",
+      "necesita": "bloques",
+      "captura": "errores/59-paleta-dialog-ui.png"
+    },
+    {
+      "id": "palette.functions.programming.dialog-and-user-interface.error-cluster-constant",
+      "etiqueta": "Error Cluster Constant",
+      "estado": "built",
+      "prueba": "editor/test/errores.test.mjs::el cluster de error es status, code y source, y la constante llega igual",
+      "captura": "errores/59-paleta-dialog-ui.png",
+      "bloque": "error-cluster-constant"
+    },
+    {
+      "id": "palette.functions.programming.dialog-and-user-interface.multiple-errors",
+      "etiqueta": "Multiple Errors",
+      "estado": "todo",
+      "labview": "Una carpeta con las funciones para varios errores a la vez. Sin abrir: no se capturó su contenido.",
+      "necesita": "bloques",
+      "captura": "errores/59-paleta-dialog-ui.png"
+    },
+    {
+      "id": "palette.functions.programming.dialog-and-user-interface.prompt-user-for-input",
+      "etiqueta": "Prompt User for Input",
+      "estado": "todo",
+      "labview": "Pide al usuario un valor en un cuadro de diálogo.",
+      "necesita": "dialogos-de-usuario",
+      "captura": "errores/59-paleta-dialog-ui.png"
+    },
+    {
+      "id": "palette.functions.programming.dialog-and-user-interface.display-message-to-user",
+      "etiqueta": "Display Message to User",
+      "estado": "todo",
+      "labview": "Enseña un mensaje en un cuadro de diálogo con el título y los botones que se elijan.",
+      "necesita": "dialogos-de-usuario",
+      "captura": "errores/59-paleta-dialog-ui.png"
+    },
+    {
+      "id": "palette.functions.programming.dialog-and-user-interface.write-to-system-log",
+      "etiqueta": "Write to System Log.vi",
+      "estado": "todo",
+      "labview": "Escribe un mensaje en el registro del sistema.",
+      "necesita": "bloques",
+      "captura": "errores/59-paleta-dialog-ui.png"
+    },
+    {
+      "id": "palette.functions.programming.dialog-and-user-interface.wait-for-front-panel-activity",
+      "etiqueta": "Wait For Front Panel Activity",
+      "estado": "todo",
+      "labview": "Espera a que ocurra algo en el panel: un cambio de un control o una pulsación.",
+      "necesita": "estructura-de-eventos",
+      "captura": "errores/59-paleta-dialog-ui.png"
+    },
+    {
+      "id": "palette.functions.programming.dialog-and-user-interface.generate-front-panel-activity",
+      "etiqueta": "Generate Front Panel Activity",
+      "estado": "todo",
+      "labview": "Provoca desde el diagrama la actividad del panel que espera Wait For Front Panel Activity.",
+      "necesita": "estructura-de-eventos",
+      "captura": "errores/59-paleta-dialog-ui.png"
+    },
+    {
+      "id": "palette.functions.programming.dialog-and-user-interface.color-box-constant",
+      "etiqueta": "Color Box Constant",
+      "estado": "todo",
+      "labview": "Una constante de color.",
+      "necesita": "bloques",
+      "captura": "errores/59-paleta-dialog-ui.png"
+    },
+    {
+      "id": "palette.functions.programming.dialog-and-user-interface.listbox-symbol-ring-constant",
+      "etiqueta": "Listbox Symbol Ring Constant",
+      "estado": "todo",
+      "labview": "Una constante de anillo con los símbolos de una lista.",
+      "necesita": "bloques",
+      "captura": "errores/59-paleta-dialog-ui.png"
+    },
+    {
+      "id": "palette.functions.programming.dialog-and-user-interface.events",
+      "etiqueta": "Events",
+      "estado": "todo",
+      "labview": "Una carpeta con las funciones de eventos de usuario. Sin abrir: no se capturó su contenido.",
+      "necesita": "estructura-de-eventos",
+      "captura": "errores/59-paleta-dialog-ui.png"
+    },
+    {
+      "id": "palette.functions.programming.dialog-and-user-interface.menu",
+      "etiqueta": "Menu",
+      "estado": "todo",
+      "labview": "Una carpeta con las funciones de los menús de la ventana del VI. Sin abrir: no se capturó su contenido.",
+      "necesita": "bloques",
+      "captura": "errores/59-paleta-dialog-ui.png"
+    },
+    {
+      "id": "palette.functions.programming.dialog-and-user-interface.cursor",
+      "etiqueta": "Cursor",
+      "estado": "todo",
+      "labview": "Una carpeta con las funciones del cursor del ratón. Sin abrir: no se capturó su contenido.",
+      "necesita": "bloques",
+      "captura": "errores/59-paleta-dialog-ui.png"
+    },
+    {
+      "id": "palette.functions.programming.dialog-and-user-interface.help",
+      "etiqueta": "Help",
+      "estado": "todo",
+      "labview": "Una carpeta con las funciones de la ayuda. Sin abrir: no se capturó su contenido.",
+      "necesita": "bloques",
+      "captura": "errores/59-paleta-dialog-ui.png"
     },
     {
       "id": "palette.functions.programming.synchronization",
@@ -4145,10 +4348,83 @@
     {
       "id": "palette.controls.modern.data-containers",
       "etiqueta": "Data Containers",
-      "estado": "todo",
-      "labview": "Arrays, matrices y clusters de controles.",
-      "necesita": "panel-frontal",
+      "estado": "built",
+      "prueba": "editor/test/estado.test.mjs::la carpeta data containers de controls abre su subpaleta",
       "captura": "paletas/controls.png"
+    },
+    {
+      "id": "palette.controls.modern.data-containers.thumbtack",
+      "etiqueta": "Thumbtack",
+      "estado": "todo",
+      "labview": "Fija la subpaleta: deja de ser temporal y pasa a ser una ventana que recuerda su posición y su tamaño.",
+      "necesita": "paletas-fijas",
+      "captura": "errores/300-controls-data-containers.png"
+    },
+    {
+      "id": "palette.controls.modern.data-containers.array",
+      "etiqueta": "Array",
+      "estado": "todo",
+      "labview": "Un array de controles o indicadores de un mismo tipo, con su índice.",
+      "necesita": "tipo-array",
+      "captura": "errores/300-controls-data-containers.png"
+    },
+    {
+      "id": "palette.controls.modern.data-containers.cluster",
+      "etiqueta": "Cluster",
+      "estado": "todo",
+      "labview": "Un marco que agrupa controles o indicadores de tipos distintos.",
+      "necesita": "tipo-cluster",
+      "captura": "errores/300-controls-data-containers.png"
+    },
+    {
+      "id": "palette.controls.modern.data-containers.real-matrix",
+      "etiqueta": "RealMatrix.ctl",
+      "estado": "todo",
+      "labview": "Una matriz de números reales (DBL).",
+      "necesita": "tipo-array",
+      "captura": "errores/300-controls-data-containers.png"
+    },
+    {
+      "id": "palette.controls.modern.data-containers.complex-matrix",
+      "etiqueta": "ComplexMatrix.ctl",
+      "estado": "todo",
+      "labview": "Una matriz de números complejos (CDB).",
+      "necesita": "tipos-numericos",
+      "captura": "errores/300-controls-data-containers.png"
+    },
+    {
+      "id": "palette.controls.modern.data-containers.set",
+      "etiqueta": "Set",
+      "estado": "todo",
+      "labview": "Un conjunto de valores sin repetir.",
+      "necesita": "tipo-set-map",
+      "captura": "errores/300-controls-data-containers.png"
+    },
+    {
+      "id": "palette.controls.modern.data-containers.map",
+      "etiqueta": "Map",
+      "estado": "todo",
+      "labview": "Un diccionario de claves a valores.",
+      "necesita": "tipo-set-map",
+      "captura": "errores/300-controls-data-containers.png"
+    },
+    {
+      "id": "palette.controls.modern.data-containers.error-in",
+      "etiqueta": "Error In 3D.ctl",
+      "estado": "built",
+      "prueba": "editor/test/panel.test.mjs::los controles Error In y Error Out se ponen en el panel con su terminal en el diagrama",
+      "captura": "errores/300-controls-data-containers.png",
+      "bloque": "cluster-control",
+      "config": {"type": {"cluster": [{"name": "status", "type": "boolean"}, {"name": "code", "type": "i32"}, {"name": "source", "type": "string"}]}, "style": "error-in", "value": {"status": false, "code": 0, "source": ""}}
+    },
+    {
+      "id": "palette.controls.modern.data-containers.error-out",
+      "etiqueta": "Error Out 3D.ctl",
+      "estado": "built",
+      "prueba": "editor/test/panel.test.mjs::los controles Error In y Error Out se ponen en el panel con su terminal en el diagrama",
+      "captura": "errores/300-controls-data-containers.png",
+      "bloque": "cluster-indicator",
+      "config": {"type": {"cluster": [{"name": "status", "type": "boolean"}, {"name": "code", "type": "i32"}, {"name": "source", "type": "string"}]}, "style": "error-out", "value": {"status": false, "code": 0, "source": ""}}
     },
     {
       "id": "palette.controls.modern.list-table-and-tree",

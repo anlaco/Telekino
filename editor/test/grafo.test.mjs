@@ -418,7 +418,7 @@ test("cada función de string se pone en el diagrama con sus terminales", () => 
   assert.deepEqual(etiquetas("string-subset"), ["string", "offset", "length", "substring"]);
   assert.deepEqual(etiquetas("trim-whitespace"), ["location", "string", "trimmed string"]);
   assert.deepEqual(etiquetas("replace-substring"), ["string", 'substring ("")', "offset (0)", "length (len. of substring)", "result string", "replaced substring"]);
-  assert.deepEqual(etiquetas("search-and-replace-string"), ["multiline? (F)", "ignore case? (F)", "replace all? (F)", "input string", "search string", 'replace string ("")', "offset (0)", "result string", "number of replacements", "offset past replacement"]);
+  assert.deepEqual(etiquetas("search-and-replace-string"), ["multiline? (F)", "ignore case? (F)", "replace all? (F)", "input string", "search string", 'replace string ("")', "offset (0)", "error in (no error)", "result string", "number of replacements", "offset past replacement", "error out"]);
   assert.deepEqual(etiquetas("number-to-fractional-string"), ["use system decimal point (T)", "number", "width (-)", "precision (6)", "F-format string"]);
   assert.deepEqual(etiquetas("decimal-string-to-number"), ["string", "offset", "default (0 I32)", "offset past number", "number"]);
   assert.deepEqual(etiquetas("fract-exp-string-to-number"), ["use system decimal point (T)", "string", "offset", "default (0 DBL)", "offset past number", "number"]);

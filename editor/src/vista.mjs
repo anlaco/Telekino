@@ -10,6 +10,7 @@
 
 import * as G from "./glifos.mjs";
 import { esHueco, nombreVeredicto, ultimo } from "./inventario.mjs";
+import { CODIGOS, explicar } from "../../nucleo/errores.mjs";
 
 export const MEDIDAS = {
   altoMenus: 29 / 1.5, // filas 0–28 de la zona cliente
@@ -110,6 +111,10 @@ const REJILLAS = {
   "palette.functions.programming.string.path-array-string-conversion": { columnas: 4, celdas: {} },
   "palette.functions.programming.string.flatten-unflatten-string": { columnas: 2, celdas: {} },
   "palette.controls.modern.string-and-path": { columnas: 3, celdas: {} },
+  // Dialog & User Interface, de capturas-labview/errores/59-paleta-dialog-ui.png: 4 columnas y 23 elementos.
+  "palette.functions.programming.dialog-and-user-interface": { columnas: 4, celdas: {} },
+  // Data Containers (Array, Matrix & Cluster), de errores/300-controls-data-containers.png: 2 columnas y 8 elementos.
+  "palette.controls.modern.data-containers": { columnas: 2, celdas: {} },
 };
 const REJILLA_POR_DEFECTO = { columnas: 6, celdas: {} };
 
@@ -254,6 +259,7 @@ export function ventana(inv, nombre, estado, extra = {}) {
   ${estado.paleta ? paleta(inv, estado.paleta) + subpaletas(inv, estado.paleta) : ""}
   ${encima}
   ${estado.abierta ? explicacionFlotante(inv, estado.abierta) : ""}
+  ${extra.dialogo ? dialogoError(extra.dialogo) : ""}
 </div>`;
 }
 
@@ -407,6 +413,36 @@ function explicacionFlotante(inv, abierta) {
   const e = inv.resolver(abierta.id);
   if (!e) return "";
   return `<div class="explicacion" data-explicacion="${esc(abierta.id)}" style="left:${px(abierta.x)};top:${px(abierta.y)}">${explicacion(inv, e)}</div>`;
+}
+
+/**
+ * Los dos diálogos de error (DT-043), modales sobre la ventana que lanzó el VI. `d`:
+ * `{ id, pregunta, status, code, source }`.
+ *
+ * - `error-automatico` (el manejo automático de errores, capturas-labview/errores/44b-dialogo-x3.png):
+ *   el icono ✘ rojo, la primera línea en negrita, «Possible reason(s):» en negrita, el texto, el
+ *   detalle del source, «Search ni.com for error» (en gris: aún no) y los botones Continue, el de
+ *   fábrica, y Stop.
+ * - `dialogo-error` (Simple Error Handler, 102b-dialogo-x2.png): sin icono ni negritas, con el texto
+ *   corrido y el botón OK; en un código sin definir, «Why not found?» (en gris: aún no).
+ * El texto lo redacta nucleo/errores.mjs.
+ */
+export function dialogoError(d) {
+  const t = explicar(d);
+  const definido = d.code in CODIGOS;
+  const razones = t.razones.map((r) => `<p>${esc(r)}</p>`).join(`<p class="separador-razones">${"=".repeat(26)}</p>`);
+  const detalle = t.detalle ? `<p>${esc(t.detalle)}</p>` : "";
+  const barra = `<div class="dialogo-barra"><span class="dialogo-icono-app">${G.ICONO_APP}</span><span class="dialogo-cerrar" aria-hidden="true">✕</span></div>`;
+  let cuerpo;
+  let pie;
+  if (d.pregunta === "error-automatico") {
+    cuerpo = `<div class="dialogo-cabecera"><span class="dialogo-icono-error">${G.ICONO_ERROR}</span><strong>${esc(t.cabecera)}</strong></div><div class="dialogo-texto">${t.titulo ? `<p><strong>${esc(t.titulo)}</strong></p>` : ""}${razones}${detalle}</div>`;
+    pie = `<span class="dialogo-enlace hueco">Search ni.com for error</span><span class="dialogo-botones"><button class="boton-dialogo defecto" data-boton="continuar" autofocus>Continue</button><button class="boton-dialogo" data-boton="parar">Stop</button></span>`;
+  } else {
+    cuerpo = `<div class="dialogo-texto"><p>${esc(t.cabecera)}</p>${razones}${detalle}</div>`;
+    pie = `<span class="dialogo-botones centrado"><button class="boton-dialogo defecto" data-boton="ok" autofocus>OK</button>${definido ? "" : `<button class="boton-dialogo hueco" disabled>Why not found?</button>`}</span>`;
+  }
+  return `<div class="modal-error" data-dialogo="${esc(d.id)}"><div class="dialogo-error ${d.pregunta}">${barra}<div class="dialogo-cuerpo">${cuerpo}</div><div class="dialogo-pie">${pie}</div></div></div>`;
 }
 
 /** Los ids del inventario pintados en un HTML, en orden. Para los tests. */

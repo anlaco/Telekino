@@ -347,3 +347,46 @@ test("la carpeta string and path de controls abre su subpaleta", () => {
   for (const hueco of ["combo-box", "file-path-control", "file-path-indicator"]) assert.match(html, new RegExp(`class="icono-funcion hueco" data-id="${id}\\.${hueco}"`), `${hueco} es un hueco`);
   assert.doesNotMatch(paleta(INV, { ...conControles.paleta, desplegadas: ["palette.controls.modern"] }), new RegExp(`carpeta hueco" data-id="${id}"`));
 });
+
+// errores/59-paleta-dialog-ui.png: cuatro columnas y 23 elementos, de One Button Dialog a Help.
+test("la carpeta dialog and user interface abre su subpaleta", () => {
+  const id = "palette.functions.programming.dialog-and-user-interface";
+  const abierta = clic(conPaleta(), INV, id, AQUI);
+  assert.deepEqual(abierta.paleta.cascada, [{ id, x: 10, y: 20 }]);
+  assert.equal(abierta.abierta, null, "la carpeta está hecha: se abre, no se explica");
+  const { columnas, sitios } = celdasSubpaleta(INV, id);
+  assert.equal(columnas, 4);
+  assert.equal(sitios.length, 23);
+  const nombres = [
+    ["One Button Dialog", "Two Button Dialog", "Three Button Dialog.vi", "Simple Error Handler.vi"],
+    ["General Error Handler.vi", "Clear Errors.vi", "Error Ring", "Merge Errors"],
+    ["Error Cluster From Error Code.vi", "Find First Error.vi", "Error Cluster Constant", "Multiple Errors"],
+    ["Prompt User for Input", "Display Message to User", "Write to System Log.vi", "Wait For Front Panel Activity"],
+    ["Generate Front Panel Activity", "Color Box Constant", "Listbox Symbol Ring Constant", "Events"],
+    ["Menu", "Cursor", "Help"],
+  ];
+  assert.deepEqual(sitios.map((s) => [s.fila, s.columna, s.e.etiqueta]), nombres.flatMap((fila, f) => fila.map((n, c) => [f, c, n])));
+  const hechos = INV.hijos(id).filter((e) => !esHueco(e)).map((e) => ultimo(e.id));
+  assert.deepEqual(hechos, ["simple-error-handler", "clear-errors", "merge-errors", "error-cluster-from-error-code", "error-cluster-constant"]);
+  const html = subpaletas(INV, abierta.paleta);
+  assert.match(html, new RegExp(`class="icono-funcion" data-id="${id}\\.clear-errors"`));
+  assert.match(html, new RegExp(`class="icono-funcion hueco" data-id="${id}\\.error-ring"`));
+  assert.match(html, new RegExp(`class="carpeta hueco" data-id="${id}\\.events"`), "las carpetas sin abrir, en gris");
+  assert.equal(clic(abierta, INV, `${id}.clear-errors`, AQUI, 1).abierta, null, "una función hecha no se explica: se coge");
+  assert.ok(clic(abierta, INV, `${id}.error-ring`, AQUI, 1).abierta, "un hueco se explica");
+});
+
+// errores/300-controls-data-containers.png: dos columnas y ocho elementos; los de error, hechos, y el resto, en gris.
+test("la carpeta data containers de controls abre su subpaleta", () => {
+  const id = "palette.controls.modern.data-containers";
+  const conControles = { ...inicial(), paleta: paletaNueva("palette.controls", 40, 30) };
+  const abierta = clic(conControles, INV, id, AQUI);
+  assert.deepEqual(abierta.paleta.cascada, [{ id, x: 10, y: 20 }]);
+  assert.equal(abierta.abierta, null);
+  const { columnas, sitios } = celdasSubpaleta(INV, id);
+  assert.equal(columnas, 2);
+  assert.deepEqual(sitios.map((s) => [s.fila, s.columna, s.e.etiqueta]), [[0, 0, "Array"], [0, 1, "Cluster"], [1, 0, "RealMatrix.ctl"], [1, 1, "ComplexMatrix.ctl"], [2, 0, "Set"], [2, 1, "Map"], [3, 0, "Error In 3D.ctl"], [3, 1, "Error Out 3D.ctl"]]);
+  const html = subpaletas(INV, abierta.paleta);
+  for (const hecho of ["error-in", "error-out"]) assert.match(html, new RegExp(`class="icono-funcion" data-id="${id}\\.${hecho}"`), `${hecho} está hecho`);
+  for (const hueco of ["array", "cluster", "real-matrix", "complex-matrix", "set", "map"]) assert.match(html, new RegExp(`class="icono-funcion hueco" data-id="${id}\\.${hueco}"`), `${hueco} es un hueco`);
+});

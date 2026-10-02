@@ -23,7 +23,7 @@
 //              (se maneja con las mismas funciones que el del diagrama: edicion.mjs)
 
 import * as Et from "./etiquetas.mjs";
-import { BOOLEANOS, dibujoBooleano } from "./glifos.mjs";
+import { BOOLEANOS, dibujoBooleano, estadoError } from "./glifos.mjs";
 import * as Gr from "../../nucleo/grafo.mjs";
 import { convertirValor, formatear, leerNumero } from "../../nucleo/tipos.mjs";
 
@@ -41,7 +41,27 @@ export const CONTROLES = {
   // Un control o indicador de cadena: LabVIEW llama «String» a los dos (capturas-labview/string/).
   "str-control": { etiqueta: "String", incrementador: false, cadena: true },
   "str-indicator": { etiqueta: "String", incrementador: false, cadena: true },
+  // Un cluster: de momento sólo los de error (Error In y Error Out), que se distinguen por `config.style`.
+  "cluster-control": { etiqueta: "Cluster", incrementador: false, cluster: true },
+  "cluster-indicator": { etiqueta: "Cluster", incrementador: false, cluster: true },
 };
+
+/**
+ * Los controles de error de Controls ▸ Modern ▸ Data Containers (DT-043): un cluster
+ * `{ status, code, source }` con su `style`. Medidas de capturas-labview/errores/301-panel-error-out-1a1.png,
+ * a 1:1: 155 × 121 px; el rótulo, «error in (no error)» en el control y «error out» en el indicador.
+ */
+export const ERRORES = {
+  "error-in": { etiqueta: "error in (no error)", control: true },
+  "error-out": { etiqueta: "error out", control: false },
+};
+export const MEDIDAS_ERROR = { ancho: 155, alto: 121 };
+/** El valor de un cluster de error que no se ha tocado. */
+export const ERROR_VACIO = Object.freeze({ status: false, code: 0, source: "" });
+/** La clase de error de un control del panel, o nada si no lo es. */
+export const claseError = (tipo, config) => (tipo === "cluster-control" || tipo === "cluster-indicator" ? ERRORES[config?.style] : undefined);
+/** El valor de un control de error: el que le dejó el último Run, si es un indicador, o el suyo. */
+export const valorError = (n, valores) => ({ ...ERROR_VACIO, ...(valores?.[n.id] ?? n.config?.value) });
 
 /**
  * La casilla de un control de cadena, medida a 1:1 en capturas-labview/string/panel-string-editando.png:
@@ -57,7 +77,7 @@ export const MEDIDAS_CADENA_PANEL = { ancho: 100, alto: 24 };
 export const estiloDe = (tipo, config) => (CONTROLES[tipo]?.booleano ? BOOLEANOS[config?.style] ?? BOOLEANOS["push-button"] : null);
 
 /** La etiqueta con que nace un control: la de su clase si es booleano, o la del bloque. */
-const etiquetaNueva = (tipo, config) => estiloDe(tipo, config)?.etiqueta ?? CONTROLES[tipo]?.etiqueta ?? "";
+const etiquetaNueva = (tipo, config) => claseError(tipo, config)?.etiqueta ?? estiloDe(tipo, config)?.etiqueta ?? CONTROLES[tipo]?.etiqueta ?? "";
 
 /**
  * Medidas de un control numérico, de numeric-panel.png: la casilla mide
@@ -85,6 +105,7 @@ const inicioCasilla = (tipo) => (CONTROLES[tipo]?.incrementador ? MEDIDAS_PANEL.
 /** La caja de un objeto del panel, sin su etiqueta. */
 export function cajaObjeto(tipo, x, y, config) {
   const M = MEDIDAS_PANEL;
+  if (claseError(tipo, config)) return { x, y, ancho: MEDIDAS_ERROR.ancho, alto: MEDIDAS_ERROR.alto, casilla: 0 };
   const b = estiloDe(tipo, config);
   if (b) return { x, y, ancho: b.ancho, alto: b.alto, casilla: 0, separacion: SEPARACION_BOOLEANO };
   if (CONTROLES[tipo]?.cadena) return { x, y, ancho: MEDIDAS_CADENA_PANEL.ancho, alto: MEDIDAS_CADENA_PANEL.alto, casilla: 0 };
@@ -125,7 +146,29 @@ const textoValor = (n, ctx, valores) => (esCadena(n) ? String(valores?.[n.id] ??
 /** El valor de un booleano: el que le dejó el último Run, si es un indicador, o el suyo por defecto. */
 const encendido = (n, valores) => !!(valores?.[n.id] ?? n.config?.value);
 
+/**
+ * Un control o indicador de error: gris con relieve, con sus tres campos. Cada campo lleva
+ * `data-campo` para que un clic en el status lo alterne y uno en code o en source escriba en él
+ * (sólo en el control). Mientras se escribe, el campo enseña lo escrito.
+ */
+function objetoError(n, elegido, edicion, valores) {
+  const k = caja(n);
+  const control = claseError(n.tipo, n.config).control;
+  const v = valorError(n, valores);
+  const e = edicion?.valor && edicion.nodo === n.id ? edicion : null;
+  const texto = (campo, x) => (e?.campo !== campo ? `<span>${esc(x)}</span>` : e.todo ? `<span class="texto-elegido">${esc(e.texto)}</span>` : `<span>${esc(e.texto)}</span><span class="caret"></span>`);
+  const flechas = control ? `<span class="ec-flechas"><svg viewBox="0 0 8 14" aria-hidden="true"><polygon points="4,1 7,5.5 1,5.5" fill="#6e6e6e"/><polygon points="4,13 7,8.5 1,8.5" fill="#6e6e6e"/></svg></span>` : "";
+  return `<div class="objeto-panel error-cluster ${control ? "control" : "indicador"}${elegido ? " seleccionado" : ""}${e ? " editando-valor" : ""}" data-nodo="${esc(n.id)}" style="left:${px(k.x)};top:${px(k.y)};width:${px(k.ancho)};height:${px(k.alto)}">` +
+    `<span class="ec-rotulo" style="left:4px;top:2px">status</span><span class="ec-rotulo" style="left:52px;top:0">code</span>` +
+    `<div class="ec-campo ec-estado" data-campo="status" style="left:11px;top:20px">${estadoError(v.status)}</div>` +
+    `<div class="ec-campo ec-code" data-campo="code" style="left:52px;top:20px"><span class="prefijo">d</span>${flechas}<span class="valor">${texto("code", String(v.code))}</span></div>` +
+    `<span class="ec-rotulo" style="left:6px;top:52px">source</span>` +
+    `<div class="ec-campo ec-source" data-campo="source" style="left:5px;top:66px"><span class="valor">${texto("source", v.source)}</span><span class="ec-barra"></span></div>` +
+    `</div>`;
+}
+
 function objeto(n, ctx, elegido, edicion, valores) {
+  if (claseError(n.tipo, n.config)) return objetoError(n, elegido, edicion, valores);
   const k = caja(n);
   const c = CONTROLES[n.tipo];
   // Un booleano es un dibujo de dos estados, sin casilla.
@@ -171,7 +214,7 @@ export function contenido(p, ctx) {
 function esquina(bloque, pt, config) {
   const k = cajaObjeto(bloque, 0, 0, config);
   // Un booleano cuelga por el centro de su dibujo.
-  const mitad = estiloDe(bloque, config) || CONTROLES[bloque]?.cadena ? k.ancho / 2 : k.casilla + MEDIDAS_PANEL.casilla / 2;
+  const mitad = estiloDe(bloque, config) || CONTROLES[bloque]?.cadena || claseError(bloque, config) ? k.ancho / 2 : k.casilla + MEDIDAS_PANEL.casilla / 2;
   return { x: Math.round(pt.x - mitad), y: Math.round(pt.y - k.alto / 2) };
 }
 
@@ -197,7 +240,7 @@ function colocar(p, ctx, pt) {
 export function pulsar(p, ctx, sobre, pt, shift = false) {
   // Pulsar fuera de la etiqueta en la que se escribe confirma lo escrito, y
   // nada más.
-  const enLoQueSeEscribe = sobre.id === p.edicion?.nodo && sobre.tipo === (p.edicion?.valor ? "casilla" : "etiqueta");
+  const enLoQueSeEscribe = sobre.id === p.edicion?.nodo && (p.edicion?.valor ? (sobre.tipo === "casilla" && !p.edicion.campo) || (sobre.tipo === "campo" && sobre.campo === p.edicion.campo) : sobre.tipo === "etiqueta");
   // Pulsar fuera de lo que se escribe lo confirma, y nada más, como en el vídeo.
   if (p.edicion && !enLoQueSeEscribe) return confirmar(p);
   if (p.edicion) return p;
@@ -206,6 +249,14 @@ export function pulsar(p, ctx, sobre, pt, shift = false) {
     const ya = p.seleccion.includes(id);
     return shift ? (ya ? p.seleccion.filter((s) => s !== id) : [...p.seleccion, id]) : ya ? p.seleccion : [id];
   };
+  // Un campo de un control de error: el status se alterna con un clic y code y source se escriben
+  // (capturas-labview/errores/35.png). En un indicador, el campo es el objeto.
+  if (sobre.tipo === "campo") {
+    const nodo = p.g.nodos.find((m) => m.id === sobre.id);
+    if (!claseError(nodo?.tipo, nodo?.config)?.control) return pulsar(p, ctx, { tipo: "objeto", id: sobre.id }, pt, shift);
+    if (sobre.campo === "status") return { ...p, g: Gr.fijarValor(p.g, nodo.id, { ...valorError(nodo, p.valores), status: !valorError(nodo, p.valores).status }) };
+    return editarValor(p, ctx, sobre.id, false, sobre.campo);
+  }
   // Las flechas del incrementador suman o restan 1 por clic, como en LabVIEW.
   if (sobre.tipo === "paso") return { ...p, g: pasoValor(p.g, sobre.id, sobre.paso) };
   // Un clic en la casilla de un control escribe en ella, con el cursor al final.
@@ -318,8 +369,10 @@ export const teclear = (p, tecla) => {
  * Escribir en la casilla de un control: con un clic, el cursor al final de lo
  * que hay; con doble clic, todo seleccionado.
  */
-export function editarValor(p, ctx, id, todo) {
+export function editarValor(p, ctx, id, todo, campo) {
   const n = p.g.nodos.find((m) => m.id === id);
+  // En un control de error se escribe en code (un número) o en source (varias líneas; Ctrl+Intro confirma).
+  if (n && campo) return { ...p, edicion: { nodo: id, valor: true, campo, texto: String(valorError(n, p.valores)[campo]), todo, ...(campo === "source" ? { cadena: true } : {}) }, seleccion: [], accion: null };
   return n ? { ...p, edicion: { nodo: id, valor: true, texto: textoValor(n, ctx, p.valores), todo, ...(esCadena(n) ? { cadena: true } : {}) }, seleccion: [], accion: null } : p;
 }
 
@@ -338,6 +391,14 @@ export function confirmar(p) {
   const e = p.edicion;
   if (!e) return p;
   if (!e.valor) return { ...p, g: Gr.fijarEtiqueta(p.g, e.nodo, e.texto), edicion: null };
+  // Un campo de un control de error: code se lleva a I32 y source se guarda tal cual.
+  if (e.campo) {
+    const n = p.g.nodos.find((m) => m.id === e.nodo);
+    const valor = e.campo === "code" ? (() => { const l = leerNumero(e.texto, "i32"); return l && convertirValor(l.valor, "i32"); })() : e.texto;
+    if (valor === null || valor === undefined) return { ...p, edicion: null };
+    const { [e.nodo]: _, ...valores } = p.valores ?? {};
+    return { ...p, g: Gr.fijarValor(p.g, e.nodo, { ...valorError(n, p.valores), [e.campo]: valor }), valores, edicion: null };
+  }
   // Una cadena se guarda tal cual, con sus saltos de línea.
   if (e.cadena) {
     const { [e.nodo]: _, ...valores } = p.valores ?? {};
