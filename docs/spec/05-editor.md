@@ -428,6 +428,18 @@ Front Panel y Block Diagram son dos vistas del **mismo** VI, no dos documentos.
 >   Display* del control (sólo Normal Display) y el desplegable de las constantes de
 >   cadena. Concatenate Strings no tiene el menú *Add Input*: se estira por las asas.
 
+> **Regla 40j — Arrays de una dimensión en el diagrama y en el panel.** Medido en LabVIEW 2026 Q3 a 1:1
+> (`capturas-labview/array/`). Constante de array vacía: 52 × 25 px (índice de 33 × 21 y caja de elementos de dos
+> bordes del color del tipo; cada elemento, 15 × 21); se escribe en cada elemento con doble clic (un booleano se
+> alterna) y se estira por su asa de la derecha para enseñar más. El array del panel con un DBL: 114 × 36 px (índice
+> de 41 × 26 y caja de 72 × 33); se escribe en sus elementos, el índice los recorre y un asa estira la caja. Su
+> terminal en el diagrama (37 × 37) lleva el borde del color del elemento y las celdas i, j y k. El cable de array de
+> una dimensión mide 2 px. Un túnel de bucle indexado se dibuja de 9 × 9 con fondo `#ffffcc` y un corchete del color
+> del tipo; un For lo deja nacer indexado; el menú de la entrada dice Enable o Disable Indexing (sólo se enciende
+> si lo que llega es un array) y el de la salida, Tunnel Mode ▸ Last Value, Indexing, Concatenating y Conditional
+> (los dos últimos, en gris). **Sin comprobar:** el gesto de estirar el array del panel con el ratón (las asas movían
+> el objeto en la VM) y que nazca vacío, con el tipo del control que se suelte dentro.
+
 > **Regla 40i — El cluster de error en el diagrama y en el panel.** Capturado en
 > LabVIEW 2026 Q3 (`capturas-labview/errores/`, `docs/referencia/errores-labview.md`),
 > a 1:1; el comportamiento es DT-043:
@@ -562,6 +574,7 @@ habría exigido nombrar un test que no existía.)*
 | 40g Flat y Stacked Sequence | Tests de `diagrama.test.mjs` (borde de película, marcos, túneles, selector y variables locales), `edicion.test.mjs` (colocar, estirar, marcos, menús, cambiar de forma, compilar y ejecutar) y `estructuras.test.mjs` (anchos en el fichero) | **Verificada**; lo sin comprobar, en la propia regla |
 | 40h Cadenas en el diagrama y en el panel | Tests de `grafo.test.mjs` (cada función de String con sus terminales y medidas), `estado.test.mjs` (las cuatro paletas), `panel.test.mjs` (control e indicador), `edicion.test.mjs` (constante de varias líneas, Concatenate Strings, un VI de cadenas hecho con el ratón que corre) y `qvi.test.mjs` (guardar y abrir) | **Verificada**; lo sin comprobar, en la propia regla |
 | 40i El cluster de error | Tests de `errores.test.mjs` (el cable, la constante y sus ediciones, los dos diálogos, Simple Error Handler y Merge Errors a 32 × 18), `panel.test.mjs` (Error In y Error Out) y `estado.test.mjs` (las dos paletas) | **Verificada**; lo sin comprobar, en la propia regla |
+| 40j Arrays de una dimensión | Tests de `panel.test.mjs` (control e indicador de array), `edicion.test.mjs` (constante de array, menú de los túneles indexados), `estado.test.mjs` (la subpaleta Array), `grafo.test.mjs` (sus funciones) y `qvi.test.mjs` | **Verificada** en lo medido; el gesto de estirar el array del panel y el menú del array, sin comprobar (ver la regla) |
 | 31 el rechazo explica el motivo | Test: cada causa de `can_connect` produce su mensaje | **Verificado** para dos salidas, dos entradas, tipos incompatibles y ciclo (`grafo.test.mjs`); la de ámbito ya no sale en el editor: un cable entre ámbitos crea el túnel (regla 40e); el rechazo sigue en `Gr.conectar` |
 | 32 sustituir en fan-in | Test «un cable a una entrada ocupada sustituye al anterior» | **Verificado** |
 | 36, 37 teclado | Test de interacción | **Verificada la 36** («la selección se mueve con las flechas…»); la 37, pendiente |

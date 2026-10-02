@@ -41,7 +41,7 @@ LabVIEW** (DT-040): las ramas independientes corren a la vez, cada indicador se
 pinta cuando le llega el dato, Abort para en el acto y el panel pasa a modo Run.
 Desde el 2026-10-01 también **con bucles**: el While y el For se colocan, se
 estiran y se cablean en el diagrama, y el compilador los corre (DT-041).
-266 tests en verde.
+291 tests en verde.
 
 | Pieza | Estado |
 |-------|--------|
@@ -50,7 +50,8 @@ estiran y se cablean en el diagrama, y el compilador los corre (DT-041).
 | Paleta Controls ▸ Modern | Numeric Control y Numeric Indicator hechos, **String & Path: String Control y String Indicator (3 en gris)**, **Data Containers: Error In y Error Out (6 en gris)**, y Boolean: 10 de sus 13 controles (Push Button, Round/Square LED, interruptores, deslizadores, OK, Cancel, Stop); Rocker, Vert Rocker y Radio Buttons, huecos. 19 controles de Numeric y 10 carpetas, huecos |
 | Edición del diagrama | Colocar, mover, cablear (también en rama desde otro cable), codos, selección, borrar, deshacer, constantes editables, Compound Arithmetic completo, View As Icon, etiquetas. **Estructuras** (M4, spec/05 regla 40e): While Loop y For Loop colocados con dos clics o arrastrando un rectángulo, dibujados a 1:1 con sus terminales «i», condición y «N», túneles y shift registers pegados al borde; se mueven con lo de dentro, se estiran por sus ocho asas, un nodo soltado dentro o fuera entra o sale, un cable de un ámbito a otro crea sus túneles, y sus menús (Add Shift Register, Stop if True y Continue if True); Case Structure (regla 40f: marcos, selector, túneles, menús); **Flat y Stacked Sequence** (regla 40g): borde de película a 1:1, marcos de ancho propio, cable entre marcos por túneles en los separadores, selector y variables locales en la Stacked, Add/Delete Frame y Replace |
 | Edición del panel | Colocar controles, etiquetas en los dos lienzos, valor escrito y con las flechas, borrar sincronizado con el diagrama. Un clic en el cuerpo de un booleano lo acciona, como en LabVIEW (spec/05 regla 40c); clic derecho sobre un booleano abre su menú, con Mechanical Action. En modo Run sólo se accionan los controles |
-| Tipos | DBL, SGL, enteros de 8 a 64 bits con y sin signo, booleano y **cadena** (también en el panel: controles e indicadores), con coerción (DT-038) y el tipo lógico de Boolean; constantes, controles e indicadores cambian de representación con el menú Representation. Sin arrays; los clusters, sólo en memoria (DT-042); el **cluster de error** (DT-043) con su cable, controles, constante y diálogos en el editor |
+| Paleta Array / Data Containers | **Functions ▸ Programming ▸ Array**, capturada entera (34 elementos en 5 columnas, con la ayuda contextual de cada uno): 17 hechos (los de una dimensión) y el resto en gris con su motivo. **Controls ▸ Modern ▸ Data Containers ▸ Array** hecho (control e indicador con índice y elementos visibles, editables), constante de array en el diagrama y túneles indexados con su menú |
+| Tipos | DBL, SGL, enteros de 8 a 64 bits con y sin signo, booleano y **cadena** (también en el panel: controles e indicadores), con coerción (DT-038) y el tipo lógico de Boolean; constantes, controles e indicadores cambian de representación con el menú Representation. **Arrays de una dimensión** (DT-042 d, con su control, indicador y constante); sin 2D; los clusters, sólo en memoria (DT-042); el **cluster de error** (DT-043) con su cable, controles, constante y diálogos en el editor |
 | `.qvi` | Lectura y escritura con round-trip exacto (`nucleo/qvi.mjs`) |
 | Compilador | Numeric (con Conversion, Data Manipulation, constantes, Enum, Ring, Range Limits y Expression Node), Boolean, Comparison y Timing sobre escalares, controles e indicadores numéricos y booleanos (`nucleo/compilador.mjs`). El diagrama se parte en clumps y corre por flujo de datos con JSPI (`nucleo/ejecutar.mjs`, DT-040). `nucleo/cli.mjs run|wat|check` |
 | Ejecución | Indicadores en vivo, ramas en paralelo, Abort (botón y Ctrl+.), Latch When Released (Stop, OK y Cancel) y modo Run en las dos ventanas; While y For con shift registers y túneles (Last Value), sobre los clumps. Falta que cada vuelta ceda y que dos esperas del mismo cuerpo se solapen |
@@ -372,7 +373,7 @@ menús de clic derecho del panel y los 19 controles que faltan de Numeric.
 
 ### M6 — Array y Cluster
 
-- [ ] **Clusters** sobre la memoria de DT-042 (escalares dentro, cadenas y
+- [x] **Clusters** *(2026-10-02, DT-042 c)* sobre la memoria de DT-042 (escalares dentro, cadenas y
   arrays por handle): Bundle, Unbundle, By Name, constantes, controles e
   indicadores.
 - [x] **El cluster de error** *(hecho el 2026-10-02, DT-043)*. El núcleo
@@ -392,11 +393,18 @@ menús de clic derecho del panel y los 19 controles que faltan de Numeric.
   Find First Error, Error Ring, los menús de clic derecho de los controles, y
   lo marcado «sin comprobar» en spec/05 regla 40i. Es la base de la E/S de
   hardware.
-- [ ] **Arrays** sobre la memoria de DT-042: constantes, controles e
-  indicadores de array, la subpaleta Array (Build Array, Index Array, Array
-  Size, Array Subset, Initialize Array…), autoindexado en los bucles, las
-  funciones de array que quedaron de Numeric, Boolean y String, y la
-  *inplaceness* (DT-042 §5).
+- [~] **Arrays** *(1D, núcleo, autoindexado y editor hechos el 2026-10-02, DT-042 d;
+  faltan 2D, inplaceness, Array To
+  Cluster/Cluster To Array, Interleave/Decimate, Interpolate/Threshold, Shuffle,
+  Remove Duplicates y las funciones de array que dependen de cadenas)*. **Hecho:**
+  la subpaleta Array (rejilla de 5 columnas con su hueco, 34 elementos), Replace
+  Array Subset, Insert Into Array, Delete From Array, Sort 1D Array, Rotate 1D
+  Array, Split 1D Array e Increment/Decrement Array Element (en JavaScript sobre
+  la memoria, módulo `arr`; sólo con elementos de tamaño fijo), el control, el
+  indicador y la constante de array (índice, elementos visibles que se estiran,
+  elementos editables), el terminal de array, el cable de 2 px, los túneles
+  indexados con su corchete y su menú, y el `.qvi` (`visible-elements`, `index`,
+  `indexed`). **Casos límite medidos en LabVIEW** *(2026-10-02, spec/04 regla 21h)*: fuera de rango, Replace, Insert y Delete dejan el array igual (antes se acotaban); Array Max & Min no cuenta los NaN; el While no indexa; lo demás ya coincidía.
 
 ### M7 — Timing
 
@@ -411,6 +419,25 @@ menús de clic derecho del panel y los 19 controles que faltan de Numeric.
 
 - [ ] Controls ▸ Graph (Waveform Chart, Waveform Graph, XY Graph) y la subpaleta
   Waveform.
+
+### M6, notas del 2026-10-02 sobre arrays
+
+- Medido a 1:1 (`capturas-labview/array/`): constante de array vacía 52 × 25 px (índice de 33 × 21 y caja de elementos
+  con dos bordes, elemento de 15 × 21); array del panel con un DBL 114 × 36 (índice 41 × 26, caja 72 × 33); túnel
+  indexado de 9 × 9, fondo `#ffffcc` y corchete del color del tipo; cable de array de 1D, 2 px; terminal de array
+  de 37 × 37 con borde del color del elemento y las celdas i, j, k.
+- Un For deja nacer un túnel de salida **indexado** (comprobado en LabVIEW). Menú del túnel de salida: Tunnel Mode ▸
+  Last Value, Indexing, Concatenating, —, Conditional; filas de la función: Visible Items, Help, Examples,
+  Description and Tip…, Add Breakpoint, Array Palette, Create (con All Controls and Indicators y All Constants),
+  Replace, Remove and Rewire, Properties. Menú del array del panel: Visible Items (Label, Caption, Index Display,
+  Vertical y Horizontal Scrollbar), Find Terminal, Change to Indicator, Change to Element, Make Type Def.,
+  Description and Tip…, Create, Replace, Data Operations, Advanced, Fit Control to Pane, Scale Object with Pane,
+  Add Dimension, Remove Dimension, Add Element Gap, Export, Properties. Ninguno de los dos está en el inventario.
+- **Pendiente:** no se consiguió estirar el array del panel con el ratón en LabVIEW (las asas movían el objeto), así que
+  el gesto de crecer se calcó de la documentación, no de una captura. El array del panel nace con un elemento DBL; el
+  de LabVIEW nace vacío y toma el tipo del control que se suelte dentro (Change to Element, no hecho).
+- **Coerción de arrays (resuelto):** un array de I32 que entra donde se espera uno de DBL se convierte elemento a
+  elemento en un búfer nuevo, como el punto de coerción de LabVIEW (`editor/test/arrays.test.mjs`).
 
 ### Después, por este orden
 
@@ -450,3 +477,4 @@ de errores, las sondas y el resaltado de ejecución.
 - 2026-10-01 — M3, String: Functions ▸ Programming ▸ String capturada entera (28 elementos en 5 columnas, más Number/String Conversion de 12, Additional String Functions de 13, Path/Array/String Conversion de 6 y Flatten/Unflatten String de 9, con la ayuda contextual de cada función), Controls ▸ Modern ▸ String & Path (5) y la constante y el control de cadena (medidas a 1:1: constante de 15 × 19 px vacía y 22 × 34 con dos líneas; control de 100 × 24 px). Hechas 27 funciones y constantes y los dos controles; el resto, en gris con su motivo. Resultados medidos construyendo cada función en LabVIEW (String Subset, Replace Substring, Search and Replace String, los Number To … String y … String To Number, y las comparaciones de cadenas, byte a byte) y pasados a `spec/04` (reglas 21b–21f) y a tests. Las funciones que dependen del formato de LabVIEW son importaciones de JavaScript sobre la memoria de DT-042 (`cad.*`), con el redondeo al par de los números exactos; el asignador y las celdas no cambian. Comparison acepta cadenas y gana Empty String/Path?, Decimal/Hex/Octal Digit? y White Space?. El editor escribe la constante y el control con Intro como salto de línea; un VI de cadenas se guarda, se abre y corre. 248 tests. Siguiente: M6 (arrays y clusters), o los menús de clic derecho de la constante y el control de cadena, y Format Into String.
 - 2026-10-02 — Decidido: el cluster de error entra en M6, tras los clusters básicos y antes de los arrays. Los arrays y clusters van sobre la memoria de DT-042, no sobre WasmGC.
 - 2026-10-02 — M6, el cluster de error en el editor (DT-043): capturada en LabVIEW la subpaleta Controls ▸ Modern ▸ Data Containers (2 columnas, 8 elementos: Array, Cluster, RealMatrix.ctl, ComplexMatrix.ctl, Set, Map, Error In 3D.ctl y Error Out 3D.ctl) y el control Error Out a 1:1 (155 × 121 px). Hechos: el cable (3 px, borde oliva y trazos amarillos y negros), los controles Error In/Out con su terminal, la constante de error editable (22 × 57 px), Dialog & User Interface declarada entera (23 elementos, 4 columnas; 5 hechos), Simple Error Handler, los dos diálogos modales (el del manejo automático con Continue y Stop, y el de Simple Error Handler con OK), `nucleo/errores.mjs` con los códigos 1, 2, 7, 8, 42, 43, 56, 63 y 66 y el párrafo del código sin definir, y los terminales de error de Search and Replace String. 266 tests. Siguiente: arrays (M6), los clusters básicos con sus controles (Bundle, Unbundle, Cluster) o Explain Error.
+- 2026-10-02 — M6, arrays en el editor: Functions ▸ Programming ▸ Array capturada entera (34 elementos, 5 columnas, ayuda contextual de cada uno, medidas de cada función soltada en el diagrama) y Controls ▸ Modern ▸ Data Containers ▸ Array; el menú del array del panel, el del túnel de salida indexado y el de una función, capturados. Hechos Replace Array Subset, Insert Into Array, Delete From Array, Sort 1D Array, Rotate 1D Array, Split 1D Array e Increment/Decrement Array Element (módulo `arr` de JavaScript), el control, el indicador y la constante de array, los túneles indexados con su menú y el cable de array de 2 px; el `.qvi` guarda `indexed`, `visible-elements` e `index`. Los casos límite de LabVIEW quedan sin comprobar (ver M6). 287 tests.

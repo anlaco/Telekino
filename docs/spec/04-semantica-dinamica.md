@@ -251,6 +251,38 @@ partir de qué magnitud— como parte de `07-paridad.md`.
 > **Recomendación: (1)**, con un mensaje que nombre el nodo y el índice. Un
 > índice fuera de rango casi siempre es un error del programa, y (2) lo esconde.
 
+### 6.3b Funciones de array de una dimensión (M6, 2026-10-02)
+
+Un array de una dimensión es un bloque `[n][relleno][elementos]` en la celda de su nodo (DT-042 d). Estas funciones
+sólo valen con elementos de tamaño fijo (números y booleanos); con cadenas o clusters, error de compilación.
+
+> **Regla 21h — Casos límite de las funciones de array.** Medido en LabVIEW 2026 Q3 con `[0, 1, 2]`
+> (`capturas-labview/array/res-*.png` y `res2-*.png`):
+>
+> - **Index Array:** un índice negativo o ≥ n da el valor por defecto del elemento (`-1` y `3` dan 0).
+> - **Array Subset:** un `index` negativo cuenta 0 (`(-1, 2)` da `[0, 1]`); con `index` ≥ n, vacío; `length` se acota
+>   a lo que queda, y negativo da vacío; sin cablear `length`, el resto (`index 1` da `[1, 2]`).
+> - **Replace Array Subset:** con `index` negativo o ≥ n, el array sale igual; un trozo que pasa del final se recorta,
+>   el array no crece (`[7, 8, 9]` en 2 da `[0, 1, 7]`).
+> - **Insert Into Array:** `index` en [0, n]: en n se añade al final; negativo o > n, el array sale igual. Sin cablear
+>   `index`, se añade al final.
+> - **Delete From Array:** con `index` negativo o ≥ n, el array sale igual y `deleted portion` vacío; `length` se acota
+>   a lo que queda (`(1, 7)` da `[0]` y `[1, 2]`) y negativo no quita nada. Sin cablear `index`, quita los `length`
+>   últimos.
+> - **Array Max & Min:** el primero en caso de empate; los NaN no cuentan (`[NaN, 1, 3]` da 3 en 2 y 1 en 1); un array
+>   vacío da 0 y los índices a −1, también de DBL. Sin comprobar: un array sólo de NaN (aquí, 0 y −1).
+> - **Search 1D Array:** un `start index` negativo cuenta 0; ≥ n, −1.
+> - **Rotate 1D Array:** con `n` positivo pasa los últimos `n` al principio; negativo, al revés (`-1` da `[1, 2, 0]`);
+>   `n` se toma módulo el tamaño (`4` es como `1`).
+> - **Split 1D Array:** `index` se acota a [0, n] (`-1` da `[]` y todo; `7`, todo y `[]`).
+> - **Sort 1D Array** ordena de menor a mayor; **Increment** y **Decrement Array Element** cambian el elemento de
+>   `index` con la vuelta propia del tipo. Sin comprobar: el orden de los booleanos (aquí, FALSE < TRUE) y un `index`
+>   fuera de rango en Increment/Decrement (aquí, nada).
+> - **Túneles:** en un While, ni el de entrada ni el de salida nacen indexados (Last Value); en un For, los dos.
+
+**Medido en LabVIEW 2026 Q3:** el túnel indexado se dibuja con un corchete.
+Un array de una dimensión es un cable de 2 px del color del tipo del elemento.
+
 ### 6.4 Funciones de cadena
 
 Medido en LabVIEW 2026 Q3 construyendo cada función con un control por entrada y un

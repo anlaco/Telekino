@@ -1182,7 +1182,21 @@ c. **Clusters (hecho el 2026-10-02):** un bloque plano de tamaño fijo en el dat
    escribe campo a campo con la disposición que da el compilador
    (`editor/test/clusters.test.mjs`). Comparar clusters, todavía no: da un error
    de compilación con su motivo.
-d. El data space vive lo que viva la instancia del módulo. Para que un shift
+d. **Arrays de una dimensión (hecho el 2026-10-02):** el bloque
+   `[n I32][4 de relleno][elementos]`, para que un DBL quede alineado; cada
+   elemento con su tamaño de LabVIEW (U8 un byte, I16 dos, DBL ocho, booleano
+   uno) y, si es una cadena, un cluster o un array, por referencia (su celda o su
+   bloque dentro del array). `nuevo_array(celda, n, tam, ref)` crece el bloque y
+   pone a cero lo nuevo de un array por referencia. Hechos Array Size, Index
+   Array, Build Array (elementos y, mezclados o con Concatenate Inputs, arrays),
+   Initialize Array, Array Subset, Reverse 1D Array, Array Max & Min, Search 1D
+   Array, Add/Multiply Array Elements, And/Or Array Elements, constantes y el
+   panel, y el **autoindexado** de los bucles: un túnel de entrada indexado da su
+   elemento en cada vuelta y un For sin N da tantas vueltas como el array más
+   corto; uno de salida indexado construye el array (`editor/test/arrays.test.mjs`).
+   **Actualización del 2026-10-02:** Replace Array Subset, Insert Into Array, Delete From Array, Sort 1D Array, Rotate 1D Array, Split 1D Array e Increment/Decrement Array Element son importaciones de JavaScript (módulo `arr` de `.wasm`, `a_*`) que leen y reescriben los bytes de los elementos con `nuevo_array`; no tocan el asignador. **Todavía no:** los arrays de 2 dimensiones (Build Array de varios arrays sin
+   Concatenate Inputs da un error con su motivo) y la *inplaceness* (§5).
+e. El data space vive lo que viva la instancia del módulo. Para que un shift
    register sin inicializar conserve su valor entre ejecuciones, como en
    LabVIEW, la instancia tendrá que sobrevivir entre Runs.
 
