@@ -4,14 +4,18 @@
 // El compilador construye el árbol; nunca concatena cadenas (DT-008). El árbol
 // se serializa a binario para ejecutarlo y a WAT para leerlo al depurar. Cubre
 // sólo lo que el compilador emite: funciones, importaciones, exportaciones,
-// locales, globales y las instrucciones numéricas.
+// locales, globales, memoria lineal con sus datos y las instrucciones
+// numéricas, de control y de memoria (DT-042).
 //
 // El árbol:
 //   { tipos: [{ params: ["f64"], results: [] }],
 //     importaciones: [{ modulo, nombre, tipo }],        // tipo: índice en `tipos`
 //     funciones: [{ tipo, locales: ["i32", …], cuerpo: [instrucción, …] }],
 //     globales: ["f64", …],                               // mutables, a cero
+//     memoria: { paginas },                               // opcional; se exporta como «memoria»
+//     datos: [{ desde, bytes: Uint8Array }],              // lo que la memoria trae al instanciarse
 //     exportaciones: [{ nombre, funcion }] }             // índice entre importaciones y funciones
+// Las funciones pueden tener parámetros (los de su tipo, antes que sus locales).
 // Una instrucción es { op: "f64.add" } o { op: "local.get", arg: 3 }.
 
 const TIPOS_VALOR = { i32: 0x7f, i64: 0x7e, f32: 0x7d, f64: 0x7c };
@@ -23,8 +27,14 @@ const OPS = {
   // y `br_if`, la profundidad del bloque al que saltan.
   block: [0x02, 0x40], loop: [0x03, 0x40], if: [0x04, 0x40], else: [0x05], end: [0x0b], br: [0x0c], br_if: [0x0d],
   "local.get": [0x20], "local.set": [0x21], "local.tee": [0x22], call: [0x10],
-  "global.get": [0x23], "global.set": [0x24],
+  "global.get": [0x23], "global.set": [0x24], return: [0x0f],
+  // Memoria: `arg` es el desplazamiento; la alineación, la natural del tipo.
+  "i32.load": [0x28], "i64.load": [0x29], "f32.load": [0x2a], "f64.load": [0x2b], "i32.load8_u": [0x2d],
+  "i32.store": [0x36], "i64.store": [0x37], "f32.store": [0x38], "f64.store": [0x39], "i32.store8": [0x3a],
+  "memory.size": [0x3f, 0x00], "memory.grow": [0x40, 0x00],
+  "memory.copy": [0xfc, 10, 0x00, 0x00], "memory.fill": [0xfc, 11, 0x00],
   "i32.const": [0x41], "i64.const": [0x42], "f32.const": [0x43], "f64.const": [0x44],
+  "i32.clz": [0x67], "i32.ctz": [0x68],
   "i32.eqz": [0x45], "i32.eq": [0x46], "i32.ne": [0x47], "i32.lt_s": [0x48], "i32.lt_u": [0x49], "i32.gt_s": [0x4a], "i32.gt_u": [0x4b],
   "i32.le_s": [0x4c], "i32.le_u": [0x4d], "i32.ge_s": [0x4e], "i32.ge_u": [0x4f],
   "i64.eqz": [0x50], "i64.eq": [0x51], "i64.ne": [0x52], "i64.lt_s": [0x53], "i64.lt_u": [0x54], "i64.gt_s": [0x55], "i64.gt_u": [0x56],
@@ -51,6 +61,12 @@ const OPS = {
 };
 
 export const esOp = (op) => op in OPS;
+
+/** La alineación natural (log2 de los bytes) de cada carga y escritura. */
+const ALINEACION = {
+  "i32.load": 2, "i64.load": 3, "f32.load": 2, "f64.load": 3, "i32.load8_u": 0,
+  "i32.store": 2, "i64.store": 3, "f32.store": 2, "f64.store": 3, "i32.store8": 0,
+};
 
 /** Entero sin signo en LEB128. */
 function uleb(n) {
@@ -100,6 +116,7 @@ function instruccion({ op, arg }) {
   if (op === "f32.const") return [...cod, ...flotante(arg, 4)];
   if (op === "f64.const") return [...cod, ...flotante(arg, 8)];
   if (["local.get", "local.set", "local.tee", "global.get", "global.set", "call", "br", "br_if"].includes(op)) return [...cod, ...uleb(arg)];
+  if (op in ALINEACION) return [...cod, ...uleb(ALINEACION[op]), ...uleb(arg ?? 0)];
   return cod;
 }
 
@@ -111,7 +128,12 @@ export function codificar(m) {
   // Cada global es mutable y empieza a cero: su tipo, 0x01 y la expresión constante.
   const cero = { i32: [0x41, 0], i64: [0x42, 0], f32: [0x43, 0, 0, 0, 0], f64: [0x44, 0, 0, 0, 0, 0, 0, 0, 0] };
   const globales = (m.globales ?? []).map((t) => [TIPOS_VALOR[t], 0x01, ...cero[t], 0x0b]);
-  const exportaciones = m.exportaciones.map((e) => [...nombreBytes(e.nombre), 0x00, ...uleb(e.funcion)]);
+  const exportaciones = [
+    ...m.exportaciones.map((e) => [...nombreBytes(e.nombre), 0x00, ...uleb(e.funcion)]),
+    ...(m.memoria ? [[...nombreBytes("memoria"), 0x02, 0x00]] : []),
+  ];
+  const memoria = m.memoria ? [0x00, ...uleb(m.memoria.paginas)] : null;
+  const datos = (m.datos ?? []).map((d) => [0x00, 0x41, ...sleb(d.desde), 0x0b, ...uleb(d.bytes.length), ...d.bytes]);
   const codigo = m.funciones.map((f) => {
     // Los locales se agrupan por tipo consecutivo.
     const grupos = [];
@@ -127,9 +149,11 @@ export function codificar(m) {
     ...seccion(1, vector(tipos)),
     ...(importaciones.length ? seccion(2, vector(importaciones)) : []),
     ...seccion(3, vector(funciones)),
+    ...(memoria ? seccion(5, vector([memoria])) : []),
     ...(globales.length ? seccion(6, vector(globales)) : []),
     ...(exportaciones.length ? seccion(7, vector(exportaciones)) : []),
     ...seccion(10, vector(codigo)),
+    ...(datos.length ? seccion(11, vector(datos)) : []),
   ]);
 }
 

@@ -24,10 +24,13 @@ import { CONSTANTES_MATEMATICAS } from "./constantes.mjs";
 import { FUNCIONES, analizar } from "./expresion.mjs";
 import { NUMERICOS, esEntero, esNumerico, limites, representacion } from "./tipos.mjs";
 import { codificar } from "./wasm.mjs";
+import { CELDAS, CIMA, EXPORTADAS, bloqueCadena, funcionesMemoria, i32 } from "./memoria.mjs";
 
 /** El tipo de WebAssembly con que se representa un tipo de Telekino. */
 export function tipoWasm(t) {
   if (t === "boolean") return "i32";
+  // Una cadena viaja como su handle: la dirección de su celda en el data space (DT-042).
+  if (t === "string") return "i32";
   if (!esNumerico(t)) return null;
   const r = representacion(t);
   if (r === "number") return "f64";
@@ -44,6 +47,21 @@ const VT = ["i32", "i64", "f32", "f64"];
 const IMPORTACIONES = [
   ...VT.map((vt) => ({ modulo: "panel", nombre: `leer_${vt}`, params: ["i32"], results: [vt] })),
   ...VT.map((vt) => ({ modulo: "panel", nombre: `escribir_${vt}`, params: ["i32", vt], results: [] })),
+  // Una cadena del panel: el anfitrión la escribe en la celda del control o la lee del handle.
+  { modulo: "panel", nombre: "leer_cad", params: ["i32", "i32"], results: [] },
+  { modulo: "panel", nombre: "escribir_cad", params: ["i32", "i32"], results: [] },
+  // Las funciones de cadena que dependen del formato de LabVIEW, en JavaScript sobre la
+  // misma memoria (DT-042 b): reciben handles y la celda donde dejar su resultado.
+  ...[["sub", 4], ["reemplazar", 6]].map(([nombre, n]) => ({ modulo: "cad", nombre, params: Array(n).fill("i32"), results: [] })),
+  ...["mayus", "minus", "invertir", "rotar"].map((nombre) => ({ modulo: "cad", nombre, params: ["i32", "i32"], results: [] })),
+  { modulo: "cad", nombre: "recortar", params: ["i32", "i32", "i32"], results: [] },
+  { modulo: "cad", nombre: "buscar", params: Array(6).fill("i32"), results: ["i32"] },
+  { modulo: "cad", nombre: "extra", params: [], results: ["i32"] },
+  { modulo: "cad", nombre: "cmp", params: ["i32", "i32"], results: ["i32"] },
+  // celda, número, width y los bits de su tipo (un hexadecimal negativo es su complemento a dos).
+  ...["dec", "hex", "oct"].map((nombre) => ({ modulo: "cad", nombre, params: ["i32", "f64", "i32", "i32"], results: [] })),
+  ...["frac", "exp", "eng"].map((nombre) => ({ modulo: "cad", nombre, params: ["i32", "f64", "i32", "i32", "i32"], results: [] })),
+  ...["leer_dec", "leer_hex", "leer_oct", "leer_frac"].map((nombre) => ({ modulo: "cad", nombre, params: ["i32", "i32"], results: ["f64"] })),
   { modulo: "math", nombre: "random", params: [], results: ["f64"] },
   { modulo: "math", nombre: "pow", params: ["f64", "f64"], results: ["f64"] },
   // Las funciones del Expression Node que WebAssembly no trae, con su número de argumentos.
@@ -298,6 +316,81 @@ function expresion(e) {
   return [...e.entrada(0), ...convertir(e.tIn(0), "number"), ins("local.set", x), ...emitirAst(r.ast), ...convertir("number", e.tOut(0))];
 }
 
+// ——— Cadenas ———
+
+const get = (l) => ins("local.get", l);
+const k32 = (n) => ins("i32.const", n);
+
+/** Concatenate Strings: todas sus entradas, una tras otra, en la celda del nodo. */
+function concatenar(e) {
+  const n = e.cat.puertos(e.nodo).in.length;
+  const [hs, ls, p, celda] = [Array.from({ length: n }, () => e.temporal("i32")), Array.from({ length: n }, () => e.temporal("i32")), e.temporal("i32"), e.celda()];
+  const salida = [];
+  for (let i = 0; i < n; i++) salida.push(...e.entrada(i), ins("local.set", hs[i]), get(hs[i]), llamarMemoria("longitud"), ins("local.set", ls[i]));
+  // total = suma de las longitudes
+  salida.push(k32(celda), k32(4));
+  for (let i = 0; i < n; i++) salida.push(get(ls[i]), ins("i32.add"));
+  salida.push(llamarMemoria("redimensionar"), ins("local.tee", p));
+  salida.push(k32(0));
+  for (let i = 0; i < n; i++) salida.push(get(ls[i]), ins("i32.add"));
+  salida.push(ins("i32.store"));
+  // los bytes: p + 4 + (longitudes de las anteriores)
+  for (let i = 0; i < n; i++) {
+    salida.push(get(p), k32(4), ins("i32.add"));
+    for (let j = 0; j < i; j++) salida.push(get(ls[j]), ins("i32.add"));
+    salida.push(get(hs[i]), llamarMemoria("datos"), get(ls[i]), ins("memory.copy"));
+  }
+  salida.push(k32(celda));
+  return salida;
+}
+
+/** Una función de cadena del anfitrión: deja su resultado en la celda del nodo y su handle en la pila. */
+function llamarCad(e, nombre, entradas) {
+  const celda = e.celda();
+  return [k32(celda), ...entradas.flatMap((i) => e.entrada(i)), ins("call", idImport(nombre)), k32(celda)];
+}
+
+/** Number To Decimal/Hexadecimal/Octal String: número (f64) y width. */
+function numeroACadena(e, nombre) {
+  const celda = e.celda();
+  const t = e.tIn(0);
+  return [k32(celda), ...e.entrada(0), ...convertir(t, "number"), ...e.entrada(1), k32(esEntero(t) ? bits(t) : 64), ins("call", idImport(nombre)), k32(celda)];
+}
+
+/** Number To Fractional/Exponential/Engineering String: use system decimal point?, número, width y precision. */
+function numeroACadenaFlotante(e, nombre) {
+  const celda = e.celda();
+  return [k32(celda), ...e.entrada(1), ...convertir(e.tIn(1), "number"), ...e.entrada(2), ...e.entrada(3), ...e.entrada(0), ins("call", idImport(nombre)), k32(celda)];
+}
+
+/**
+ * Decimal/Hexadecimal/Octal/Fract-Exp String To Number: `primera` es la posición
+ * de string entre las entradas (la de default es la última). Si no hay número,
+ * sale default y offset past number es offset.
+ */
+function cadenaANumero(e, nombre, primera) {
+  const [v, n] = [e.temporal("f64"), e.temporal("i32")];
+  const t = e.tOut(1);
+  return [
+    ...e.entrada(primera), ...e.entrada(primera + 1), ins("call", idImport(nombre)), ins("local.set", v),
+    ins("call", idImport("extra")), ins("local.set", n),
+    get(n),
+    ...e.entrada(primera + 2), ...convertir(e.tIn(primera + 2), t),
+    get(v), ...convertir("number", t),
+    get(v), get(v), ins("f64.ne"), ins("select"),
+  ];
+}
+
+/** Las funciones de carácter: el primer byte de una cadena (-1 si está vacía) o el código de un número. */
+function claseDeCaracter(e, prueba) {
+  const c = e.temporal("i32");
+  const cargar =
+    e.tIn(0) === "string"
+      ? [...e.entrada(0), ins("local.tee", c), llamarMemoria("datos"), ins("i32.load8_u"), k32(-1), get(c), llamarMemoria("longitud"), ins("select")]
+      : [...e.entrada(0), ...convertir(e.tIn(0), "i32")];
+  return [...cargar, ins("local.set", c), ...prueba(c)];
+}
+
 /**
  * Lo que emite cada bloque. Recibe `e`: `e.entrada(i)` deja en la pila la
  * entrada i ya en el tipo de su terminal, `e.tIn(i)` y `e.tOut(j)` son esos
@@ -321,6 +414,60 @@ const BLOQUES = {
   ...Object.fromEntries(Object.entries(CONSTANTES_MATEMATICAS).map(([n, k]) => [n, () => [ins("f64.const", k.valor)]])),
   "not-a-number": () => [ins("f64.const", NaN)],
   "random-number": () => [ins("call", idImport("random"))],
+  // Cadenas (DT-042): la constante vive en la zona estática; las demás escriben en su celda.
+  "str-const": (e) => [ins("i32.const", e.cadena(e.nodo.config?.value ?? ""))],
+  "string-length": (e) => [...e.entrada(0), llamarMemoria("longitud")],
+  "concatenate-strings": concatenar,
+  "string-subset": (e) => llamarCad(e, "sub", [0, 1, 2]),
+  "to-upper-case": (e) => llamarCad(e, "mayus", [0]),
+  "to-lower-case": (e) => llamarCad(e, "minus", [0]),
+  "reverse-string": (e) => llamarCad(e, "invertir", [0]),
+  "rotate-string": (e) => llamarCad(e, "rotar", [0]),
+  "trim-whitespace": (e) => llamarCad(e, "recortar", [1, 0]),
+  "replace-substring": (e) => {
+    // Sin cablear length, son los bytes de substring.
+    const largo = e.cableada(3) ? e.entrada(3) : [...e.entrada(1), llamarMemoria("longitud")];
+    const [c1, c2] = [e.celda(), e.celda()];
+    return [ins("i32.const", c1), ins("i32.const", c2), ...e.entrada(0), ...e.entrada(1), ...e.entrada(2), ...largo, ins("call", idImport("reemplazar")), ins("i32.const", c1), ins("i32.const", c2)];
+  },
+  "search-and-replace-string": (e) => {
+    const [celda, n] = [e.celda(), e.temporal("i32")];
+    // ignore case? es el bit 0 y replace all?, el bit 1.
+    return [
+      ins("i32.const", celda), ...e.entrada(3), ...e.entrada(4), ...e.entrada(5), ...e.entrada(6),
+      ...e.entrada(1), ...e.entrada(2), ins("i32.const", 1), ins("i32.shl"), ins("i32.or"),
+      ins("call", idImport("buscar")), ins("local.set", n),
+      ins("i32.const", celda), ins("local.get", n), ins("call", idImport("extra")),
+    ];
+  },
+  // Number/String Conversion. El número llega como f64 y el anfitrión lo formatea (DT-042 b).
+  "number-to-decimal-string": (e) => numeroACadena(e, "dec"),
+  "number-to-hexadecimal-string": (e) => numeroACadena(e, "hex"),
+  "number-to-octal-string": (e) => numeroACadena(e, "oct"),
+  "number-to-fractional-string": (e) => numeroACadenaFlotante(e, "frac"),
+  "number-to-exponential-string": (e) => numeroACadenaFlotante(e, "exp"),
+  "number-to-engineering-string": (e) => numeroACadenaFlotante(e, "eng"),
+  "decimal-string-to-number": (e) => cadenaANumero(e, "leer_dec", 0),
+  "hexadecimal-string-to-number": (e) => cadenaANumero(e, "leer_hex", 0),
+  "octal-string-to-number": (e) => cadenaANumero(e, "leer_oct", 0),
+  "fract-exp-string-to-number": (e) => cadenaANumero(e, "leer_frac", 1),
+  // Las constantes de cadena fijas de la paleta String.
+  ...Object.fromEntries(
+    ["empty-string-constant", "space-constant", "tab-constant", "carriage-return-constant", "line-feed-constant", "end-of-line-constant"].map((n) => [n, (e) => [ins("i32.const", e.cadena(e.cat.bloque(n).value))]]),
+  ),
+  "empty-string-path": (e) => [...e.entrada(0), llamarMemoria("longitud"), ins("i32.eqz")],
+  "decimal-digit": (e) => claseDeCaracter(e, (c) => [get(c), k32(48), ins("i32.sub"), k32(10), ins("i32.lt_u")]),
+  "octal-digit": (e) => claseDeCaracter(e, (c) => [get(c), k32(48), ins("i32.sub"), k32(8), ins("i32.lt_u")]),
+  "hex-digit": (e) => claseDeCaracter(e, (c) => [
+    get(c), k32(48), ins("i32.sub"), k32(10), ins("i32.lt_u"),
+    get(c), k32(32), ins("i32.or"), k32(97), ins("i32.sub"), k32(6), ins("i32.lt_u"), ins("i32.or"),
+  ]),
+  // Espacio, HT, LF, VT, FF y CR (la ayuda de NI: «space, h/v tab, cr, lf, ff»).
+  "white-space": (e) => claseDeCaracter(e, (c) => [get(c), k32(32), ins("i32.eq"), get(c), k32(9), ins("i32.sub"), k32(5), ins("i32.lt_u"), ins("i32.or")]),
+  "str-control": (e) => {
+    const celda = e.celda();
+    return [ins("i32.const", e.indice), ins("i32.const", celda), ins("call", idImport("leer_cad")), ins("i32.const", celda)];
+  },
   // Timing: el reloj de milisegundos de LabVIEW es un U32 que da la vuelta.
   "tick-count-ms": () => [ins("call", idImport("reloj"))],
   "wait-ms": (e) => [...e.entrada(0), ...convertir(e.tIn(0), "u32"), ins("f64.convert_i32_u"), ins("call", idImport("esperar"))],
@@ -483,6 +630,8 @@ function instruccionComparar(t, op) {
 }
 
 function comparar(e, op) {
+  // Las cadenas se comparan byte a byte, en el anfitrión: -1, 0 o 1.
+  if (e.tIn(0) === "string") return [...e.entrada(0), ...e.entrada(1), ins("call", idImport("cmp")), k32(0), ins(`i32.${op}${op === "eq" || op === "ne" ? "" : "_s"}`)];
   return [...e.entrada(0), ...e.entrada(1), instruccionComparar(e.tIn(0), op)];
 }
 
@@ -604,8 +753,13 @@ function mecanica(cat, n) {
   return n.config?.mechanical ?? def["by-style"]?.[n.config?.style] ?? def.value;
 }
 
-/** Los tipos que el compilador sabe llevar hoy por un cable: numéricos y booleanos. */
-const escalar = (t) => t === "boolean" || esNumerico(t);
+/** Los tipos que el compilador sabe llevar hoy por un cable: numéricos, booleanos y cadenas. */
+const escalar = (t) => t === "boolean" || t === "string" || esNumerico(t);
+
+/** Las funciones de la memoria van las primeras del módulo: su índice, por nombre. */
+const MEMORIA_NOMBRES = ["asignar", "liberar", "redimensionar", "longitud", "datos", "copiar"];
+const MEMORIA = funcionesMemoria((n) => IMPORTACIONES.length + MEMORIA_NOMBRES.indexOf(n));
+const llamarMemoria = (n) => ({ op: "call", arg: IMPORTACIONES.length + MEMORIA_NOMBRES.indexOf(n) });
 
 /**
  * Orden topológico (Kahn) de los nodos de un ámbito, uniendo cada nodo a su
@@ -762,6 +916,15 @@ export function compilar(g, cat) {
   const { clumpDe: clumpRaiz, clumps } = partir(g, arriba, raiz, esLargo, deArriba.cadenas);
   const clumpDe = (id) => clumpRaiz.get(raiz(id));
   const globales = [];
+  // El data space (DT-042): una celda por búfer; las constantes, aparte.
+  let celdas = 0;
+  const nuevaCelda = () => CELDAS + 4 * celdas++;
+  const constantes = []; // { celda, bytes }
+  const cadena = (texto) => {
+    const celda = nuevaCelda();
+    constantes.push({ celda, bytes: bloqueCadena(texto) });
+    return celda;
+  };
   const planes = []; // los subplanes: por cada uno, sus clumps
   const valor = new Map(); // `${nodo}.${puerto}` → { local, global, clump }
   const controles = [];
@@ -795,7 +958,8 @@ export function compilar(g, cat) {
       const leer = v.clump === k ? ins("local.get", v.local) : ins("global.get", v.global);
       return [leer, ...convertir(t, tIn(i))];
     };
-    return { n, entradas, salidas, tIn, tOut, nuevoLocal, entrada, nombre: n.label?.text ?? n.name };
+    const cableada = (i) => llegaA.has(`${id}.${entradas[i].name}`);
+    return { n, entradas, salidas, tIn, tOut, nuevoLocal, entrada, cableada, nombre: n.label?.text ?? n.name };
   }
 
   /** El valor de una salida está en el local `l`; si alguien lo lee desde otro clump, también en una global. */
@@ -809,20 +973,21 @@ export function compilar(g, cat) {
   }
 
   function emitirNodo(id, k) {
-    const { n, entradas, salidas, tIn, tOut, nuevoLocal, entrada, nombre } = contexto(id, k);
+    const { n, entradas, salidas, tIn, tOut, nuevoLocal, entrada, cableada, nombre } = contexto(id, k);
     const tiposNodo = [...entradas.map((_, i) => tIn(i)), ...salidas.map((_, j) => tOut(j))];
     if (tiposNodo.some((t) => !escalar(t))) return errores.push({ nodo: id, motivo: `«${nombre}» lleva un tipo que el compilador aún no sabe emitir.` });
     // Un indicador sin cable no se escribe: conserva su valor, como en LabVIEW.
-    if (n.tipo === "indicator" || n.tipo === "bool-indicator") {
+    if (n.tipo === "indicator" || n.tipo === "bool-indicator" || n.tipo === "str-indicator") {
       if (!llegaA.has(`${id}.value`)) return;
       indicadores.push({ nodo: id, name: n.name, tipo: tIn(0) });
-      k.cuerpo.push(ins("i32.const", indicadores.length - 1), ...entrada(0), ins("call", idImport(`escribir_${tipoWasm(tIn(0))}`)));
+      const escribe = tIn(0) === "string" ? "escribir_cad" : `escribir_${tipoWasm(tIn(0))}`;
+      k.cuerpo.push(ins("i32.const", indicadores.length - 1), ...entrada(0), ins("call", idImport(escribe)));
       return;
     }
     const emitir = BLOQUES[n.tipo];
     if (!emitir) return errores.push({ nodo: id, motivo: `El compilador aún no sabe emitir «${nombre}» (${n.tipo}).` });
-    const e = { nodo: n, cat, tIn, tOut, entrada, temporal: nuevoLocal, indice: controles.length };
-    if (n.tipo === "control" || n.tipo === "bool-control") controles.push({ nodo: id, name: n.name, tipo: tOut(0), mecanica: mecanica(cat, n) });
+    const e = { nodo: n, cat, tIn, tOut, entrada, cableada, temporal: nuevoLocal, indice: controles.length, celda: nuevaCelda, cadena };
+    if (n.tipo === "control" || n.tipo === "bool-control" || n.tipo === "str-control") controles.push({ nodo: id, name: n.name, tipo: tOut(0), mecanica: mecanica(cat, n) });
     try {
       k.cuerpo.push(...emitir(e));
     } catch (fallo) {
@@ -861,9 +1026,13 @@ export function compilar(g, cat) {
       const x = contexto(id, k);
       const vt = tipoWasm(x.tOut(0));
       const [ahora, nuevo] = [L(vt), L(vt)];
-      c.push(...x.entrada(0), ins("local.set", ahora));
+      // Una cadena: el shift register tiene su propia celda y se guarda una copia,
+      // para que quien la produjo pueda reescribir su búfer en la vuelta siguiente.
+      const celda = x.tOut(0) === "string" ? nuevaCelda() : null;
+      if (celda !== null) c.push(...x.entrada(0), ins("i32.const", celda), llamarMemoria("copiar"), ins("i32.const", celda), ins("local.set", ahora));
+      else c.push(...x.entrada(0), ins("local.set", ahora));
       valor.set(`${id}.value`, { local: ahora, clump: k });
-      return { izq: id, der: porId.get(id).config.par, ahora, nuevo, vt };
+      return { izq: id, der: porId.get(id).config.par, ahora, nuevo, vt, celda };
     });
     let n = null;
     for (const id of de("loop-count")) {
@@ -891,7 +1060,10 @@ export function compilar(g, cat) {
       if (porId.get(id).config?.mode === "continue-if-true") c.push(ins("i32.eqz"));
       c.push(ins("local.set", parada));
     }
-    for (const r of registros) c.push(ins("local.get", r.nuevo), ins("local.set", r.ahora));
+    for (const r of registros) {
+      if (r.celda !== null) c.push(ins("local.get", r.nuevo), ins("i32.const", r.celda), llamarMemoria("copiar"));
+      else c.push(ins("local.get", r.nuevo), ins("local.set", r.ahora));
+    }
     // i + 1, sin pasar de 2^31 − 1: LabVIEW lo deja ahí.
     c.push(ins("local.get", i), ins("local.get", i), ins("i32.const", 0x7fffffff), ins("i32.ne"), ins("i32.add"), ins("local.set", i));
     c.push(
@@ -1081,15 +1253,29 @@ export function compilar(g, cat) {
     if (i < 0) i = tiposF.push({ params, results }) - 1;
     return i;
   };
+  // La zona estática, detrás del data space; el montón, detrás (alineado a 8).
+  const datos = [];
+  let libre = CELDAS + 4 * celdas;
+  for (const { celda, bytes } of constantes) {
+    datos.push({ desde: libre, bytes }, { desde: celda, bytes: i32(libre) });
+    libre = (libre + bytes.length + 3) & ~3;
+  }
+  datos.push({ desde: CIMA, bytes: i32((libre + 7) & ~7) });
+  const primera = IMPORTACIONES.length + MEMORIA.length;
   const modulo = {
     tipos: tiposF,
     importaciones: IMPORTACIONES.map((im) => ({ modulo: im.modulo, nombre: im.nombre, tipo: tipo(im.params, im.results) })),
-    funciones: [...clumps, ...planes.flat()].map((k) => ({ tipo: tipo([], []), locales: k.locales, cuerpo: k.cuerpo })),
+    funciones: [
+      ...MEMORIA.map((f) => ({ tipo: tipo(f.params, f.results), locales: f.locales, cuerpo: f.cuerpo })),
+      ...[...clumps, ...planes.flat()].map((k) => ({ tipo: tipo([], []), locales: k.locales, cuerpo: k.cuerpo })),
+    ],
     globales,
+    memoria: { paginas: 1 },
+    datos,
     exportaciones: [
-      ...clumps.map((_, i) => `c${i}`),
-      ...planes.flatMap((sub, p) => sub.map((_, i) => `p${p}c${i}`)),
-    ].map((nombre, i) => ({ nombre, funcion: IMPORTACIONES.length + i })),
+      ...EXPORTADAS.map((nombre) => ({ nombre, funcion: IMPORTACIONES.length + MEMORIA_NOMBRES.indexOf(nombre) })),
+      ...[...clumps.map((_, i) => `c${i}`), ...planes.flatMap((sub, p) => sub.map((_, i) => `p${p}c${i}`))].map((nombre, i) => ({ nombre, funcion: primera + i })),
+    ],
   };
   const plan = (lista) => lista.map((k) => ({ deps: [...k.deps], largo: k.largo }));
   return { bytes: codificar(modulo), modulo, controles, indicadores, clumps: plan(clumps), planes: planes.map(plan) };

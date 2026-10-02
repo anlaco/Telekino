@@ -514,8 +514,10 @@ function sustituir(t, vars) {
       const v = vars[t.logico] ?? "boolean";
       return esNumerico(v) && !esEntero(v) ? (v === "sgl" ? "i32" : "i64") : v;
     }
-    // Comparison: un booleano o un número; sin nada cableado, DBL.
+    // Comparison: un booleano, un número o una cadena; sin nada cableado, DBL.
     if ("escalar" in t) return vars[t.escalar] ?? DBL;
+    // Las funciones de carácter (Decimal Digit?…): una cadena o un número; sin nada cableado, una cadena.
+    if ("texto" in t) return vars[t.texto] ?? "string";
     if ("var" in t) return vars[t.var];
     if ("array" in t) {
       const e = sustituir(t.array, vars);
@@ -552,10 +554,13 @@ function ligar(declarado, llega, vars) {
     const v = vars[declarado.logico];
     vars[declarado.logico] = v === undefined ? llega : v === "boolean" || llega === "boolean" ? v : comun(v, llega);
   } else if ("escalar" in declarado) {
-    // Booleano o número: lo que llega primero decide; un booleano con un número rompe el cable.
-    if (llega !== "boolean" && !esNumerico(llega)) return;
+    // Booleano, cadena o número: lo que llega primero decide; mezclar clases rompe el cable.
+    if (llega !== "boolean" && llega !== "string" && !esNumerico(llega)) return;
     const v = vars[declarado.escalar];
-    vars[declarado.escalar] = v === undefined ? llega : v === "boolean" || llega === "boolean" ? v : comun(v, llega);
+    vars[declarado.escalar] = v === undefined ? llega : !esNumerico(v) || !esNumerico(llega) ? v : comun(v, llega);
+  } else if ("texto" in declarado) {
+    if (llega !== "string" && !esNumerico(llega)) return;
+    if (vars[declarado.texto] === undefined) vars[declarado.texto] = llega;
   } else if ("var" in declarado) {
     if (vars[declarado.var] === undefined) vars[declarado.var] = llega;
   } else if ("array" in declarado && esArray(llega)) ligar(declarado.array, llega.array, vars);

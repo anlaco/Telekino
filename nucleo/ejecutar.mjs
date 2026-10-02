@@ -12,6 +12,170 @@ import { NUMERICOS, representacion } from "./tipos.mjs";
 import { FUNCIONES } from "./expresion.mjs";
 import { tipoWasm } from "./compilador.mjs";
 
+
+// ——— Funciones de cadena que dependen del formato de LabVIEW (DT-042 b) ———
+//
+// Una cadena de LabVIEW son bytes, así que aquí van como «cadenas binarias»: un
+// carácter de JavaScript por byte. Todo lo de abajo está medido en LabVIEW 2026
+// Q3 (capturas-labview/string/prueba-*.png) salvo lo que dice «sin comprobar».
+
+const aBinario = (u8) => {
+  let r = "";
+  for (let i = 0; i < u8.length; i += 8192) r += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
+  return r;
+};
+const aBytes = (b) => Uint8Array.from(b, (c) => c.charCodeAt(0));
+
+/** El valor exacto de un double: |x| = N / 10^s, con N entero. */
+function decimalExacto(x) {
+  const v = new DataView(new ArrayBuffer(8));
+  v.setFloat64(0, Math.abs(x));
+  const bits = v.getBigUint64(0);
+  const e = Number((bits >> 52n) & 0x7ffn);
+  const frac = bits & 0xfffffffffffffn;
+  const m = e === 0 ? frac : frac | (1n << 52n);
+  const dos = (e === 0 ? 1 : e) - 1075; // |x| = m · 2^dos
+  if (dos >= 0) return { N: m << BigInt(dos), s: 0 };
+  // m / 2^k = m · 5^k / 10^k
+  return { N: m * 5n ** BigInt(-dos), s: -dos };
+}
+
+/** N · 10^p / den, redondeado al más cercano y, en un empate, al par (como printf de C). */
+function dividirAlPar(num, den) {
+  const q = num / den;
+  const r2 = (num % den) * 2n;
+  return r2 > den || (r2 === den && q % 2n === 1n) ? q + 1n : q;
+}
+const pot10 = (n) => 10n ** BigInt(n);
+const unir = (q, p) => {
+  const d = q.toString().padStart(p + 1, "0");
+  return p ? `${d.slice(0, -p)}.${d.slice(-p)}` : d;
+};
+
+/** Pasa el separador decimal «.» al del sistema. */
+const separar = (t, sep) => (sep === "." ? t : t.replace(".", sep));
+
+/** Rellena hasta `ancho` caracteres: a la izquierda si es positivo y a la derecha si es negativo. */
+const rellenar = (t, ancho, caracter = " ") => {
+  const w = Math.abs(ancho);
+  return t.length >= w ? t : ancho > 0 ? t.padStart(w, caracter) : t.padEnd(w, " ");
+};
+
+const noFinito = (x) => (Number.isNaN(x) ? "NaN" : x > 0 ? "Inf" : "-Inf");
+const negativo = (x) => x < 0 || Object.is(x, -0);
+
+/** Un número de coma flotante, redondeado al entero más cercano y, en un empate, al par, y saturado a I64. */
+function aEntero64(x) {
+  if (Number.isNaN(x)) return 0n;
+  const { N, s } = decimalExacto(Number.isFinite(x) ? x : Math.sign(x) * Number.MAX_VALUE);
+  const q = dividirAlPar(N, pot10(s));
+  const v = x < 0 ? -q : q;
+  return v > 2n ** 63n - 1n ? 2n ** 63n - 1n : v < -(2n ** 63n) ? -(2n ** 63n) : v;
+}
+
+/** La notación fraccionaria con `p` decimales. */
+function fraccionaria(x, p) {
+  const { N, s } = decimalExacto(x);
+  const q = dividirAlPar(N * pot10(p), pot10(s));
+  return (negativo(x) ? "-" : "") + unir(q, p);
+}
+
+/** La notación exponencial (`ingenieria` falso) o de ingeniería (exponente múltiplo de 3): d.dddE+n, el exponente sin ceros de relleno. */
+function cientifica(x, p, ingenieria) {
+  const signo = negativo(x) ? "-" : "";
+  const { N, s } = decimalExacto(x);
+  if (N === 0n) return `${signo}${unir(0n, p)}E+0`;
+  let E = N.toString().length - 1 - s; // |x| = d,ddd · 10^E
+  for (;;) {
+    const E3 = ingenieria ? Math.floor(E / 3) * 3 : E;
+    const k = E - E3 + 1; // cifras enteras de la mantisa
+    // mantisa = |x| / 10^E3, con p decimales
+    const e10 = s + E3;
+    const q = e10 >= 0 ? dividirAlPar(N * pot10(p), pot10(e10)) : N * pot10(p - e10);
+    if (q.toString().length > k + p) {
+      E++; // el redondeo llevó la mantisa a 10^k: se renormaliza
+      continue;
+    }
+    return `${signo}${unir(q, p)}E${E3 < 0 ? "-" : "+"}${Math.abs(E3)}`;
+  }
+}
+
+export const CADENAS = {
+  /** String Subset. */
+  sub: (s, off, len) => (off < 0 && (off = 0), off >= s.length || len < 0 ? "" : s.substr(off, len)),
+  mayus: (s) => s.replace(/[a-z]/g, (c) => c.toUpperCase()),
+  minus: (s) => s.replace(/[A-Z]/g, (c) => c.toLowerCase()),
+  invertir: (s) => [...s].reverse().join(""),
+  rotar: (s) => s.slice(1) + s.slice(0, 1),
+  /** Trim Whitespace.vi: location 0 = ambos extremos, 1 = el principio, 2 = el final (sin comprobar el orden). */
+  recortar(s, loc) {
+    let r = s;
+    if (loc !== 2) r = r.replace(/^[ \t\r\n]+/, "");
+    if (loc !== 1) r = r.replace(/[ \t\r\n]+$/, "");
+    return r;
+  },
+  /** Replace Substring: [result string, replaced substring]. */
+  reemplazar(s, sub, off, len) {
+    if (off < 0 || off > s.length) return [s, ""];
+    const l = Math.max(0, Math.min(len, s.length - off));
+    return [s.slice(0, off) + sub + s.slice(off + l), s.substr(off, l)];
+  },
+  /** Search and Replace String: { resultado, n, pasado }. */
+  buscar(s, buscar, reemp, off, ignorar, todos) {
+    const o = Math.min(Math.max(off, 0), s.length);
+    const pajar = ignorar ? CADENAS.mayus(s) : s;
+    const aguja = ignorar ? CADENAS.mayus(buscar) : buscar;
+    let r = s.slice(0, o);
+    let i = o;
+    let n = 0;
+    let pasado = -1;
+    while (i <= s.length) {
+      const j = pajar.indexOf(aguja, i);
+      if (j < 0) break;
+      r += s.slice(i, j) + reemp;
+      n++;
+      pasado = r.length;
+      i = j + aguja.length;
+      if (!aguja.length) {
+        // Una cadena vacía coincide en cada posición: se pasa el byte siguiente.
+        if (j < s.length) r += s[j];
+        i = j + 1;
+      }
+      if (!todos) break;
+    }
+    return { resultado: r + s.slice(Math.min(i, s.length)), n, pasado };
+  },
+  /** Comparar cadenas: byte a byte; si una es el principio de la otra, la corta es la menor. */
+  cmp: (a, b) => (a < b ? -1 : a > b ? 1 : 0),
+  dec: (x, w) => rellenar(aEntero64(x).toString(), w),
+  hex: (x, w, bits) => rellenar(BigInt.asUintN(bits, aEntero64(x)).toString(16).toUpperCase(), w, "0"),
+  oct: (x, w, bits) => rellenar(BigInt.asUintN(bits, aEntero64(x)).toString(8), w, "0"),
+  frac: (x, w, p, sep) => rellenar(Number.isFinite(x) ? separar(fraccionaria(x, Math.max(0, p)), sep) : noFinito(x), w),
+  exp: (x, w, p, sep) => rellenar(Number.isFinite(x) ? separar(cientifica(x, Math.max(0, p), false), sep) : noFinito(x), w),
+  eng: (x, w, p, sep) => rellenar(Number.isFinite(x) ? separar(cientifica(x, Math.max(0, p), true), sep) : noFinito(x), w),
+  /** Leer un número desde `off`: { valor, pasado }; valor NaN si no hay ninguno. */
+  leer(s, off, patron) {
+    const m = patron.exec(s.slice(Math.max(0, off)));
+    return m ? { texto: m[1], pasado: Math.max(0, off) + m[0].length } : { texto: null, pasado: Math.max(0, off) };
+  },
+  leerDec(s, off) {
+    const r = CADENAS.leer(s, off, /^[ \t\r\n]*([+-]?\d+)/);
+    return { valor: r.texto === null ? NaN : Number(r.texto), pasado: r.pasado };
+  },
+  leerHex(s, off) {
+    const r = CADENAS.leer(s, off, /^[ \t\r\n]*([0-9A-Fa-f]+)/);
+    return { valor: r.texto === null ? NaN : parseInt(r.texto, 16), pasado: r.pasado };
+  },
+  leerOct(s, off) {
+    const r = CADENAS.leer(s, off, /^[ \t\r\n]*([0-7]+)/);
+    return { valor: r.texto === null ? NaN : parseInt(r.texto, 8), pasado: r.pasado };
+  },
+  leerFrac(s, off) {
+    const r = CADENAS.leer(s, off, /^[ \t\r\n]*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|[+-]?inf)/i);
+    return { valor: r.texto === null ? NaN : /inf/i.test(r.texto) ? (r.texto[0] === "-" ? -Infinity : Infinity) : Number(r.texto), pasado: r.pasado };
+  },
+};
+
 /** El valor de un control, en la forma que espera el módulo. */
 function aWasm(v, tipo) {
   if (tipo === "boolean") return v ? 1 : 0;
@@ -99,12 +263,14 @@ export function planificar(clumps, correr, senal) {
  * - `alEscribir(nodo, valor)`: cada escritura en un indicador, en el momento.
  * - `alSoltar(nodo)`: un control Latch que el diagrama ha leído a TRUE y que
  *   vuelve solo a FALSE (comprobado en LabVIEW con el botón Stop).
+ * - `separador`: el separador decimal del sistema, para los números a cadena con
+ *   «use system decimal point?» (por defecto, el punto).
  * - `senal`: un AbortSignal; el Abort para el VI aunque esté esperando, y la
  *   promesa se rechaza con un error `abortado`.
  */
 export async function ejecutar(compilado, valores = {}, opciones = {}) {
   const { bytes, controles, indicadores, clumps } = compilado;
-  const { alEscribir, alSoltar, senal } = opciones;
+  const { alEscribir, alSoltar, senal, separador = "." } = opciones;
   if (clumps.some((k) => k.largo) && !conJSPI)
     throw new Error("Este VI espera (Wait…) y este motor de JavaScript no trae JSPI. En Node: node --experimental-wasm-jspi.");
   const escritos = {};
@@ -127,6 +293,73 @@ export async function ejecutar(compilado, valores = {}, opciones = {}) {
     panel[`leer_${vt}`] = leer;
     panel[`escribir_${vt}`] = escribir;
   }
+  // Las cadenas (DT-042): el control se escribe en su celda, en UTF-8, como
+  // [longitud][bytes]; el indicador se lee de su handle. La memoria se vuelve a
+  // mirar cada vez porque puede haber crecido.
+  let ex = null;
+  const memoria = () => new DataView(ex.memoria.buffer);
+  panel.leer_cad = (i, celda) => {
+    const { nodo } = controles[i];
+    const bytes = new TextEncoder().encode(String(valores[nodo] ?? ""));
+    const p = ex.redimensionar(celda, 4 + bytes.length);
+    memoria().setInt32(p, bytes.length, true);
+    new Uint8Array(ex.memoria.buffer, p + 4, bytes.length).set(bytes);
+  };
+  panel.escribir_cad = (i, handle) => {
+    const { nodo } = indicadores[i];
+    const m = memoria();
+    const p = m.getInt32(handle, true);
+    const n = p ? m.getInt32(p, true) : 0;
+    escritos[nodo] = new TextDecoder().decode(new Uint8Array(ex.memoria.buffer, p + 4, n).slice());
+    alEscribir?.(nodo, escritos[nodo]);
+  };
+  // Las funciones de cadena (DT-042 b): leen los handles de la memoria y dejan su resultado en la celda.
+  const leerCad = (handle) => {
+    const m = memoria();
+    const p = m.getInt32(handle, true);
+    const n = p ? m.getInt32(p, true) : 0;
+    return aBinario(new Uint8Array(ex.memoria.buffer, p + 4, n));
+  };
+  const escribirCad = (celda, texto) => {
+    const p = ex.redimensionar(celda, 4 + texto.length);
+    memoria().setInt32(p, texto.length, true);
+    new Uint8Array(ex.memoria.buffer, p + 4, texto.length).set(aBytes(texto));
+  };
+  let extra = 0;
+  const cad = {
+    sub: (c, s, o, l) => escribirCad(c, CADENAS.sub(leerCad(s), o, l)),
+    mayus: (c, s) => escribirCad(c, CADENAS.mayus(leerCad(s))),
+    minus: (c, s) => escribirCad(c, CADENAS.minus(leerCad(s))),
+    invertir: (c, s) => escribirCad(c, CADENAS.invertir(leerCad(s))),
+    rotar: (c, s) => escribirCad(c, CADENAS.rotar(leerCad(s))),
+    recortar: (c, s, loc) => escribirCad(c, CADENAS.recortar(leerCad(s), loc)),
+    reemplazar: (c1, c2, s, sub, o, l) => {
+      const [r, quitado] = CADENAS.reemplazar(leerCad(s), leerCad(sub), o, l);
+      escribirCad(c1, r);
+      escribirCad(c2, quitado);
+    },
+    buscar: (c, s, b, r, o, flags) => {
+      const res = CADENAS.buscar(leerCad(s), leerCad(b), leerCad(r), o, flags & 1, flags & 2);
+      escribirCad(c, res.resultado);
+      extra = res.pasado;
+      return res.n;
+    },
+    extra: () => extra,
+    cmp: (a, b) => CADENAS.cmp(leerCad(a), leerCad(b)),
+    dec: (c, x, w, bits) => escribirCad(c, CADENAS.dec(x, w, bits)),
+    hex: (c, x, w, bits) => escribirCad(c, CADENAS.hex(x, w, bits)),
+    oct: (c, x, w, bits) => escribirCad(c, CADENAS.oct(x, w, bits)),
+    // use system decimal point? da el separador del sistema; si no, el punto.
+    frac: (c, x, w, p, sis) => escribirCad(c, CADENAS.frac(x, w, p, sis ? separador : ".")),
+    exp: (c, x, w, p, sis) => escribirCad(c, CADENAS.exp(x, w, p, sis ? separador : ".")),
+    eng: (c, x, w, p, sis) => escribirCad(c, CADENAS.eng(x, w, p, sis ? separador : ".")),
+  };
+  for (const [nombre, f] of [["leer_dec", CADENAS.leerDec], ["leer_hex", CADENAS.leerHex], ["leer_oct", CADENAS.leerOct], ["leer_frac", CADENAS.leerFrac]])
+    cad[nombre] = (s, o) => {
+      const r = f(leerCad(s), o);
+      extra = r.pasado;
+      return r.valor;
+    };
   const dormir = (ms) =>
     new Promise((ok, mal) => {
       if (senal?.aborted) return mal(abortado());
@@ -195,8 +428,8 @@ export async function ejecutar(compilado, valores = {}, opciones = {}) {
       return reloj();
     }),
   };
-  const { instance } = await WebAssembly.instantiate(bytes, { panel, tiempo, math: { random: Math.random, pow: Math.pow, ...funcionesMath } });
-  const ex = instance.exports;
+  const { instance } = await WebAssembly.instantiate(bytes, { panel, tiempo, cad, math: { random: Math.random, pow: Math.pow, ...funcionesMath } });
+  ex = instance.exports;
   const prometidas = new Map();
   correrClump = (nombre, largo) => {
     if (!largo) return ex[nombre]();
