@@ -24,6 +24,7 @@ toda la historia del proyecto, sin tener que aclarar de qué etapa es.
 | [040](#dt-040) | Cómo corre un VI mientras el panel sigue vivo: flujo de datos por clumps con JSPI, indicadores en vivo, Abort, Latch y Wait | Aceptada · en implementación |
 | [041](#dt-041) | Las estructuras en el modelo plano: nodos `dentro` de su estructura, túneles y shift registers como nodos del borde, y su compilación sobre los clumps | Aceptada · en implementación |
 | [042](#dt-042) | Cadenas, arrays y clusters como en LabVIEW: data space de handles en memoria lineal, sin recolector, con copias decididas al compilar | Aceptada · en implementación |
+| [043](#dt-043) | El cluster de error como en LabVIEW: tipo, paso por error in/out, manejo automático y textos propios | Aceptada · en implementación |
 
 ## Las 34 decisiones de Red
 
@@ -1171,7 +1172,17 @@ a. El codificador gana memoria lineal (secciones de memoria y de datos, cargas,
 b. Las funciones de cadena que dependen del formato de LabVIEW (Format Into
    String, Scan From String, las de número a cadena) se pueden importar de JS
    sobre la misma memoria.
-c. El data space vive lo que viva la instancia del módulo. Para que un shift
+c. **Clusters (hecho el 2026-10-02):** un bloque plano de tamaño fijo en el data
+   space del nodo, con los escalares dentro (alineados a su tamaño), las cadenas
+   como celdas de handle y los clusters de dentro en línea; por el cable viaja su
+   dirección. Bundle escribe sus campos en su bloque (las cadenas, copiadas);
+   Unbundle los lee sin copiar (una cadena sale como la dirección de su celda
+   dentro del cluster); un shift register guarda su copia; el cluster por
+   defecto es una zona a cero que no se escribe nunca. El panel lo lee y lo
+   escribe campo a campo con la disposición que da el compilador
+   (`editor/test/clusters.test.mjs`). Comparar clusters, todavía no: da un error
+   de compilación con su motivo.
+d. El data space vive lo que viva la instancia del módulo. Para que un shift
    register sin inicializar conserve su valor entre ejecuciones, como en
    LabVIEW, la instancia tendrá que sobrevivir entre Runs.
 
@@ -1200,4 +1211,53 @@ paso (`cad.extra()`), porque un import sólo devuelve un valor.
 - Una cadena **no se copia al cablear**: dos nodos que leen la misma salida leen
   el mismo handle. Select con cadenas devuelve el handle de la rama elegida.
 - No se tocó el asignador, la memoria ni las celdas (nada cambia en `memoria.mjs`).
+
+## DT-043
+
+**El cluster de error: cómo viaja, cómo lo tratan las funciones y qué pasa si
+nadie lo cablea.**
+
+- **Estado:** **Aceptada el 2026-10-02**, al empezar M6, a petición de quien
+  desarrolla. Sustituye a los niveles 1 y 2 de DT-029 y a la §8 de spec/04.
+- **Se apoya en:** [DT-042](#dt-042) (clusters en memoria) y lo medido en
+  LabVIEW 2026 Q3, [`../referencia/errores-labview.md`](../referencia/errores-labview.md).
+
+### Decisión
+
+1. **El tipo `error`** es el cluster `{ status: booleano, code: I32, source:
+   cadena }`, en ese orden: un cluster de DT-042 con nombre propio. El cable se
+   pinta como en LabVIEW (amarillo con trazos negros, 3 px, borde oliva).
+2. **Paso del error.** Un bloque del catálogo puede declarar `error in` y `error
+   out`. El compilador envuelve su trabajo:
+   - `status` TRUE a la entrada: **no trabaja**; sus salidas dan el valor por
+     defecto de su tipo y `error out` es **el mismo cluster**, sin tocar.
+   - Si no (sin error o con un aviso, FALSE con código ≠ 0): trabaja; si falla,
+     `error out` es su error, con `source` = «`<función> in <VI>`» + `<APPEND>` +
+     el detalle; si no falla, pasa el que entró (el aviso sigue su camino).
+3. **Manejo automático de errores**, activo de fábrica y desactivable por VI
+   (VI Properties ▸ Execution): si el `error out` de un nodo queda sin cablear y
+   después de correr lleva `status` TRUE, el VI se detiene en ese punto y el
+   editor saca el diálogo modal de LabVIEW («Error N occurred at …», «Possible
+   reason(s):», Continue / Stop). Es una importación suspendible: el VI espera la
+   respuesta; Stop lo aborta. Con `error out` cableado no hay diálogo.
+4. **Funciones:** Clear Errors, Merge Errors (los errores antes que los avisos;
+   en cada clase, el primero de arriba; un código 0 con FALSE no cuenta), Simple
+   Error Handler (su diálogo propio, con OK), Error Cluster From Error Code,
+   Explain Error y la constante de error.
+5. **Los textos de los errores son nuestros.** Los de LabVIEW están en ficheros
+   de NI de su instalación: no se copian (como las capturas, DT-035 §8). Se usan
+   los **códigos** de LabVIEW (son datos: 7 es «fichero no encontrado») con un
+   texto redactado en Telekino, en `nucleo/errores.mjs`, con la misma estructura
+   («Possible reason(s):», varias razones separadas por `=====`, el párrafo de un
+   código sin definir).
+6. **Errores son valores, no excepciones.** Viajan por el cable como cualquier
+   cluster; las excepciones de WebAssembly no se usan para esto.
+
+### Consecuencias
+
+a. Las funciones de String que en LabVIEW llevan `error in`/`error out` los
+   ganan. La E/S de hardware y de ficheros nacerá con ellos.
+b. El panel gana los controles Error In y Error Out y el editor, sus dos
+   diálogos (el automático y el de Simple Error Handler).
+c. spec/04 §8 se reescribe: deja de ser «cualquier error para el VI».
 

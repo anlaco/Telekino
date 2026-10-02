@@ -33,7 +33,7 @@ Cuando quien desarrolla diga «sigue»:
   todo el §3. Primero lo que hace falta para programar (tipos, funciones,
   estructuras); después lo que organiza programas (subVIs, proyectos, clases).
 
-## 2. Dónde estamos (2026-10-01)
+## 2. Dónde estamos (2026-10-02)
 
 **El circuito completo funciona:** se construye un VI, se guarda en `.qvi`, se
 abre igual y Run lo compila a WebAssembly y lo ejecuta **por flujo de datos, como
@@ -41,16 +41,16 @@ LabVIEW** (DT-040): las ramas independientes corren a la vez, cada indicador se
 pinta cuando le llega el dato, Abort para en el acto y el panel pasa a modo Run.
 Desde el 2026-10-01 también **con bucles**: el While y el For se colocan, se
 estiran y se cablean en el diagrama, y el compilador los corre (DT-041).
-248 tests en verde.
+266 tests en verde.
 
 | Pieza | Estado |
 |-------|--------|
 | Ventanas del VI (Front Panel, Block Diagram) | Calcadas; menús: sólo File tiene contenido (Open, Save, Save As, Exit hechos). Barra: Run, Abort y Enter Text hechos; en modo Run, la barra de LabVIEW (flecha rellena, sin herramientas de editar) |
-| Paleta Functions ▸ Programming | Numeric: 32 funciones puestas y cableables, más Conversion (13), Data Manipulation (9) y Math & Scientific Constants (17). Boolean: 16. Comparison: 16 de 29 (las doce comparaciones, Select, Max & Min, In Range and Coerce y Not A Number?), con sus menús; el resto, en gris. Timing: 3 de 15 (Tick Count (ms), Wait (ms), Wait Until Next ms Multiple). Structures: 4 de 16 (For Loop, While Loop, Case Structure y Flat Sequence Structure), con sus huecos en su sitio. **String: 27 funciones y constantes hechas** (con Number/String Conversion y Additional String Functions; el resto, en gris). Las demás categorías, huecos |
-| Paleta Controls ▸ Modern | Numeric Control y Numeric Indicator hechos, **String & Path: String Control y String Indicator (3 en gris)**, y Boolean: 10 de sus 13 controles (Push Button, Round/Square LED, interruptores, deslizadores, OK, Cancel, Stop); Rocker, Vert Rocker y Radio Buttons, huecos. 19 controles de Numeric y 10 carpetas, huecos |
+| Paleta Functions ▸ Programming | Numeric: 32 funciones puestas y cableables, más Conversion (13), Data Manipulation (9) y Math & Scientific Constants (17). Boolean: 16. Comparison: 16 de 29 (las doce comparaciones, Select, Max & Min, In Range and Coerce y Not A Number?), con sus menús; el resto, en gris. Timing: 3 de 15 (Tick Count (ms), Wait (ms), Wait Until Next ms Multiple). Structures: 4 de 16 (For Loop, While Loop, Case Structure y Flat Sequence Structure), con sus huecos en su sitio. **String: 27 funciones y constantes hechas** (con Number/String Conversion y Additional String Functions; el resto, en gris). **Dialog & User Interface: 5 de 23** (Simple Error Handler, Clear Errors, Merge Errors, Error Cluster From Error Code y Error Cluster Constant). Las demás categorías, huecos |
+| Paleta Controls ▸ Modern | Numeric Control y Numeric Indicator hechos, **String & Path: String Control y String Indicator (3 en gris)**, **Data Containers: Error In y Error Out (6 en gris)**, y Boolean: 10 de sus 13 controles (Push Button, Round/Square LED, interruptores, deslizadores, OK, Cancel, Stop); Rocker, Vert Rocker y Radio Buttons, huecos. 19 controles de Numeric y 10 carpetas, huecos |
 | Edición del diagrama | Colocar, mover, cablear (también en rama desde otro cable), codos, selección, borrar, deshacer, constantes editables, Compound Arithmetic completo, View As Icon, etiquetas. **Estructuras** (M4, spec/05 regla 40e): While Loop y For Loop colocados con dos clics o arrastrando un rectángulo, dibujados a 1:1 con sus terminales «i», condición y «N», túneles y shift registers pegados al borde; se mueven con lo de dentro, se estiran por sus ocho asas, un nodo soltado dentro o fuera entra o sale, un cable de un ámbito a otro crea sus túneles, y sus menús (Add Shift Register, Stop if True y Continue if True); Case Structure (regla 40f: marcos, selector, túneles, menús); **Flat y Stacked Sequence** (regla 40g): borde de película a 1:1, marcos de ancho propio, cable entre marcos por túneles en los separadores, selector y variables locales en la Stacked, Add/Delete Frame y Replace |
 | Edición del panel | Colocar controles, etiquetas en los dos lienzos, valor escrito y con las flechas, borrar sincronizado con el diagrama. Un clic en el cuerpo de un booleano lo acciona, como en LabVIEW (spec/05 regla 40c); clic derecho sobre un booleano abre su menú, con Mechanical Action. En modo Run sólo se accionan los controles |
-| Tipos | DBL, SGL, enteros de 8 a 64 bits con y sin signo, booleano y **cadena** (también en el panel: controles e indicadores), con coerción (DT-038) y el tipo lógico de Boolean; constantes, controles e indicadores cambian de representación con el menú Representation. Sin arrays ni clusters en el compilador |
+| Tipos | DBL, SGL, enteros de 8 a 64 bits con y sin signo, booleano y **cadena** (también en el panel: controles e indicadores), con coerción (DT-038) y el tipo lógico de Boolean; constantes, controles e indicadores cambian de representación con el menú Representation. Sin arrays; los clusters, sólo en memoria (DT-042); el **cluster de error** (DT-043) con su cable, controles, constante y diálogos en el editor |
 | `.qvi` | Lectura y escritura con round-trip exacto (`nucleo/qvi.mjs`) |
 | Compilador | Numeric (con Conversion, Data Manipulation, constantes, Enum, Ring, Range Limits y Expression Node), Boolean, Comparison y Timing sobre escalares, controles e indicadores numéricos y booleanos (`nucleo/compilador.mjs`). El diagrama se parte en clumps y corre por flujo de datos con JSPI (`nucleo/ejecutar.mjs`, DT-040). `nucleo/cli.mjs run|wat|check` |
 | Ejecución | Indicadores en vivo, ramas en paralelo, Abort (botón y Ctrl+.), Latch When Released (Stop, OK y Cancel) y modo Run en las dos ventanas; While y For con shift registers y túneles (Last Value), sobre los clumps. Falta que cada vuelta ceda y que dos esperas del mismo cuerpo se solapen |
@@ -372,11 +372,31 @@ menús de clic derecho del panel y los 19 controles que faltan de Numeric.
 
 ### M6 — Array y Cluster
 
-- [ ] **Arrays** en WasmGC: constantes, controles e indicadores de array, la
-  subpaleta Array (Build Array, Index Array, Array Size, Array Subset,
-  Initialize Array…), autoindexado en los bucles, y las funciones de array que
-  quedaron de Numeric y Boolean.
-- [ ] **Clusters**: Bundle, Unbundle, By Name, controles e indicadores.
+- [ ] **Clusters** sobre la memoria de DT-042 (escalares dentro, cadenas y
+  arrays por handle): Bundle, Unbundle, By Name, constantes, controles e
+  indicadores.
+- [x] **El cluster de error** *(hecho el 2026-10-02, DT-043)*. El núcleo
+  (`editor/test/errores.test.mjs`): el tipo, la constante, Clear Errors, Merge
+  Errors, Error Cluster From Error Code, el paso del error, el manejo
+  automático y **Simple Error Handler** (una importación suspendible,
+  `opciones.alDialogoError`), con los textos de `nucleo/errores.mjs` (códigos
+  de LabVIEW, textos nuestros). El editor: el cable amarillo con trazos
+  negros, **Error In y Error Out** en el panel (Controls ▸ Modern ▸ Data
+  Containers, sus otros seis elementos en gris), el terminal y la constante
+  editable en el diagrama, la subpaleta **Dialog & User Interface** (23
+  elementos, 5 hechos), y los dos diálogos modales (manejo automático y Simple
+  Error Handler) que contesta la página al worker. Search and Replace String
+  gana `error in`/`error out`; es la única función de String con terminales de
+  error entre las hechas (Scan From String y Format Into String los llevarán
+  cuando existan). Sin hacer: Help ▸ Explain Error…, General Error Handler,
+  Find First Error, Error Ring, los menús de clic derecho de los controles, y
+  lo marcado «sin comprobar» en spec/05 regla 40i. Es la base de la E/S de
+  hardware.
+- [ ] **Arrays** sobre la memoria de DT-042: constantes, controles e
+  indicadores de array, la subpaleta Array (Build Array, Index Array, Array
+  Size, Array Subset, Initialize Array…), autoindexado en los bucles, las
+  funciones de array que quedaron de Numeric, Boolean y String, y la
+  *inplaceness* (DT-042 §5).
 
 ### M7 — Timing
 
@@ -428,3 +448,5 @@ de errores, las sondas y el resaltado de ejecución.
 - 2026-10-01 — M4, el núcleo del Case (DT-041 §6–8: marcos en el plano, selector, túneles con una entrada por marco y Use Default If Unwired, cadena de if/else, `.qvi` con `frames`) y los subplanes: dos esperas en el mismo cuerpo se solapan.
 - 2026-10-01 — M4, Flat y Stacked Sequence en el editor: capturadas en LabVIEW (borde de película de 250 × 200 con marcos, separadores de 5 px y agujeros cada 12; marco mínimo de 38; túneles de 9 × 9 en los separadores; selector «0 [0..1]» de 72 × 17; variable local de 13 × 13 con flecha de escribir, de leer y en tablero; menús de las dos) y hechas con el borde cotejado píxel a píxel (66 px de diferencia, todos del túnel y el cable que LabVIEW no tenía en esa captura). Comprobado construyendo y ejecutando el VI en LabVIEW: el túnel de salida de una Flat escribe el indicador al acabar su marco (a ~1 s con un Wait de 1000 ms en el marco 0), no al acabar la secuencia como hacía el núcleo; corregido el mismo día (cada marco de una Flat es un elemento del flujo de datos, DT-041 §9). Siguiente: Add Sequence Local, o los arrays (M6).
 - 2026-10-01 — M3, String: Functions ▸ Programming ▸ String capturada entera (28 elementos en 5 columnas, más Number/String Conversion de 12, Additional String Functions de 13, Path/Array/String Conversion de 6 y Flatten/Unflatten String de 9, con la ayuda contextual de cada función), Controls ▸ Modern ▸ String & Path (5) y la constante y el control de cadena (medidas a 1:1: constante de 15 × 19 px vacía y 22 × 34 con dos líneas; control de 100 × 24 px). Hechas 27 funciones y constantes y los dos controles; el resto, en gris con su motivo. Resultados medidos construyendo cada función en LabVIEW (String Subset, Replace Substring, Search and Replace String, los Number To … String y … String To Number, y las comparaciones de cadenas, byte a byte) y pasados a `spec/04` (reglas 21b–21f) y a tests. Las funciones que dependen del formato de LabVIEW son importaciones de JavaScript sobre la memoria de DT-042 (`cad.*`), con el redondeo al par de los números exactos; el asignador y las celdas no cambian. Comparison acepta cadenas y gana Empty String/Path?, Decimal/Hex/Octal Digit? y White Space?. El editor escribe la constante y el control con Intro como salto de línea; un VI de cadenas se guarda, se abre y corre. 248 tests. Siguiente: M6 (arrays y clusters), o los menús de clic derecho de la constante y el control de cadena, y Format Into String.
+- 2026-10-02 — Decidido: el cluster de error entra en M6, tras los clusters básicos y antes de los arrays. Los arrays y clusters van sobre la memoria de DT-042, no sobre WasmGC.
+- 2026-10-02 — M6, el cluster de error en el editor (DT-043): capturada en LabVIEW la subpaleta Controls ▸ Modern ▸ Data Containers (2 columnas, 8 elementos: Array, Cluster, RealMatrix.ctl, ComplexMatrix.ctl, Set, Map, Error In 3D.ctl y Error Out 3D.ctl) y el control Error Out a 1:1 (155 × 121 px). Hechos: el cable (3 px, borde oliva y trazos amarillos y negros), los controles Error In/Out con su terminal, la constante de error editable (22 × 57 px), Dialog & User Interface declarada entera (23 elementos, 4 columnas; 5 hechos), Simple Error Handler, los dos diálogos modales (el del manejo automático con Continue y Stop, y el de Simple Error Handler con OK), `nucleo/errores.mjs` con los códigos 1, 2, 7, 8, 42, 43, 56, 63 y 66 y el párrafo del código sin definir, y los terminales de error de Search and Replace String. 266 tests. Siguiente: arrays (M6), los clusters básicos con sus controles (Bundle, Unbundle, Cluster) o Explain Error.

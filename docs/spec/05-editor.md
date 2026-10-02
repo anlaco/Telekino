@@ -428,6 +428,49 @@ Front Panel y Block Diagram son dos vistas del **mismo** VI, no dos documentos.
 >   Display* del control (sólo Normal Display) y el desplegable de las constantes de
 >   cadena. Concatenate Strings no tiene el menú *Add Input*: se estira por las asas.
 
+> **Regla 40i — El cluster de error en el diagrama y en el panel.** Capturado en
+> LabVIEW 2026 Q3 (`capturas-labview/errores/`, `docs/referencia/errores-labview.md`),
+> a 1:1; el comportamiento es DT-043:
+>
+> - **Cable:** 3 px, borde oliva #7f7f00 arriba y abajo y, en el centro, trazos de 2 px
+>   amarillo #ffff00 y negro #000000 alternados. El terminal de un control o un
+>   indicador de error es el de 38 × 38 con marco oliva y dentro la caja gris con las
+>   barras de colores de sus campos; la pestaña lleva tres trazos, no un texto.
+> - **Constante de error** (`202.png`): 22 × 57 px, marco oliva de 1 px y tres celdas:
+>   status (F, borde verde), code (0, borde azul) y source (borde rosa). Un clic en la
+>   celda del status la alterna; con doble clic en code se escribe un número (Intro
+>   confirma) y en source, varias líneas (Intro baja de línea; Enter Text o un clic
+>   fuera confirman).
+> - **Controles Error In y Error Out** (Controls ▸ Modern ▸ Data Containers, 2 columnas,
+>   8 elementos: Array, Cluster, RealMatrix.ctl, ComplexMatrix.ctl, Set, Map, Error In
+>   3D.ctl y Error Out 3D.ctl; los seis primeros, en gris): 155 × 121 px, gris con
+>   relieve, con «status» (pulsador de 20 × 19 con ✔ verde si FALSE y ✘ rojo si TRUE),
+>   «code» (prefijo «d»; en el control, con ▲▼) y «source» (caja de ~4 líneas con barra).
+>   Nacen con la etiqueta «error in (no error)» y «error out», con status FALSE, code 0 y
+>   source vacío. En el control, un clic en el status lo alterna y un clic en code o en
+>   source escribe en él (en source, Intro baja de línea y **Ctrl+Intro confirma**), en
+>   modo edición y en modo Run; en el indicador, un clic no escribe.
+> - **Dialog & User Interface** (`59-paleta-dialog-ui.png`): 4 columnas y 23 elementos
+>   en el orden de LabVIEW. Hechos: Simple Error Handler, Clear Errors, Merge Errors
+>   (se estira como Compound Arithmetic, nace con 2 entradas y mide 32 × 18),
+>   Error Cluster From Error Code y Error Cluster Constant; el resto, en gris con su
+>   motivo; las cinco carpetas (Multiple Errors, Events, Menu, Cursor y Help), sin abrir.
+> - **Los dos diálogos de error** son modales sobre la ventana que lanzó el VI, sin
+>   texto de título (icono del programa y ✕ en su barra), y el VI **espera** a que se
+>   contesten. El del manejo automático (`44b-dialogo-x3.png`): icono ✘ rojo, «Error N
+>   occurred at …» y «Possible reason(s):» en negrita, el texto, el detalle del
+>   source, «Search ni.com for error» (en gris) y los botones **Continue**, el de fábrica
+>   (Intro), y **Stop**; Stop aborta el VI. El de Simple Error Handler
+>   (`102b-dialogo-x2.png`): sin icono ni negritas, con **OK**; en un código sin definir,
+>   «Why not found?» (en gris). Abort con un diálogo abierto lo cierra. El texto sale de
+>   `nucleo/errores.mjs`: los códigos son los de LabVIEW y los textos, nuestros (DT-043 §5).
+> - **Sin comprobar o sin hacer:** el menú de clic derecho de los controles y la
+>   constante de error (Explain Error…), Help ▸ Explain Error… (en gris), el modo Run con
+>   varios diálogos a la vez, los valores de «type of dialog» distintos de 1 y un aviso
+>   (status FALSE, code ≠ 0) a la entrada de Simple Error Handler, el contenido de las
+>   carpetas Multiple Errors, Events, Menu, Cursor y Help, y Error Ring, General Error
+>   Handler y Find First Error (sólo se midieron sus terminales).
+
 *(El acoplamiento entre los dos lienzos es del dominio, no deuda técnica: son una
 unidad 1:1. Lo que sí es deuda es cómo se implementaba —un modelo global mutado
 a través de un campo genérico de la interfaz, sin ningún mecanismo de
@@ -518,6 +561,7 @@ habría exigido nombrar un test que no existía.)*
 | 40f Case Structure | Tests de `diagrama.test.mjs` y `edicion.test.mjs` (medidas, marcos, menús, compilar y ejecutar) | **Verificada**; lo sin comprobar, en la propia regla |
 | 40g Flat y Stacked Sequence | Tests de `diagrama.test.mjs` (borde de película, marcos, túneles, selector y variables locales), `edicion.test.mjs` (colocar, estirar, marcos, menús, cambiar de forma, compilar y ejecutar) y `estructuras.test.mjs` (anchos en el fichero) | **Verificada**; lo sin comprobar, en la propia regla |
 | 40h Cadenas en el diagrama y en el panel | Tests de `grafo.test.mjs` (cada función de String con sus terminales y medidas), `estado.test.mjs` (las cuatro paletas), `panel.test.mjs` (control e indicador), `edicion.test.mjs` (constante de varias líneas, Concatenate Strings, un VI de cadenas hecho con el ratón que corre) y `qvi.test.mjs` (guardar y abrir) | **Verificada**; lo sin comprobar, en la propia regla |
+| 40i El cluster de error | Tests de `errores.test.mjs` (el cable, la constante y sus ediciones, los dos diálogos, Simple Error Handler y Merge Errors a 32 × 18), `panel.test.mjs` (Error In y Error Out) y `estado.test.mjs` (las dos paletas) | **Verificada**; lo sin comprobar, en la propia regla |
 | 31 el rechazo explica el motivo | Test: cada causa de `can_connect` produce su mensaje | **Verificado** para dos salidas, dos entradas, tipos incompatibles y ciclo (`grafo.test.mjs`); la de ámbito ya no sale en el editor: un cable entre ámbitos crea el túnel (regla 40e); el rechazo sigue en `Gr.conectar` |
 | 32 sustituir en fan-in | Test «un cable a una entrada ocupada sustituye al anterior» | **Verificado** |
 | 36, 37 teclado | Test de interacción | **Verificada la 36** («la selección se mueve con las flechas…»); la 37, pendiente |

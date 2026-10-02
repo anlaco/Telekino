@@ -388,18 +388,25 @@ ficción.)*
 
 ## 8. Errores
 
-Nivel actual: **cualquier error detiene el VI** y señala el nodo que lo produjo.
+Los errores viajan por **cables de error**, como en LabVIEW (DT-043; lo medido,
+en `referencia/errores-labview.md`). Un error es el cluster `{ status, code,
+source }`.
 
-No hay cables de error ni propagación. Es el nivel 0 de DT-029, la única de las
-tres etapas de aquella decisión que llegó a implementarse.
+> **Regla 21.** Una función con `error in`/`error out` y `status` TRUE a la
+> entrada **NO DEBE** hacer su trabajo: sus salidas dan el valor por defecto de
+> su tipo y `error out` es el mismo cluster. Con un aviso (FALSE, `code` ≠ 0) sí
+> lo hace, y el aviso sigue.
 
-> **Regla 21.** Un error en tiempo de ejecución **DEBE** identificar el nodo por
-> su `name` y **DEBE** dejar el Front Panel con los valores que tuviera hasta ese
-> momento, sin revertirlos.
+> **Regla 21a.** Si el `error out` de un nodo queda **sin cablear** y lleva
+> `status` TRUE, el VI se detiene ahí y el editor saca el diálogo del manejo
+> automático (Continue / Stop), salvo que esté desactivado en el VI. Sin editor
+> (la línea de órdenes), el VI se para con el error.
 
-*(Wasm 3.0 trae manejo de excepciones nativo —`try_table`, `throw`, `exnref`—,
-así que los niveles 1 y 2 de DT-029 ya no necesitan andamiaje propio en el
-compilador. Es diseño, y va en `design/02-ejecucion.md`.)*
+> **Regla 21g.** Merge Errors da el primer error de arriba abajo; si no hay,
+> el primer aviso; si tampoco, la primera entrada. Clear Errors da (FALSE, 0, "").
+
+Los textos de los errores son propios de Telekino; los códigos, los de LabVIEW
+(DT-043 §5).
 
 ## 9. Verificación
 
